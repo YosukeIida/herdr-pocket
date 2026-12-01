@@ -102,6 +102,39 @@ final class EventLinesTests: XCTestCase {
         XCTAssertEqual(e.seq, 20)
     }
 
+    func testLabelsWithoutRecordPreserveTerminalStatus() throws {
+        var record = t7
+        let status: JSONValue = ["state": "working", "app": "claude-code"]
+        record["status"] = status
+        var e = EventLines(snapshot: ["seq": 10, "terminals": [record]])
+
+        let p = e.push(lines([
+            #"{"jsonrpc":"2.0","method":"event","params":{"seq":11,"type":"labels","terminal":"t7","data":{"labels":{"a":"b"}}}}"#,
+        ]))
+
+        XCTAssertEqual(p.events.map(\.type), ["labels"])
+        let updated = TerminalRecord(raw: try XCTUnwrap(e.terminals.first))
+        XCTAssertEqual(updated.raw["status"], status)
+        XCTAssertEqual(updated.statusWord, "working")
+        XCTAssertEqual(updated.statusApp, "claude-code")
+        XCTAssertEqual(updated.labels, ["a": "b"])
+        record["labels"] = ["a": "b"]
+        XCTAssertEqual(e.terminals, [record])
+    }
+
+    func testLabelsWithRecordReplaceTerminalRecord() {
+        var e = EventLines(snapshot: ["seq": 10, "terminals": [t7]])
+
+        let p = e.push(lines([
+            #"{"jsonrpc":"2.0","method":"event","params":{"seq":11,"type":"labels","terminal":"t7","data":{"labels":{"a":"b"},"record":{"address":"t7","state":"live","labels":{"a":"b"},"status":{"state":"done","app":"codex"}}}}}"#,
+        ]))
+
+        XCTAssertEqual(p.events.map(\.type), ["labels"])
+        XCTAssertEqual(e.terminals, [
+            ["address": "t7", "state": "live", "labels": ["a": "b"], "status": ["state": "done", "app": "codex"]],
+        ])
+    }
+
     func testLineSplitAcrossPushesAndDocAndMissed() {
         var e = EventLines(snapshot: ["seq": 1, "terminals": []])
         let line = #"{"jsonrpc":"2.0","method":"event","params":{"seq":2,"type":"doc","data":{"name":"herdr-app","version":18}}}"# + "\n"

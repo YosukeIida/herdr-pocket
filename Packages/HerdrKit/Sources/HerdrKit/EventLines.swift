@@ -109,7 +109,7 @@ public struct EventLines: Sendable {
         let at = terminals.firstIndex { $0["address"] == address }
         let whole: JSONValue? = switch kind {
         case "created", "restarted": data
-        case "labels": data["record"].isNull ? nil : data["record"]
+        case "labels" where !data["record"].isNull: data["record"]
         default: nil
         }
         if let record = whole {
