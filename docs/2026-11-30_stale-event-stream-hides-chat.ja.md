@@ -24,11 +24,18 @@
 
 14:13の接続直後から 0 agents だったのか、途中で0になったのかは未確認である。古い購読に `status` イベントや heartbeat が届き続けていたかも分かっていない。
 
+## 12月1日の収録結果と修正
+
+herdr-core 0.1.22 に unframed で約3分間接続し、3,433件のイベントを収録した。イベントの seq は `136532` から `139964` まで1ずつ増えた。`machine` を含むイベントはなかった。`status` イベント19件すべてで `params.data` の直下に `status` キーがあった。null を明示したのは `t1fb` 宛ての2件だけで、その後この端末には `finished` が届いた。全件の対象端末が初回スナップショットに含まれていた。
+
+`labels` イベント5件にはいずれも `data.labels` だけがあった。修正前の `EventLines` に収録データを通すと、`t188`、`t1c0`、`t1b8` の端末レコードが消えた。レコード全体の置換を選ぶ三項演算子の `nil` が、`ExpressibleByNilLiteral` によって `JSONValue.null` になり、さらに Optional に包まれていた。その値が Optional binding を通過し、レコード全体を置き換えていた。このため、消えた端末宛ての後続の更新も適用されなかった。修正後は `data.record` が null でない `labels` イベントだけがレコード全体を置き換える。それ以外は既存の端末のラベルだけを更新し、状態を保持する。両方のイベント形式に回帰テストを追加した（`EventLines.swift:110` と `:132`）。
+
+開始時の agent 数は13件で、修正前の再生では9件に減った。修正後に同じ収録を再生すると、3端末のレコードはすべて保持され、終了時は12件だった。減った1件は、終了前に状態が消えた `t1fb` である。同じ `labels` の不具合が11月30日にスマートフォンで「0 agents」と表示された原因かどうかは未確認である。今回の収録は別に開いた unframed 購読によるもので、実機での検証にはスマートフォン自身の framed 接続での記録が必要になる。
+
 ## 調べる箇所
 
-1. **まず生の `status` イベントのペイロードを確認する。** 購読ストリームを取得し、`params.type = "status"` のイベントで `params.data` の構造を確認する。クライアントが想定するのは `{"status":{"state":"working","app":"claude-code"}}` のようなペイロードである。端末が登録済みなら、`EventLines.apply` は `set(["status", "records", "reported"])` を実行し、各キーについて `t[k] = data[k]` を代入する（`EventLines.swift:119`、`:122`、`:129`）。`data` の直下に `status` キーがない場合、添字アクセスは `.null` を返す（`JSONValue.swift:15`）。該当イベントがこの分岐に達するたびに既存の `status` が null で上書きされ、`statusWord` と `statusApp` がともに失われる。明示的な `"status": null` でも同じ結果になる。argv が shell だけを示す端末を `status.app` で Claude Code と判定していた場合、この挙動は「0 agents」と Chat の消失の両方を説明し得る。その端末が live で、両方の status フィールドを含む新しいスナップショットを取り込めば、一覧の行と Chat が復旧する。問題が起きたストリームの実際のペイロード構造は未確認である。
-   - `status` イベントが指す端末が `EventLines.terminals` にない場合、`apply` は false を返す。たとえば、その端末の `created` イベントを受け損ねた場合が該当する。未対応のイベント型についても false を返す（`EventLines.swift:119` と `:136`）。
-2. **`EventLines.push` の seq フィルタを確認する。** `uint64` として取得した seq が保存済みの seq 以下なら、そのイベントを読み飛ばす。seq が保存値を下回るストリームでも、保存値を超える seq が届くか、`missed` メッセージがスナップショットを置き換えて新しい seq を渡せば、イベントの適用を再開できる（`EventLines.swift:77–85`）。ローカルイベントを25秒間取得した際は、seq は1ずつ増え、`machine` を持つイベントはなかった。この取得には遠隔マシン（`hc machine add`）のイベントは含まれていない。
+1. **スマートフォンが受け取ったイベントのペイロードを確認する。** 端末が最初に消えた前後の `labels` と、対象端末の `status` イベントの内容を確認する。登録済みの端末については、`EventLines.apply` は引き続き `status`、`records`、`reported` を `data` からコピーする。`status` が欠落しているか明示的に null なら、`statusWord` と `statusApp` はともに nil になる（`EventLines.swift:129`、`JSONValue.swift:15`）。
+2. **スマートフォンでの seq フィルタを確認する。** `EventLines.push` は、`uint64` として取得した seq が保存済みの seq 以下のイベントを読み飛ばす。保存値を超える seq が届くか、`missed` メッセージがスナップショットを置き換えて新しい seq を渡せば、イベントを再び適用できる（`EventLines.swift:77–85`）。
 3. **稼働中の購読で flush が止まる可能性は低い。** `onUpdate` が nil の場合、`flushIfReady` は `scheduled` を解除する前に戻る（`HerdrClient.swift:557`）。`AppStore.wire` は必ず `onUpdate` を設定し、その `didSet` は `scheduled` の値にかかわらず `flushIfReady` を再度キューに入れる（`AppStore.swift:653`、`HerdrClient.swift:501`）。コールバックの初期値は nil で、購読のキャンセル時やクライアントの teardown 時にも nil になる（`HerdrClient.swift:529`、`AppStore.swift:629`）。
 4. **イベントチャネルが閉じたかを確認する。** 現在の generation で `onClose` が呼ばれ、クライアントがまだあれば、`AppStore.wire` が設定したハンドラが再購読を試みる。成功すると、generation を確認したうえで新しい購読を設定し、そのスナップショットを適用する（`AppStore.swift:659–669`）。古い接続でこの処理が走ったかは未確認である。
 
@@ -36,7 +43,7 @@
 
 ## スマートフォンなしで再現する方法
 
-- box で別の `hc connect` セッションを unframed モードで開始し、以下の2行を送る。標準入力を開いたまま agent の状態が変わるのを待つ。生のイベント行で、`status` イベントの `params.data` の構造、対象の端末がスナップショットや後続イベントで登録済みか、seq が保存値を下回っていないかを確認する。この手順で調べるのは診断用に開いた購読のペイロードである。問題が起きる接続への配信を確認するには、スマートフォン側で `EventLines.push` が解析する前の framed イベントデータを取得する（`HerdrClient.swift:411` と `:537`）。
+- box で別の `hc connect` セッションを unframed モードで開始し、以下の2行を送る。標準入力を開いたまま agent の状態が変わるのを待つ。生のイベント行で、`labels` と `status` の各イベントの `params.data` の構造、対象の端末がスナップショットや後続イベントで登録済みか、seq が保存値を下回っていないかを確認する。この手順で調べるのは診断用に開いた購読のペイロードである。問題が起きる接続への配信を確認するには、スマートフォン側で `EventLines.push` が解析する前の framed イベントデータを取得する（`HerdrClient.swift:411` と `:537`）。
 
   ```json
   {"jsonrpc":"2.0","id":0,"method":"hello","params":{"generation":1}}
