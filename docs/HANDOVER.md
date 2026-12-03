@@ -3,6 +3,22 @@
 Session handover for herdr-pocket. Overwritten each time; history lives in git.
 Read `AGENTS.md` and the three `docs/2026-11-01_*.md` documents first.
 
+## State (2026-12-01)
+
+- Upstream merged into `main` (PR #1, 0491ef0); Chat's turn folding now lives in HerdrKit.
+- "0 agents" and the missing Chat button (`docs/2026-11-30_stale-event-stream-hides-chat.md`):
+  a captured event stream showed `labels` events without `data.record`. `EventLines` replaced the
+  terminal record with `JSONValue.null` for them (the ternary's `nil` became `.null`, because
+  `JSONValue` is `ExpressibleByNilLiteral`), which dropped the agent from the list. Fixed in PR #2
+  (db95dd7): such events update only the labels. Replaying the capture: 13 agents became 9 before
+  the fix and stay 12 after. Codex implemented it; Opus reviewed it, as the owner asked for this unit.
+- Installed on the owner's iPhone over Wi-Fi (CoreDevice uses the network once the phone is paired;
+  no extra setting).
+- Not yet confirmed: whether this bug caused the "0 agents" seen on the phone on 2026-11-30. The owner
+  is watching for it in daily use.
+- PR #1 had no labteam Codex review, which the sandwich in `AGENTS.md` requires.
+- Japanese docs: no space between half-width digits and Japanese (owner's choice, 2026-12-01).
+
 ## Target for the morning of 2026-11-02 (hypothesis set on 2026-11-01)
 
 The owner asked for the state the repo should be in by morning, then for the work up to it.
@@ -127,5 +143,5 @@ TEST_RUNNER_HERDR_TEST_BLOCKED_TERMINAL=<address> TEST_RUNNER_HERDR_TEST_BLOCKED
 
 - Chat: Codex thread matching would be exact if Codex exposed its thread id to the terminal. If the Chat code turns out weak to extend,
   opencode and Orca's chat are acceptable references (check licenses first).
-- Run on a real iPhone (needs `Config/Local.xcconfig` with a team id).
+- Confirm on the phone that "0 agents" no longer appears (see State, 2026-12-01).
 - Citadel: close the channel on handshake failure (fork + upstream PR), see `docs/reviews/PENDING.md`.
