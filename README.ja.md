@@ -10,7 +10,7 @@
 <img src="docs/demo.gif" width="300" alt="Demo: agents by attention, an agent's Chat, a space, starting an agent, and a 'needs you' notification" />
 <img src="docs/screenshots/notification.png" width="300" alt="A time-sensitive notification: OAuth needs you, with the agent's question and options" />
 </p>
-<p><a href="docs/demo.mp4">デモ動画の全編（MP4、53 秒）</a> · デモデータを iOS シミュレータで録画したもの</p>
+<p><a href="docs/demo.mp4">デモ動画の全編（MP4、53秒）</a> · デモデータを iOS シミュレータで録画したもの</p>
 
 <p>
 <img src="docs/screenshots/home-dark.png" width="240" alt="Home: agents grouped by Needs you, Working and Idle, then spaces" />
@@ -29,7 +29,7 @@
 - **Chat**（Claude Code と Codex）。agent の会話を、terminal ではなくネイティブのメッセージとして表示する。
   - プロンプトは吹き出しで、返答は表を含む整形済みのテキストで表示する。
   - 終わったターンは「Worked for 5m 18s · 12 steps」の下に折りたたむ。
-  - 各ツール呼び出しは、タップできる 1 行で表示する。
+  - 各ツール呼び出しは、タップできる1行で表示する。
   - ブロックされた agent のダイアログはボタンになる。
 - **Files。** 画面に出ている端末の project（git の repo。git の外では端末の現在のディレクトリ。space を作ったときのフォルダではない）を閲覧し、ファイル名または中身で検索し（git の repo の中では .gitignore に従う）、PDF、Word・Excel・PowerPoint の文書、画像（HEIC を含む）、テキストを iPhone 上の Quick Look で開く。Markdown は整形して表示する。HTML と SVG は画面の幅で表示する。スクリプトとネットワークの読み込みを許可しているため、CDN の JavaScript で描く page も表示される。agent の画面からは、agent の project の root（git の repo）で Files と Changes を開く。256 MiB までのファイルを分割して読む。
 - **Changes。** space の git の未 commit の変更を一覧にし、ファイルごとの diff を色分けして表示する。git はマシン上で読み取り専用で実行する。
@@ -37,28 +37,28 @@
 - **新しい agent。** Claude Code、Codex、shell、または herdr の一覧にある任意のプログラムを起動する。起動先は既存の space か新しいフォルダで、最初のタスクを任意で指定できる。
 - **通知。** 「OAuth needs you」（agent の質問と選択肢を含む）や「Refactor finished」を、アプリを閉じていても受け取れる。タップするとその agent を開く。通知は user のマシンから Apple へ直接送られ、間に relay は入らない。
 - **mod。** user 自身の herdr の mod が iPhone 上で動く。小さな JavaScriptCore のホストが、mod の使う `herdr`、`gpui-kit`、`gpui-base` の API を実装し、mod の要素ツリーを SwiftUI で描画する。mod の `exec` 呼び出しはマシン上で実行する。ただし `open` とクリップボードへの書き込み（`pbcopy`）は iPhone 側で処理する。
-- **herdr の外観。** Graphite と Paper のテーマ、Geist と JetBrains Mono のフォント、herdr の状態マークを使う。iOS 26 の Liquid Glass はクローム（画面の枠部分）にだけ使う。
+- **herdr の外観。** Graphite と Paper のテーマ、Geist と JetBrains Mono のフォント、herdr の状態マークを使う。iOS 26の Liquid Glass はクローム（画面の枠部分）にだけ使う。
 
 ## 接続の仕組み
 
 アプリは user のマシンに SSH の exec チャネルを開き、`herdr-core connect` を実行する。これは、デスクトップアプリがリモートのマシンに使うのと同じ、フレーム化された JSON-RPC のストリームである（`ssh box hc connect`）。マシンに追加でインストールするものはなく、サーバも relay も介さない。
 
 - **ペアリング:** マシンで `scripts/pair.sh` を実行する（qrencode のある devshell で）。スクリプトは iPhone 用の SSH の鍵を作り、`herdr-core connect` だけに使える鍵として `~/.ssh/authorized_keys` に登録し（`restrict,command=…`）、鍵・マシンのアドレス・host key を入れた QR コードを表示する。アプリでそれを読み取る（またはコードを貼る）。host key はコードから pin するので、fingerprint を見比べる手順は無い。マシンでは何も待ち受けず、常駐もしない。iPhone の登録を外すときは、その行を消す。
-- **ペアリングを使わないログイン:** アプリは Ed25519 の鍵を Keychain の中に生成する。その公開鍵をマシンの `~/.ssh/authorized_keys` に追加する。オンボーディングの画面に、コピーできる 1 行のコマンドが表示される。パスワードや、貼り付けた秘密鍵でもログインできる。
+- **ペアリングを使わないログイン:** アプリは Ed25519の鍵を Keychain の中に生成する。その公開鍵をマシンの `~/.ssh/authorized_keys` に追加する。オンボーディングの画面に、コピーできる1行のコマンドが表示される。パスワードや、貼り付けた秘密鍵でもログインできる。
 - **host key:** 初回の接続では、アプリはログインの前に止まり、マシンの host key の fingerprint を表示する。user が承認すると、その host key を Keychain に pin する。ペアリングではこの手順を省く。コードが host key を持つためである。すでに pin された host key を、コードで置き換えることはない。
 - **ネットワーク:** マシンは iPhone から到達できる必要がある。たとえば Tailscale を経由する。
-- **Chat:** マシン上の Claude Code の transcript を、読み取り専用の短い `python3` スクリプトで読む。スクリプトは herdr-core の `machine.exec` を通して実行する。セッションは、terminal のプロセスツリーから `~/.claude/sessions` を介して特定する。transcript は末尾の 16 MiB を読むが、iPhone へ送るのは最後の 150 件だけで、その後は新しく追加されたバイトだけを読む。「Show earlier messages」で、その前の 150 件を取得する。space のカードにも直近の turn を表示する。 Codex では、terminal のプロセスが開いている rollout を読む。共有の app-server につながった Codex は rollout を開いていないので、terminal の title（thread の名前）とフォルダから、Codex の state のデータベースで thread を引く。起動したばかりの Codex は、最初のメッセージを送るまで rollout を持たない。
+- **Chat:** マシン上の Claude Code の transcript を、読み取り専用の短い `python3` スクリプトで読む。スクリプトは herdr-core の `machine.exec` を通して実行する。セッションは、terminal のプロセスツリーから `~/.claude/sessions` を介して特定する。transcript は末尾の16 MiB を読むが、iPhone へ送るのは最後の150件だけで、その後は新しく追加されたバイトだけを読む。「Show earlier messages」で、その前の150件を取得する。space のカードにも直近の turn を表示する。 Codex では、terminal のプロセスが開いている rollout を読む。共有の app-server につながった Codex は rollout を開いていないので、terminal の title（thread の名前）とフォルダから、Codex の state のデータベースで thread を引く。起動したばかりの Codex は、最初のメッセージを送るまで rollout を持たない。
 - **Chat を開くとき**は terminal に attach しない。そのため、デスクトップ側のサイズは何も変わらない。
 
 ## 通知
 
 iOS はバックグラウンドでアプリの SSH 接続を閉じるため、iPhone は agent が待ち状態に入ったことを検知できない。代わりに user のマシンが通知を送る。
-- **notifier:** `herdr-notify` は短い Python スクリプトであり、サービスとして動く（macOS では launchd の agent `dev.herdr.notify`、Linux では systemd の user サービス、どちらも無い環境では nohup で起動する）。`hc events` を追い、agent がブロックされるかターンを終えると、user の APNs 鍵を使って HTTP/2 で Apple へ push する。
+- **notifier:** `herdr-notify` は短い Python スクリプトであり、サービスとして動く（macOS では launchd の agent `dev.herdr.notify`、Linux では systemd の user サービス、どちらも無い環境では nohup で起動する）。`hc events` を追い、agent がブロックされるかターンを終えると、user の APNs 鍵を使って HTTP/2で Apple へ push する。
 - **iPhone の宛先:** アプリは、開いている接続を通して自身の push token をマシンの `~/.config/herdr-ios/devices/` に渡す。
 
 設定には有料の Apple Developer アカウントが必要である。
 1. developer.apple.com → Certificates, IDs & Profiles → Keys で、Apple Push Notifications service を有効にした APNs 鍵を作成する。
-2. notifier をインストールする。方法は 2 つある。アプリから行う場合は Settings → Notifications → Set up on <machine> を開き、`.p8` を選ぶ。Mac から行う場合は次を実行する。
+2. notifier をインストールする。方法は2つある。アプリから行う場合は Settings → Notifications → Set up on <machine> を開き、`.p8` を選ぶ。Mac から行う場合は次を実行する。
    ```sh
    scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>
    ```
@@ -69,10 +69,10 @@ iOS はバックグラウンドでアプリの SSH 接続を閉じるため、iP
 ## ビルドと実行
 
 要件:
-- **Mac:** Xcode 26.2 以降と [XcodeGen](https://github.com/yonaskolb/XcodeGen) を入れた macOS。
+- **Mac:** Xcode 26.2以降と [XcodeGen](https://github.com/yonaskolb/XcodeGen) を入れた macOS。
 - **iPhone:** iOS 26。
 - **任意:** mod をバンドルするための [bun](https://bun.sh)。
-- **user のマシン:** SSH で到達できる herdr-core 0.1.11 以降。Chat と Files には python3 が必要である。
+- **user のマシン:** SSH で到達できる herdr-core 0.1.11以降。Chat と Files には python3が必要である。
 
 ```sh
 git clone https://github.com/YosukeIida/herdr-pocket && cd herdr-pocket
@@ -88,11 +88,11 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
   -skipPackagePluginValidation CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 ```
 
-シミュレータは Mac 自身の sshd に接続する。sshd が Tailscale のアドレスだけを受け付ける設定なら、127.0.0.1 ではなく Mac の Tailscale の IP に接続する。
+シミュレータは Mac 自身の sshd に接続する。sshd が Tailscale のアドレスだけを受け付ける設定なら、127.0.0.1ではなく Mac の Tailscale の IP に接続する。
 
 ### 自分の mod
 
-バンドルする mod を `Config/mods.txt` に 1 行に 1 つずつ書く。各行には `~/.config/herdr-app/mods` の中のフォルダ名を書き、デスクトップのレイアウトで使うブロック ID がフォルダ名と異なる場合は、その ID を続けて書く。
+バンドルする mod を `Config/mods.txt` に1行に1つずつ書く。各行には `~/.config/herdr-app/mods` の中のフォルダ名を書き、デスクトップのレイアウトで使うブロック ID がフォルダ名と異なる場合は、その ID を続けて書く。
 
 ```
 linear
@@ -129,8 +129,8 @@ scripts/              mod bundling and a headless mod test
 
 ## 状況
 
-本アプリは初期段階である。実機の Linux マシン上の herdr-core 0.1.14 に対して試験している。既知の未対応点は次のとおりである。
-- 共有の app-server につながった Codex のチャットは、thread を名前とフォルダで照合する。同じフォルダに同じ名前の thread が 2 つあると、取り違えうる。
+本アプリは初期段階である。実機の Linux マシン上の herdr-core 0.1.14に対して試験している。既知の未対応点は次のとおりである。
+- 共有の app-server につながった Codex のチャットは、thread を名前とフォルダで照合する。同じフォルダに同じ名前の thread が2つあると、取り違えうる。
 - 通知から直接返答する機能（Yes/No）はまだ実装していない。タップすると agent を開く。
 - herdr-core の中で追加したマシン（`hc machine add`）は、まだ閲覧できない。
 
