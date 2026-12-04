@@ -18,10 +18,10 @@ repo の中のファイル（README、AGENTS.md、`docs/` の下すべて、コ�
 ## 作業の進め方（サンドイッチ）
 
 1. 設計・実装: Claude Opus 5.5（`claude-opus-5-5`）。
-2. レビュー: Codex の `gpt-6.1-sol`、effort medium。labteam のアカウントで動かす（`CODEX_HOME=$HOME/.codex-labteam`、または Codex の起動の前に `cx labteam`）。レビューだけを頼み、sandbox は読み取り専用にし、編集はさせない。出力そのものは `docs/reviews/<日付>-<単位>-codex.md` に置く。
+2. レビュー: Codex の `gpt-6.1-sol`、effort medium。Codex のアカウントは問わない。レビューだけを頼み、sandbox は読み取り専用にし、編集はさせない。出力そのものは `docs/reviews/<日付>-<単位>-codex.md` に置く。
 3. 総合判断: Claude Opus 5.5。指摘ごとに、直す・直さないとその理由を決め（`docs/reviews/<日付>-<単位>-judgement.md`）、直すものを1に戻す。
 
-labteam のクレジットが切れたら、アカウントを切り替えず、レビューも省かない。その単位を `docs/reviews/PENDING.md` に載せ、レビューに依存しない作業を進める。
+Codex のクレジットが切れても、レビューを省かない。その単位を `docs/reviews/PENDING.md` に載せ、レビューに依存しない作業を進める。
 
 ## 環境
 
