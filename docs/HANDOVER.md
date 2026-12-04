@@ -16,7 +16,7 @@ Read `AGENTS.md` and the three `docs/2026-11-01_*.md` documents first.
   no extra setting).
 - Not yet confirmed: whether this bug caused the "0 agents" seen on the phone on 2026-11-30. The owner
   is watching for it in daily use.
-- PR #1 had no labteam Codex review, which the sandwich in `AGENTS.md` requires.
+- PR #1 had no Codex review, which the sandwich in `AGENTS.md` requires.
 - Japanese docs: no space between half-width digits and Japanese (owner's choice, 2026-12-01).
 
 ## Target for the morning of 2026-11-02 (hypothesis set on 2026-11-01)

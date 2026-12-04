@@ -16,10 +16,10 @@ Write repository files (README, AGENTS.md, everything under `docs/`, code commen
 ## How work is done (the sandwich)
 
 1. Design and implementation: Claude Opus 5.5 (`claude-opus-5-5`).
-2. Review: Codex `gpt-6.1-sol`, effort medium, on the labteam account (`CODEX_HOME=$HOME/.codex-labteam`, or `cx labteam` before starting Codex). Review only, read-only sandbox, no edits. Raw output goes to `docs/reviews/<date>-<unit>-codex.md`.
+2. Review: Codex `gpt-6.1-sol`, effort medium. Any Codex account. Review only, read-only sandbox, no edits. Raw output goes to `docs/reviews/<date>-<unit>-codex.md`.
 3. Judgement: Claude Opus 5.5. For each finding, decide fix or no fix and why (`docs/reviews/<date>-<unit>-judgement.md`), and send the fixes back to step 1.
 
-When labteam credits run out, do not switch accounts and do not skip the review: list the unit in `docs/reviews/PENDING.md` and continue with work that does not depend on it.
+When Codex credits run out, do not skip the review: list the unit in `docs/reviews/PENDING.md` and continue with work that does not depend on it.
 
 ## Environment
 
