@@ -43,7 +43,7 @@
 
 アプリは user のマシンに SSH の exec チャネルを開き、`herdr-core connect` を実行する。これは、デスクトップアプリがリモートのマシンに使うのと同じ、フレーム化された JSON-RPC のストリームである（`ssh box hc connect`）。マシンに追加でインストールするものはなく、サーバも relay も介さない。
 
-- **ペアリング:** マシンで `scripts/pair.sh` を実行する（qrencode のある devshell で）。スクリプトは iPhone 用の SSH の鍵を作り、`herdr-core connect` だけに使える鍵として `~/.ssh/authorized_keys` に登録し（`restrict,command=…`）、鍵・マシンのアドレス・host key を入れた QR コードを表示する。アプリでそれを読み取る（またはコードを貼る）。host key はコードから pin するので、fingerprint を見比べる手順は無い。マシンでは何も待ち受けず、常駐もしない。iPhone の登録を外すときは、その行を消す。
+- **ペアリング:** マシンで`scripts/pair.sh`を実行する（qrencodeか，それを取得するためのnixが必要）．スクリプトはiPhone用のSSHの鍵を作り，`herdr-core connect`だけに使える鍵として`~/.ssh/authorized_keys`に登録し（`restrict,command=…`），鍵・マシンのアドレス・host keyを入れたQRコードを表示する．アプリでそれを読み取る（またはコードを貼る）．host keyはコードからpinするので，fingerprintを見比べる手順は無い．マシンでは何も待ち受けず，常駐もしない．iPhoneの登録を外すときは，その行を消す．
 - **ペアリングを使わないログイン:** アプリは Ed25519の鍵を Keychain の中に生成する。その公開鍵をマシンの `~/.ssh/authorized_keys` に追加する。オンボーディングの画面に、コピーできる1行のコマンドが表示される。パスワードや、貼り付けた秘密鍵でもログインできる。
 - **host key:** 初回の接続では、アプリはログインの前に止まり、マシンの host key の fingerprint を表示する。user が承認すると、その host key を Keychain に pin する。ペアリングではこの手順を省く。コードが host key を持つためである。すでに pin された host key を、コードで置き換えることはない。
 - **ネットワーク:** マシンは iPhone から到達できる必要がある。たとえば Tailscale を経由する。
@@ -119,12 +119,14 @@ App/Sources
   UI                  SwiftUI screens, theme, terminal (SwiftTerm)
   Chat                transcript reader and Chat view
   Mods                JavaScriptCore mod host and SwiftUI renderer
-scripts/              mod bundling and a headless mod test
+  Notify              notification permission, device token hand-off to the box
+App/Resources/Notify  herdr-notify and its service setup, both run on the box
+scripts/              mod bundling, a headless mod test, pairing, notifier install
 ```
 
 テスト:
-- **プロトコルとモデル:** `cd Packages/HerdrKit && swift test`。
-- **UI:** `HerdrUITests` ターゲットを、実際のマシンに対して watch-only モードで実行する。設定は `TEST_RUNNER_` の接頭辞を付けてテストランナーに渡す（例: `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`）。`HERDR_DEBUG_KEY_PATH` は常に必要である。初回接続の承認には `HERDR_TEST_HOST`、`HERDR_TEST_USER`、`HERDR_TEST_HOST_FP`、Files には `HERDR_TEST_SPACE`、`HERDR_TEST_FILES_PATH`、`HERDR_TEST_FILES`、Chat には `HERDR_TEST_TERMINAL` を渡す。
+- **プロトコル，モデル，repoの規約:** `cd Packages/HerdrKit && swift test`．
+- **UI:** `HerdrUITests`ターゲット．`HerdrUITests`は実際のマシンに対してwatch-onlyモードで動く．各テストに必要な設定は，そのテストのdoc commentに書いてあり，`TEST_RUNNER_`の接頭辞を付けてテストランナーに渡す（例: `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`）．`ChatDemoTests`と`DemoExploreTests`はデモデータで動き，マシンを必要としない．
 - **デモデータ:** `HERDR_DEMO=1` を付けると偽のデータで起動する。上のスクリーンショットはこの方法で作成した。
 
 ## 状況

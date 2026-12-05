@@ -28,7 +28,7 @@
 
 herdr-core 0.1.22に unframed で約3分間接続し、3,433件のイベントを収録した。イベントの seq は `136532` から `139964` まで1ずつ増えた。`machine` を含むイベントはなかった。`status` イベント19件すべてで `params.data` の直下に `status` キーがあった。null を明示したのは `t1fb` 宛ての2件だけで、その後この端末には `finished` が届いた。全件の対象端末が初回スナップショットに含まれていた。
 
-`labels` イベント5件にはいずれも `data.labels` だけがあった。修正前の `EventLines` に収録データを通すと、`t188`、`t1c0`、`t1b8` の端末レコードが消えた。レコード全体の置換を選ぶ三項演算子の `nil` が、`ExpressibleByNilLiteral` によって `JSONValue.null` になり、さらに Optional に包まれていた。その値が Optional binding を通過し、レコード全体を置き換えていた。このため、消えた端末宛ての後続の更新も適用されなかった。修正後は `data.record` が null でない `labels` イベントだけがレコード全体を置き換える。それ以外は既存の端末のラベルだけを更新し、状態を保持する。両方のイベント形式に回帰テストを追加した（`EventLines.swift:110` と `:132`）。
+`labels`イベント5件にはいずれも`data.labels`だけがあった．修正前の`EventLines`に収録データを通すと，`t188`，`t1c0`，`t1b8`の端末レコードが消えた．レコード全体の置換を選ぶ三項演算子の`nil`が，`ExpressibleByNilLiteral`によって`JSONValue.null`になり，さらにOptionalに包まれていた．その値がOptional bindingを通過し，レコード全体を置き換えていた．このため，消えた端末宛ての後続の更新も適用されなかった．修正後は`data.record`がnullでない`labels`イベントだけがレコード全体を置き換える．それ以外は既存の端末のラベルだけを更新し，状態を保持する．両方のイベント形式に回帰テストを追加した（`HerdrKitTests.swift`の`testLabelsWithoutRecordPreserveTerminalStatus`と`testLabelsWithRecordReplaceTerminalRecord`）．
 
 開始時の agent 数は13件で、修正前の再生では9件に減った。修正後に同じ収録を再生すると、3端末のレコードはすべて保持され、終了時は12件だった。減った1件は、終了前に状態が消えた `t1fb` である。同じ `labels` の不具合が11月30日にスマートフォンで「0 agents」と表示された原因かどうかは未確認である。今回の収録は別に開いた unframed 購読によるもので、実機での検証にはスマートフォン自身の framed 接続での記録が必要になる。
 

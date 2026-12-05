@@ -41,7 +41,7 @@ A native iPhone and iPad client for [herdr](https://herdr.dev). See which of you
 
 The app opens an SSH exec channel to your machine and runs `herdr-core connect`. That's the same framed JSON-RPC stream the desktop app uses for remote machines (`ssh box hc connect`). Nothing else needs to be installed on the machine, and no server or relay is involved.
 
-- **Pairing:** on the box, run `scripts/pair.sh` (in the devshell, which has qrencode). It makes an SSH key for the phone, authorizes it in `~/.ssh/authorized_keys` for `herdr-core connect` only (`restrict,command=…`), and shows a QR code with the key, the box's address and its host key; scan it in the app (or paste the code). The host key is pinned from the code, so there is no fingerprint to compare, and nothing listens or keeps running on the box. Remove a phone by deleting its line.
+- **Pairing:** on the box, run `scripts/pair.sh` (it needs qrencode, or nix to fetch it). It makes an SSH key for the phone, authorizes it in `~/.ssh/authorized_keys` for `herdr-core connect` only (`restrict,command=…`), and shows a QR code with the key, the box's address and its host key; scan it in the app (or paste the code). The host key is pinned from the code, so there is no fingerprint to compare, and nothing listens or keeps running on the box. Remove a phone by deleting its line.
 - **Login without pairing:** the app generates an Ed25519 key in the Keychain. Add its public key to the box's `~/.ssh/authorized_keys`; onboarding shows a copyable one-liner. A password or a pasted private key also works.
 - **Host key:** on first connect the app stops before logging in and shows the box's host key fingerprint; it is pinned in the Keychain once you approve it. Pairing skips this: the code carries the host key, and a code never replaces a key already pinned.
 - **Network:** the box has to be reachable from the phone, for example over Tailscale.
@@ -117,12 +117,14 @@ App/Sources
   UI                  SwiftUI screens, theme, terminal (SwiftTerm)
   Chat                transcript reader and Chat view
   Mods                JavaScriptCore mod host and SwiftUI renderer
-scripts/              mod bundling and a headless mod test
+  Notify              notification permission, device token hand-off to the box
+App/Resources/Notify  herdr-notify and its service setup, both run on the box
+scripts/              mod bundling, a headless mod test, pairing, notifier install
 ```
 
 Tests:
-- **Protocol and model:** `cd Packages/HerdrKit && swift test`.
-- **UI:** run the `HerdrUITests` target against a real box in watch-only mode. Pass settings to the test runner with the `TEST_RUNNER_` prefix (e.g. `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`): `HERDR_DEBUG_KEY_PATH` always; `HERDR_TEST_HOST`, `HERDR_TEST_USER`, `HERDR_TEST_HOST_FP` for first-connect approval; `HERDR_TEST_SPACE`, `HERDR_TEST_FILES_PATH`, `HERDR_TEST_FILES` for Files; `HERDR_TEST_TERMINAL` for Chat.
+- **Protocol, model and repo conventions:** `cd Packages/HerdrKit && swift test`.
+- **UI:** the `HerdrUITests` target. `HerdrUITests` drives a real box in watch-only mode; each test's doc comment names the settings it needs, passed to the test runner with the `TEST_RUNNER_` prefix (e.g. `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`). `ChatDemoTests` and `DemoExploreTests` use demo data and need no box.
 - **Demo data:** `HERDR_DEMO=1` launches with fake data, which is how these screenshots were made.
 
 ## Status
