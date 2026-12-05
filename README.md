@@ -124,7 +124,7 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 
 Tests:
 - **Protocol, model and repo conventions:** `cd Packages/HerdrKit && swift test`.
-- **UI:** the `HerdrUITests` target. `HerdrUITests` drives a real box in watch-only mode; each test's doc comment names the settings it needs, passed to the test runner with the `TEST_RUNNER_` prefix (e.g. `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`). `ChatDemoTests` and `DemoExploreTests` use demo data and need no box.
+- **UI:** the `HerdrUITests` target. `HerdrUITests` drives a real box in watch-only mode; each test's doc comment names the settings it needs, passed to the test runner with the `TEST_RUNNER_` prefix (e.g. `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`). `ChatDemoTests`, `DemoExploreTests` and `HerdrUITests/testDemoTour` use demo data and need no box.
 - **Demo data:** `HERDR_DEMO=1` launches with fake data, which is how these screenshots were made.
 
 ## Status

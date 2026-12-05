@@ -126,7 +126,7 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 
 テスト:
 - **プロトコル，モデル，repoの規約:** `cd Packages/HerdrKit && swift test`．
-- **UI:** `HerdrUITests`ターゲット．`HerdrUITests`は実際のマシンに対してwatch-onlyモードで動く．各テストに必要な設定は，そのテストのdoc commentに書いてあり，`TEST_RUNNER_`の接頭辞を付けてテストランナーに渡す（例: `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`）．`ChatDemoTests`と`DemoExploreTests`はデモデータで動き，マシンを必要としない．
+- **UI:** `HerdrUITests`ターゲット．`HerdrUITests`は実際のマシンに対してwatch-onlyモードで動く．各テストに必要な設定は，そのテストのdoc commentに書いてあり，`TEST_RUNNER_`の接頭辞を付けてテストランナーに渡す（例: `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`）．`ChatDemoTests`，`DemoExploreTests`と`HerdrUITests/testDemoTour`はデモデータで動き，マシンを必要としない．
 - **デモデータ:** `HERDR_DEMO=1` を付けると偽のデータで起動する。上のスクリーンショットはこの方法で作成した。
 
 ## 状況

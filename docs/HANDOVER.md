@@ -37,7 +37,8 @@ Each test's doc comment in `UITests/HerdrUITests.swift` names the settings it ne
 `TEST_RUNNER_` prefix. Files needs `build/preview-fixtures/` (gitignored; recreate with textutil,
 cupsfilter, sips and openpyxl via uvx; the png must be opaque). Chat send and the blocked dialog need
 throwaway agents: `hc run --bg --name claude-chat-test claude --strict-mcp-config` or
-`hc run --bg --name codex-chat-test codex`, started in this repo.
+`hc run --bg --name codex-chat-test codex`, started in this repo. The per-test commands with the values
+that passed on 2026-11-01 (send prompt and expected reply, fixture names) are in `git show 1bab883:docs/HANDOVER.md`.
 
 ## Next
 
