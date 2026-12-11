@@ -50,6 +50,12 @@ import Testing
         #expect(hits.isEmpty, "In *.ja.md, write no space between half-width digits and Japanese: \(hits)")
     }
 
+    @Test func translationsUseFullWidthCommaAndPeriod() throws {
+        let rule = try Regex("[\u{3001}\u{3002}]")
+        let hits = try Self.files().filter { $0.hasSuffix(".ja.md") }.flatMap { Self.lines($0, matching: rule) }
+        #expect(hits.isEmpty, "In *.ja.md, write the full-width comma and period (U+FF0C, U+FF0E), not U+3001 and U+3002: \(hits)")
+    }
+
     @Test func noJapaneseOutsideDocsAndTranslations() throws {
         let hits = try Self.files().filter { !$0.hasPrefix("docs/") && !$0.hasSuffix(".ja.md") }
             .flatMap { Self.lines($0, matching: Self.japanese) }
