@@ -15,6 +15,14 @@ public enum Names {
         return p.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? String(p)
     }
 
+    public static func shortenedPaths(_ path: String) -> [String] {
+        let lead = path.hasPrefix("~/") ? "~/" : path.hasPrefix("/") ? "/" : ""
+        let parts = path.dropFirst(lead.count).split(separator: "/").map(String.init)
+        guard parts.count >= 3 else { return [path] }
+        let kept = stride(from: parts.count - 3, through: 1, by: -1).map { parts.prefix($0) + ["…"] + parts.suffix(2) }
+        return [path] + (kept + [[parts[0], "…", parts[parts.count - 1]]]).map { lead + $0.joined(separator: "/") }
+    }
+
     /// `name`, else the folder of the space's first terminal (git top if known,
     /// else its live cwd), else the space's folder.
     public static func spaceName(_ s: SpaceRef, firstTerminalCwd: String?, home: String) -> String {

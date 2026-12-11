@@ -5,9 +5,10 @@ import XCTest
 final class ChatDemoTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private func launchChat(_ address: String = "t18", draft: String? = nil) -> XCUIApplication {
+    private func launchChat(_ address: String = "t18", draft: String? = nil, _ extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         if let draft { app.launchEnvironment["HERDR_DEBUG_DRAFT"] = draft }
+        for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launchEnvironment["HERDR_DEMO"] = "1"
         app.launchEnvironment["HERDR_DEBUG_OPEN"] = address
         app.launch()
@@ -101,6 +102,141 @@ final class ChatDemoTests: XCTestCase {
         let texts = visibleChatTexts(app)
         XCTAssertTrue(texts.contains(prompt), "sent prompt not on screen: \(texts)")
         XCTAssertTrue(texts.contains { $0.contains("All 42 tests pass") }, "reply not on screen (not scrolled to bottom): \(texts)")
+    }
+
+    private func screen(_ name: String) {
+        let s = XCUIScreen.main.screenshot()
+        let a = XCTAttachment(screenshot: s); a.name = name; a.lifetime = .keepAlways; add(a)
+        if let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] {
+            try? s.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+        }
+    }
+
+    private func tap(_ app: XCUIApplication, _ id: String) {
+        let e = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        XCTAssertTrue(e.waitForExistence(timeout: 10), "no \(id)")
+        e.tap()
+        sleep(1)
+    }
+
+    private func dismiss(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)).tap()
+        sleep(1)
+    }
+
+    private func assertChoices(_ app: XCUIApplication, enabled: Bool) {
+        for choice in ["Opus", "Sonnet", "Haiku", "Low", "Medium", "High", "Xhigh", "Max"] {
+            let row = app.buttons[choice]
+            XCTAssertTrue(row.exists, "no \(choice) in the model menu")
+            XCTAssertEqual(row.isEnabled, enabled, "\(choice) enabled: \(row.isEnabled)")
+        }
+    }
+
+    func testMockScreens() throws {
+        var app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        let failedFold = app.buttons.matching(NSPredicate(format: "identifier == 'fold' AND label CONTAINS 'failed'")).firstMatch
+        XCTAssertTrue(failedFold.exists, "no fold row with a failure")
+        for _ in 0..<20 where failedFold.frame.minY < app.frame.height * 0.3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.55)))
+        }
+        sleep(1)
+        screen("Chat")
+        failedFold.tap(); sleep(1)
+        screen("Chat-FoldOpen")
+        failedFold.tap(); sleep(1)
+        tap(app, "contextRing")
+        XCTAssertTrue(app.staticTexts["260,410 of 500,000 tokens"].waitForExistence(timeout: 5), "no token counts")
+        screen("Chat-Context")
+        dismiss(app)
+        tap(app, "modelChip")
+        screen("Chat-ModelMenu")
+        assertChoices(app, enabled: true)
+        app.buttons["Sonnet"].tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts["/model sonnet"].waitForExistence(timeout: 5), "no /model command in the chat")
+        screen("Chat-Switched")
+        sleep(5)
+        tap(app, "agentMore")
+        screen("Chat-More")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copy folder path'")).firstMatch.tap(); sleep(1)
+        screen("Chat-Copied")
+        sleep(5)
+        tap(app, "agentMore")
+        app.buttons["Files"].tap(); sleep(2)
+        screen("Files")
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
+        tap(app, "agentMore")
+        app.buttons["Changes"].tap(); sleep(2)
+        screen("Changes")
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
+        tap(app, "agentMore")
+        app.buttons["Show terminal"].tap(); sleep(3)
+        screen("Terminal")
+        app.buttons["More"].firstMatch.tap(); sleep(1)
+        screen("Terminal-Menu")
+        app.buttons["Show chat"].tap(); sleep(2)
+        app.buttons["Attach images"].tap(); sleep(8)
+        screen("Chat-Attach")
+        app.terminate()
+
+        app = launchChat()
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "no composer")
+        field.tap()
+        field.typeText("Yes, put it in the URL")
+        screen("Chat-Typing")
+        app.buttons["Send"].tap()
+        screen("Chat-SendingText")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "not working")
+        sleep(1)
+        screen("Chat-Working")
+        app.terminate()
+
+        let photos = ["HERDR_DEBUG_ATTACH": "A,B"]
+        app = launchChat(draft: "The chart overlaps here, see the photos", photos)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "attachment").element(boundBy: 1).waitForExistence(timeout: 20), "no attachments")
+        sleep(1)
+        screen("Chat-Attached")
+        app.buttons["Send"].tap()
+        usleep(1_200_000)
+        screen("Chat-Sending")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "not working after the upload")
+        sleep(2)
+        screen("Chat-WorkingImages")
+        app.terminate()
+
+        app = launchChat(draft: "The chart overlaps here, see the photos", photos.merging(["HERDR_DEBUG_UPLOAD_FAIL": "1"]) { $1 })
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(1)
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Not sent"].waitForExistence(timeout: 10), "no upload failure toast")
+        XCTAssertEqual(composerValue(app), "The chart overlaps here, see the photos", "draft not kept after the failed upload")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "attachment").count, 2, "images not kept after the failed upload")
+        screen("Chat-UploadFailed")
+        app.terminate()
+
+        app = launchChat("t14")
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        tap(app, "modelChip")
+        screen("Chat-ModelMenuBusy")
+        assertChoices(app, enabled: false)
+        dismiss(app)
+        tap(app, "contextRing")
+        if !app.staticTexts["281,200 of 500,000 tokens"].waitForExistence(timeout: 3) { tap(app, "contextRing") }
+        XCTAssertTrue(app.staticTexts["281,200 of 500,000 tokens"].waitForExistence(timeout: 5), "no token counts while working")
+        screen("Chat-ContextBusy")
+        dismiss(app)
+        tap(app, "agentMore")
+        screen("Chat-MoreBusy")
+        dismiss(app)
+        app.terminate()
+
+        app = launchChat("t15")
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(3)
+        screen("Chat-Blocked")
     }
 
     /// True when the chat area (below the nav bar, above the composer/keyboard)

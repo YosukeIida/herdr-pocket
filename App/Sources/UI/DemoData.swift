@@ -85,16 +85,25 @@ extension AppStore {
         try await Task.sleep(for: .milliseconds(300))
         if text.contains("fail-send") { throw DemoError() }
         let now = Date()
+        if text.contains(/^\/[a-z]+( |$)/) { ChatModel.demoPost(address, [.command(text)]); return }
         ChatModel.demoPost(address, [.user(text, now)])
         setDemoStatus(address, "working")
+        let images = text.split(separator: "\n").filter { $0.contains("/.herdr-pocket/attachments/") }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.5))
-            ChatModel.demoPost(address, [.text("Looking into it."),
-                                         .tool(id: "demo\(now.timeIntervalSince1970)", name: "Bash", summary: "Run the tests", detail: "", at: now)])
+            ChatModel.demoPost(address, images.isEmpty
+                ? [.text("Looking into it."), .tool(id: "demo\(now.timeIntervalSince1970)", name: "Bash", summary: "Run the tests", detail: "", at: now)]
+                : [.text("Looking at the \(images.count == 1 ? "screenshot" : "\(images.count) screenshots").")]
+                    + images.map { .tool(id: "demo\($0)", name: "Read", summary: String($0.split(separator: "/").suffix(3).joined(separator: "/")), detail: "", at: now) })
             try? await Task.sleep(for: .seconds(2))
             ChatModel.demoPost(address, [.text("Done. **All 42 tests pass.**\n\nSecond paragraph that should not be spoken."), .duration(ms: 3800)])
             self.setDemoStatus(address, "done")
         }
+    }
+
+    func demoWriteFile() async throws {
+        try await Task.sleep(for: .milliseconds(800))
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_UPLOAD_FAIL"] == "1" { throw DemoError() }
     }
 
     struct DemoError: LocalizedError { var errorDescription: String? { "Demo send failed" } }
