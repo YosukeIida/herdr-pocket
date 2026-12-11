@@ -9,14 +9,14 @@ import Foundation
 /// With <before>, reads the window that ends there instead (the part above what the phone has).
 /// First line: {"k":"head","session","path","size","next","start","earlier","more"}; then entries:
 ///   user {t, ts} · note {t} · cmd {t} · compact · text {t} · tool {id, name, sum, detail}
-///   result {id, err, out} · dur {ms}
-enum TranscriptScript {
+///   result {id, err, out} · dur {ms} · meta {model, effort, used, window, peak}
+public enum TranscriptScript {
     static let initialTail = 16 << 20
     /// Entries sent for a fresh or earlier window: the box reads 16 MiB fast, but sending and laying out all of it is what made Chat slow to open.
     static let keepEntries = 150
     static let maxRead = 16 << 20
 
-    static let source = #"""
+    public static let source = #"""
 import sys, os, json, glob, re
 pid = int(sys.argv[1] or 0)
 try: targv = json.loads(sys.argv[2])
@@ -144,6 +144,7 @@ data = data[:end + 1] if end >= 0 else b''
 nxt = off + (read if end < 0 and read >= MAXREAD else len(data))
 
 pos = off
+meta = None
 for raw in data.split(b'\n'):
     at[0] = pos; pos += len(raw) + 1
     if not raw or (b'"type":"user"' not in raw and b'"type":"assistant"' not in raw and b'"subtype":"turn_duration"' not in raw and b'"subtype":"compact_boundary"' not in raw):
@@ -178,6 +179,13 @@ for raw in data.split(b'\n'):
         s = re.sub(r'^<hc from="[^"]*">(.*)</hc>$', r'\1', s, flags=re.S).strip()   # text sent with hc send
         if s: emit(k='user', t=cut(s, 8000), ts=ts)
     elif t == 'assistant':
+        u = m.get('usage') or {}
+        used = (u.get('input_tokens') or 0) + (u.get('cache_creation_input_tokens') or 0) + (u.get('cache_read_input_tokens') or 0)
+        if m.get('model') and m.get('model') != '<synthetic>' and used:
+            wide = str(d.get('requestedModel') or '').endswith('[1m]')
+            model = m['model'] + ('[1m]' if wide else '')
+            peak = max(used, meta['peak']) if meta and meta['model'] == model else used
+            meta = {'k': 'meta', 'model': model, 'effort': d.get('effort'), 'used': used, 'window': None, 'peak': peak}
         for b in c if isinstance(c, list) else []:
             if not isinstance(b, dict): continue
             if b.get('type') == 'text' and (b.get('text') or '').strip():
@@ -201,6 +209,7 @@ if fresh:
         out = [o for o in out if o[0] >= start]
 print(json.dumps({'k': 'head', 'session': sid, 'path': short(path), 'size': size, 'next': nxt, 'start': start, 'fresh': fresh, 'earlier': before >= 0, 'more': nxt < size}))
 print('\n'.join(e for _, e in out))
+if meta and before < 0: print(json.dumps(meta))
 """#
         .replacingOccurrences(of: "INITIAL", with: String(initialTail))
         .replacingOccurrences(of: "KEEP", with: String(TranscriptScript.keepEntries))

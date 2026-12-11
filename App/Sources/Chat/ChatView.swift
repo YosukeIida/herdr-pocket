@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import HerdrKit
 
 /// An agent's conversation as native messages, read from its transcript.
@@ -8,7 +9,7 @@ struct ChatView: View {
     let address: String
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
-    @State private var model: ChatModel
+    let model: ChatModel
     @State private var shownTurns = ChatView.turnPage
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var pinned = true
@@ -17,11 +18,6 @@ struct ChatView: View {
     /// What changes the bottom of the chat.
     private struct BottomKey: Equatable { var revision: Int; var working: Bool; var blocked: Bool }
     static let turnPage = 30
-
-    init(address: String) {
-        self.address = address
-        _model = State(initialValue: ChatModel(address: address))
-    }
 
     var body: some View {
         let att = store.attention(of: address)
@@ -61,10 +57,11 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 if att == .blocked { BlockedCard(address: address) }
-                ChatComposer(address: address, working: att == .working)
+                ChatComposer(address: address, working: att == .working, blocked: att == .blocked, model: model)
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
+            .background(alignment: .bottom) { HC.canvas.ignoresSafeArea(edges: .bottom).frame(height: 16) }
         }
         .onAppear { model.start(store: store) }
         .onDisappear { model.stop() }
@@ -80,7 +77,7 @@ struct ChatView: View {
             HStack(spacing: 10) { ProgressView(); Text("Reading the conversation…").foregroundStyle(HC.muted) }
                 .font(HF.ui(14)).frame(maxWidth: .infinity).padding(.top, 60)
         case .unavailable(let why):
-            emptyState("text.bubble", why, hint: "Switch to Terminal to see the screen.")
+            emptyState("text.bubble", why, hint: "Show terminal from the ••• menu to see the screen.")
         case .failed(let why) where model.turns.isEmpty:
             emptyState("exclamationmark.triangle", "Couldn't read the conversation", hint: why)
         default:
@@ -151,8 +148,7 @@ private struct TurnView: View {
                 if running {
                     steps(folded, running: true)
                 } else {
-                    FoldRow(expanded: $expanded, durationMs: turn.durationMs,
-                            count: folded.reduce(0) { $0 + max($1.toolCount, 1) })
+                    FoldRow(expanded: $expanded, durationMs: turn.durationMs, summary: ChatFold.summary(folded))
                     if expanded { steps(folded, running: false) }
                 }
             }
@@ -218,41 +214,47 @@ private struct UserBubble: View {
 private struct FoldRow: View {
     @Binding var expanded: Bool
     let durationMs: Int?
-    let count: Int
+    let summary: WorkSummary
     var body: some View {
         Button { withAnimation(.smooth(duration: 0.25)) { expanded.toggle() } } label: {
-            HStack(spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10.5, weight: .bold))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
-                Text(durationMs.map { "Worked for \(ToolStyle.duration(ms: $0))" } ?? "Worked")
-                    .font(HF.ui(13, .medium))
-                Text("· \(count) step\(count == 1 ? "" : "s")").font(HF.ui(13))
+                Text("\(summary.text)\(Text(summary.failedText.map { " \($0)" } ?? "").foregroundStyle(HC.blocked))\(durationMs.map { " · \(ToolStyle.duration(ms: $0))" } ?? "")")
+                    .font(HF.ui(13))
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(HC.dim)
+            .foregroundStyle(HC.muted)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("fold")
         .accessibilityHint(expanded ? "Hides the steps" : "Shows the steps")
     }
 }
 
 private struct WorkingRow: View {
     let since: Date?
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         HStack(spacing: 8) {
-            StatusMark(attention: .working, compact: true)
+            PhaseAnimator(still ? [0] : [0, 1, 2]) { p in
+                HStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { i in Circle().frame(width: 5, height: 5).opacity([1, 0.6, 0.3][(i - p + 3) % 3]) }
+                }
+            } animation: { _ in .easeInOut(duration: 0.35) }
             if let since {
                 Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                    .font(HF.mono(12.5)).foregroundStyle(HC.working)
+                    .font(HF.mono(12.5))
                     .monospacedDigit()
                     .fixedSize()
-                Text("working").font(HF.ui(13)).foregroundStyle(HC.working)
-            } else {
-                Text("Working…").font(HF.ui(13)).foregroundStyle(HC.working)
             }
+            Text("Working").font(HF.ui(13))
         }
+        .foregroundStyle(HC.working)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -514,7 +516,7 @@ private struct BlockedCard: View {
                     .disabled(sent != nil)
                 }
             } else {
-                Text("Open Terminal to answer it, or send a reply below.")
+                Text("Show terminal from the ••• menu to answer it, or send a reply below.")
                     .font(HF.ui(13)).foregroundStyle(HC.muted)
             }
         }
@@ -587,29 +589,69 @@ private struct BlockedCard: View {
 private struct ChatComposer: View {
     let address: String
     let working: Bool
+    let blocked: Bool
+    let model: ChatModel
     @Environment(AppStore.self) private var store
     @State private var draft = ""
-    @State private var sending = false
+    @State private var images: [Attachment] = []
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var pending: Action?
     @FocusState private var focused: Bool
 
+    struct Attachment: Identifiable {
+        let id = UUID()
+        let jpeg: Data
+        let preview: UIImage
+        var path: String?
+        var failed = false
+    }
+
+    enum Action { case message, command }
+
+    private var sending: Bool { pending == .message }
+    private var loading: Bool { !picked.isEmpty }
+
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Message \(store.displayName(of: address))", text: $draft, axis: .vertical)
-                    .font(HF.ui(15.5))
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .accessibilityIdentifier("composer")
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-                if working && draft.isEmpty {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
+        VStack(alignment: .leading, spacing: 0) {
+            if !images.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) { ForEach(images) { thumbnail($0) } }
+                        .padding(.top, 7).padding(.horizontal, 7).padding(.bottom, 10)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+            TextField("\(blocked ? "Reply to" : "Message") \(store.displayName(of: address))", text: $draft, axis: .vertical)
+                .font(HF.ui(15.5))
+                .lineLimit(1...6)
+                .focused($focused)
+                .accessibilityIdentifier("composer")
+                .padding(.top, 4).padding(.horizontal, 6).padding(.bottom, 10)
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $picked, matching: .images) {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .medium))
+                        .frame(width: 38, height: 38)
+                        .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(HC.fg)
+                .disabled(working || pending != nil || loading)
+                .opacity(working || pending != nil || loading ? 0.4 : 1)
+                .accessibilityLabel("Attach images")
+                if let meta = model.meta, meta.modelName != nil {
+                    ModelChip(meta: meta, claude: store.programKey(of: address) == "claude", working: working, blocked: blocked, pending: pending != nil, choose: command)
+                }
+                Spacer(minLength: 0)
+                if working && empty {
                     Button(action: stop) {
-                        Image(systemName: "stop.fill").font(.system(size: 15, weight: .bold)).frame(width: 46, height: 46)
+                        RoundedRectangle(cornerRadius: 3).fill(HC.blocked).frame(width: 13, height: 13)
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
+                            .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(HC.blocked)
-                    .contentShape(.circle)
-                    .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("Stop")
                 } else {
                     Button(action: send) {
@@ -617,40 +659,144 @@ private struct ChatComposer: View {
                             if sending { ProgressView().tint(HC.accentFg) }
                             else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
                         }
-                        .frame(width: 46, height: 46)
+                        .frame(width: 38, height: 38)
+                        .background(HC.accent, in: .circle)
+                        .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(HC.accentFg)
-                    .contentShape(.circle)
-                    .glassEffect(.regular.tint(HC.accent).interactive(), in: .circle)
-                    .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(pending != nil || loading || empty)
+                    .opacity((empty || loading) && !sending ? 0.4 : 1)
                     .accessibilityLabel("Send")
                 }
             }
         }
+        .padding(10)
+        .glassEffect(.regular.tint(HC.raised), in: .rect(cornerRadius: 29))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { add(image) }
+                }
+                picked = []
+            }
+        }
         .onAppear {
             #if DEBUG
+            let env = ProcessInfo.processInfo.environment
             // UI tests: a ready draft, so Send can be tapped with no keyboard up.
-            if let d = ProcessInfo.processInfo.environment["HERDR_DEBUG_DRAFT"], draft.isEmpty { draft = d }
+            if let d = env["HERDR_DEBUG_DRAFT"], draft.isEmpty { draft = d }
+            if let codes = env["HERDR_DEBUG_ATTACH"], images.isEmpty {
+                codes.split(separator: ",").enumerated().forEach { add(Self.debugImage(String($1), $0)) }
+            }
             #endif
         }
     }
 
+    private func thumbnail(_ a: Attachment) -> some View {
+        Image(uiImage: a.preview).resizable().scaledToFill()
+            .frame(width: 56, height: 56)
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay(alignment: .bottom) {
+                if sending && !a.failed {
+                    Capsule().fill(.black.opacity(0.4)).frame(height: 4)
+                        .overlay(alignment: .leading) { Capsule().fill(HC.fg).frame(width: a.path == nil ? 0 : 44, height: 4) }
+                        .padding(6)
+                        .animation(.smooth, value: a.path)
+                }
+            }
+            .overlay {
+                if a.failed {
+                    RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.45))
+                        .overlay { Image(systemName: "exclamationmark.triangle").font(.system(size: 17, weight: .semibold)).foregroundStyle(HC.blocked) }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !sending {
+                    Button { images.removeAll { $0.id == a.id } } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(HC.background)
+                            .frame(width: 22, height: 22)
+                            .background(HC.fg, in: .circle)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: 17, y: -17)
+                    .accessibilityLabel("Remove image")
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("attachment")
+    }
+
+    private func add(_ image: UIImage) {
+        let px = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let k = min(1, 2048 / max(px.width, px.height, 1))
+        let size = CGSize(width: (px.width * k).rounded(), height: (px.height * k).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let preview = UIImage(data: jpeg) else { return }
+        images.append(Attachment(jpeg: jpeg, preview: preview))
+    }
+
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
-        sending = true
+        let batch = Set(images.map(\.id))
+        guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading else { return }
+        pending = .message
         Task {
             do {
-                try await store.send(address, text: text)
+                if images.contains(where: { $0.path == nil }) {
+                    guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty else { throw HerdrError(kind: "no_folder", message: "The agent's folder is not known yet") }
+                    let folder = (cwd.hasSuffix("/") ? String(cwd.dropLast()) : cwd) + "/.herdr-pocket/attachments"
+                    for i in images.indices where images[i].path == nil {
+                        let path = "\(folder)/\(UUID().uuidString.prefix(8).lowercased()).jpg"
+                        images[i].failed = false
+                        do { try await store.writeFile(path, images[i].jpeg) } catch { images[i].failed = true; throw error }
+                        images[i].path = path
+                    }
+                }
+                let paths = images.filter { batch.contains($0.id) }.compactMap(\.path)
+                try await store.send(address, text: (paths + (text.isEmpty ? [] : [text])).joined(separator: "\n"))
                 if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
+                images.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
-                store.toast("Not sent", body: "\(error.localizedDescription). Your text is still in the box.", level: "error")
+                if images.contains(where: \.failed) {
+                    store.toast("Not sent", body: "An image could not be written to \(store.machineTitle). Your text and images are still in the box.", level: "error")
+                } else {
+                    store.toast("Not sent", body: "\(error.localizedDescription). Your text is still in the box.", level: "error")
+                }
             }
-            sending = false
+            pending = nil
+        }
+    }
+
+    private func command(_ text: String, _ assumed: SessionMeta, _ title: String) {
+        guard pending == nil else { return }
+        let att = store.attention(of: address)
+        guard att != .working, att != .blocked else {
+            store.toast("Not sent", body: att == .blocked ? "The agent is waiting for your answer. Choose again after it." : "The agent started working. Choose again when it stops.", level: "error")
+            return
+        }
+        pending = .command
+        Task {
+            do {
+                try await store.send(address, text: text)
+                model.assume(assumed)
+                store.toast(title, body: "New Claude Code sessions start with it too.")
+            } catch {
+                store.toast("Not sent", body: error.localizedDescription, level: "error")
+            }
+            pending = nil
         }
     }
 
@@ -662,4 +808,84 @@ private struct ChatComposer: View {
             catch { store.toast("Couldn't stop", body: error.localizedDescription, level: "error") }
         }
     }
+
+    #if DEBUG
+    static func debugImage(_ code: String, _ n: Int) -> UIImage {
+        let size = CGSize(width: 2400, height: 1800)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let colors = n % 2 == 0 ? [UIColor(hex: "#3d6b8f"), UIColor(hex: "#9cc3a1")] : [UIColor(hex: "#c98b5a"), UIColor(hex: "#e9d39b")]
+            let gradient = CGGradient(colorsSpace: nil, colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            let text = NSAttributedString(string: code, attributes: [.font: UIFont.systemFont(ofSize: 520, weight: .heavy), .foregroundColor: UIColor.white])
+            let box = text.size()
+            text.draw(at: CGPoint(x: (size.width - box.width) / 2, y: (size.height - box.height) / 2))
+        }
+    }
+    #endif
+}
+
+private struct ModelChip: View {
+    let meta: SessionMeta
+    let claude: Bool
+    let working: Bool
+    let blocked: Bool
+    let pending: Bool
+    let choose: (String, SessionMeta, String) -> Void
+
+    static let models = ["Opus", "Sonnet", "Haiku"]
+    static let efforts = ["low", "medium", "high", "xhigh", "max"]
+
+    var body: some View {
+        let name = meta.modelName ?? ""
+        Menu {
+            Section("Model") {
+                ForEach(claude ? Self.models : [name], id: \.self) { m in
+                    row(m, on: name.hasPrefix(m)) { choose("/model \(m.lowercased())", SessionMeta(model: m), "Model set to \(m)") }
+                }
+            }
+            Section("Effort") {
+                ForEach(claude ? Self.efforts : [meta.effort].compactMap { $0 }, id: \.self) { e in
+                    row(Self.effortName(e), on: meta.effort == e) { choose("/effort \(e)", SessionMeta(effort: e), "Effort set to \(Self.effortName(e))") }
+                }
+            }
+            Section {
+                if !claude {
+                    Text("Change the model in the terminal: Codex asks with its own picker.")
+                } else if working {
+                    Text("Available when the agent stops working.")
+                } else if blocked {
+                    Text("Available after you answer the agent.")
+                } else {
+                    Button {} label: {
+                        Text("Sends /model or /effort to the agent.")
+                        Text("Claude Code also keeps it as the default for new sessions.")
+                    }
+                    .disabled(true)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(name).font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
+                if let e = meta.effort { Text("· \(Self.effortName(e))").font(HF.ui(13.5)).foregroundStyle(HC.muted) }
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(HC.muted)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .overlay(Capsule().strokeBorder(HC.border, lineWidth: 1))
+            .contentShape(.capsule)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Model \(name)\(meta.effort.map { ", effort \(Self.effortName($0))" } ?? "")")
+        .accessibilityIdentifier("modelChip")
+    }
+
+    private func row(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Toggle(title, isOn: Binding(get: { on }, set: { _ in if !on { action() } }))
+            .disabled(!claude || working || blocked || pending)
+    }
+
+    static func effortName(_ e: String) -> String { e.capitalized }
 }
