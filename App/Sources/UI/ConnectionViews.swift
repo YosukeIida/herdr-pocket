@@ -14,7 +14,7 @@ struct OnboardingView: View {
                     VStack(spacing: 12) {
                         Image("HerdrMark").resizable().frame(width: 64, height: 64)
                             .clipShape(.rect(cornerRadius: 15))
-                        Text("Herdr").font(HF.ui(30, .semibold, relativeTo: .largeTitle)).foregroundStyle(HC.fg)
+                        Text("Herdr Pocket").font(HF.ui(30, .semibold, relativeTo: .largeTitle)).foregroundStyle(HC.fg)
                         Text("Your agents and terminals, from your pocket.\nConnect to a machine running herdr-core.")
                             .font(HF.ui(15)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
                     }

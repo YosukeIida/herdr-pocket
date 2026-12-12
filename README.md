@@ -60,7 +60,7 @@ Setup needs a paid Apple Developer account:
    ```sh
    scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>
    ```
-3. Open Herdr while connected and allow notifications. Settings → Notifications → Send a test.
+3. Open Herdr Pocket while connected and allow notifications. Settings → Notifications → Send a test.
 
 The key stays on your machine in `~/.config/herdr-ios`, readable only by you. Sub-agents and plain shells don't notify, and you can tune what does in `~/.config/herdr-ios/notify.json` (`{"on": ["blocked", "done"]}`).
 

@@ -237,7 +237,7 @@ if __name__ == "__main__":
         a = APNs()
         if not a.ready():
             sys.exit("not set up: ~/.config/herdr-ios/apns.json missing")
-        a.send({"aps": {"alert": {"title": "Herdr", "body": "Notifications from this box work."}, "sound": "default"}})
+        a.send({"aps": {"alert": {"title": "Herdr Pocket", "body": "Notifications from this box work."}, "sound": "default"}})
         print("sent")
     else:
         run()
