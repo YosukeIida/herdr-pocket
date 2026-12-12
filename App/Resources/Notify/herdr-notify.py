@@ -77,7 +77,7 @@ class APNs:
 
     def send(self, payload, collapse=None, thread=None):
         devices = [load(p, {}) for p in sorted(glob.glob(os.path.join(DIR, "devices", "*.json")))]
-        devices = [d for d in devices if d.get("token")]
+        devices = [d for d in devices if d.get("token") and d.get("bundle") == self.cfg["bundle_id"]]
         if not devices:
             log("no phones registered yet (open Herdr on the phone while connected)")
             return
