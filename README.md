@@ -51,7 +51,7 @@ The app opens an SSH exec channel to your machine and runs `herdr-core connect`.
 ## Notifications
 
 iOS closes the app's SSH connection in the background, so the phone can't see an agent start waiting. Your machine sends the notification instead:
-- **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key.
+- **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key. It never starts a stopped herdr-core; it waits until the core runs again. Nothing restarts the notifier itself if it stops: Settings → Notifications then shows it as not running, and Set up starts it again.
 - **Your phone's address:** the app hands its push token to the machine over the open connection, in `~/.config/herdr-ios/devices/`.
 
 Setup needs a paid Apple Developer account:

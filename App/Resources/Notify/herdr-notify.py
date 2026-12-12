@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """herdr-notify: push notifications for Herdr for iOS, sent from your box.
 
-Follows `hc events` and sends an Apple push to every registered phone when an
-agent starts needing you (blocked) or finishes a turn. It talks to Apple
-directly over HTTP/2 (curl); nothing goes through a third-party relay.
+Follows `hc events` and sends an Apple push to every phone registered for the
+bundle id in apns.json when an agent starts needing you (blocked) or finishes a
+turn. It talks to Apple directly over HTTP/2 (curl); nothing goes through a
+third-party relay. It never starts herdr-core: while the core is stopped, it waits.
 
 Files (all under ~/.config/herdr-ios):
   apns.json      {"key_id", "team_id", "bundle_id", "key_path"}  (the app writes it)
   AuthKey.p8     your APNs auth key (chmod 600)
-  devices/*.json {"token", "env": "sandbox"|"production", "name"}  (one per phone)
+  devices/*.json {"token", "env": "sandbox"|"production", "name", "bundle"}  (one per phone)
   notify.json    optional: {"on": ["blocked", "done"], "subagents": false}
 
-Usage: herdr-notify.py            run (systemd user service herdr-notify)
+Usage: herdr-notify.py            run (as the service install-service.sh sets up)
        herdr-notify.py --test     send a test notification to every phone
 """
 import base64, glob, json, os, re, subprocess, sys, time
@@ -79,7 +80,7 @@ class APNs:
         devices = [load(p, {}) for p in sorted(glob.glob(os.path.join(DIR, "devices", "*.json")))]
         devices = [d for d in devices if d.get("token") and d.get("bundle") == self.cfg["bundle_id"]]
         if not devices:
-            log("no phones registered yet (open Herdr on the phone while connected)")
+            log("no phones registered yet (open Herdr Pocket on the phone while connected)")
             return
         for d in devices:
             host = "api.sandbox.push.apple.com" if d.get("env") != "production" else "api.push.apple.com"
@@ -201,13 +202,25 @@ class Watcher:
         self.apns.send(payload, collapse=addr, thread=addr)
 
 
+def core_up():
+    return subprocess.run(["pgrep", "-af", r"^/.*/(herdr-core|hc) (--hc-launchd |serve$)"],
+                          capture_output=True).returncode == 0
+
+
 def run():
     cfg = load(os.path.join(DIR, "notify.json"), {})
+    waiting = False
     while True:
         apns = APNs()
         if not apns.ready():
             log("waiting for ~/.config/herdr-ios/apns.json (set up from the app's Settings)")
             time.sleep(30); continue
+        if not core_up():
+            if not waiting:
+                log("herdr-core is not running; waiting for it (the notifier does not start it)")
+            waiting = True
+            time.sleep(10); continue
+        waiting = False
         w = Watcher(apns, cfg)
         log("following hc events")
         p = subprocess.Popen([HC, "events", "--json"], stdout=subprocess.PIPE, text=True, bufsize=1)
