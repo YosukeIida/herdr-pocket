@@ -60,7 +60,7 @@ herdr が提供しないもの（括弧内は根拠）:
 | 選択待ちのダイアログにボタンで回答 | × | ○ | △（上記のとおり Claude 用の読み取りが使われない） | ○ Claude Code で確認済み。Codex は未テスト |
 | prompt の送信 | （TUI で入力） | ○ | △ 選択待ちの間は拒否 | ○ |
 | agent の一覧と状態 | ○ TUI 上 | ○ | △ OSC 7501を出すものだけ | ○（OSC 7501をイベントで受信） |
-| アプリを閉じている間の push 通知 | × | ○ Web Push、relay 経由の APNs | △ | △ 有料の Apple Developer アカウント、APNs の鍵、PC 上の通知プロセスが要る（macOS は nohup で、launchd は未対応） |
+| アプリを閉じている間の push 通知 | × | ○ Web Push、relay 経由の APNs | △ | △ 有料の Apple Developer アカウント、APNs の鍵、PC 上の通知プロセスが要る（macOS では launchd の agent） |
 | 端末の表示 | ○ | ○ xterm.js | ○ | ○ SwiftTerm |
 | PDF・画像（HEIC を含む）のプレビュー | × | ○（PDF は iframe） | ○ | ○ Quick Look |
 | docx・xlsx・pptx のプレビュー | × | ×「ここではプレビューできない」（`FileViewer.tsx:444`） | × | ○ Quick Look |
@@ -89,7 +89,7 @@ herdr が提供しないもの（括弧内は根拠）:
 
 - 会話を読めるのは Claude Code と Codex だけである。Ovis は約15種の agent を読む。
 - diff と構成の編集が無い。8 MiB を超えるファイルはプレビューできない。HTML と SVG は小さく表示される。
-- push には、PC 上の常駐の通知プロセスと、有料の Apple Developer アカウントが要る。macOS では nohup で動かしており、launchd には未対応である。
+- push には、PC 上の常駐の通知プロセスと、有料の Apple Developer アカウントが要る。macOS では launchd の agent として動かす。
 - チャットとファイルには、PC に python3が要る。
 - iPhone の実機では未確認で、配布もしていない。
 
