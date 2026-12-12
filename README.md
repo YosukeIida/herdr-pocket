@@ -88,6 +88,10 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
 
 The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresses, connect to the Mac's Tailscale IP rather than 127.0.0.1.
 
+### TestFlight
+
+`scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
+
 ### Your mods
 
 List the mods to bundle in `Config/mods.txt`, one per line. Each line has the folder name in `~/.config/herdr-app/mods`, plus the block id it uses in the desktop layout if that differs from the name:
