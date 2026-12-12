@@ -24,15 +24,22 @@ final class Push {
         return id
     }()
 
-    /// "sandbox" for development-signed builds, else "production" (from the
-    /// embedded provisioning profile's aps-environment).
+    /// "sandbox" for development-signed builds and the simulator, else "production"
+    /// (from the embedded provisioning profile's aps-environment; App Store and
+    /// TestFlight builds may ship without a profile).
     let environment: String = {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let raw = try? Data(contentsOf: url),
               let start = raw.range(of: Data("<?xml".utf8)), let end = raw.range(of: Data("</plist>".utf8)),
               let plist = try? PropertyListSerialization.propertyList(from: raw[start.lowerBound..<end.upperBound], format: nil) as? [String: Any],
               let ent = plist["Entitlements"] as? [String: Any]
-        else { return "sandbox" }   // simulator / no profile
+        else {
+            #if targetEnvironment(simulator)
+            return "sandbox"
+            #else
+            return "production"
+            #endif
+        }
         return (ent["aps-environment"] as? String) == "production" ? "production" : "sandbox"
     }()
 
