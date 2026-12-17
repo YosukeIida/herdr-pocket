@@ -1,0 +1,13 @@
+# iPhone SSH timeout with Headscale 0.29.6
+
+On 6 December 2026, Herdr Pocket stalled at “Starting herdr-core”. The app sets this label before opening SSH. An independent SSH client on the same iPhone timed out against both the Mac Studio and a second machine. The Mac could reach that second machine and its local core answered the app’s hello request.
+
+The iPhone ran Tailscale 1.106.4, the Mac Studio 1.102.4, and the second machine 1.96.4. The coordination server reported Headscale v0.29.6+dirty. The Mac’s network map gave all three machines the same capability version (142). A discovery ping reached the iPhone via DERP, but a WireGuard-level TSMP probe timed out. Immediately afterward, the Mac reported 312 bytes sent to that peer, zero received, and no completed handshake. The Mac routed traffic for the iPhone through the Tailscale interface and listened on TCP 22.
+
+This matches [Headscale issue and fix #3724](https://github.com/juanfont/headscale/pull/3724). Affected servers advertise the recipient’s capability version for other peers. Tailscale 1.106 introduced a hybrid handshake, so an incorrect capability can prevent it from establishing a tunnel to an older peer. The iPhone’s update time and its view of the network map were unavailable.
+
+In the tagged Tailscale sources, `CurrentCapabilityVersion` is 152 for the iPhone’s 1.106.4 release, 142 for the Mac’s 1.102.4, and 133 for the comparison router’s 1.96.4. The Mac received 142 for all three. This directly confirms the incorrect capability advertisement on the Mac. Upstream identifies 152 as the threshold for enabling the hybrid handshake. The router was a separate SSH test destination. The Mac’s DERP map listed Tailscale-operated hosts for the Tokyo relay.
+
+Headscale [v0.29.8](https://github.com/juanfont/headscale/releases/tag/v0.29.8) contains the fix. Before upgrading the shared server, identify how the current build was produced and back up the configuration and database using the [upgrade guide](https://headscale.net/stable/setup/upgrade/). To verify recovery, check for distinct capability versions, a completed WireGuard handshake, and a working Herdr Pocket session from the iPhone. Recovery was pending at the time of diagnosis.
+
+On 6 December, the [standalone macOS Stable update feed](https://pkgs.tailscale.com/stable/appcast.xml) offered 1.106.4 for macOS 13.0 and later. In Japan, the App Store listed 1.104.7 for macOS and 1.106.4 for iOS. The Mac Studio ran macOS 27.2.1 with the standalone app and active network extension both at 1.102.4. The updater recorded a manual check at 15:20 JST. Its result could not be established from the logs.
