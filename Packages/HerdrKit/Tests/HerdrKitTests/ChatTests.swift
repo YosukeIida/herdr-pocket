@@ -93,5 +93,7 @@ import Testing
         #expect(PermissionMode.name(onScreen: "> \n  ⏵⏵ accept edits on (shift+tab to cycle)\n") == "Accept edits")
         #expect(PermissionMode.name(onScreen: "> \n  ⏸ plan mode on (shift+tab to cycle)") == "Plan mode")
         #expect(PermissionMode.name(onScreen: "> \n  ? for shortcuts") == "Default")
+        #expect(PermissionMode.name(onScreen: "> \n  esc to interrupt") == nil)
+        #expect(PermissionMode.name(onScreen: "") == nil)
     }
 }

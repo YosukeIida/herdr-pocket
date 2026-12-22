@@ -44,11 +44,13 @@ extension ChatEntry {
 public enum PermissionMode {
     private static let footer = try! Regex<(Substring, Substring)>(#"[⏵⏸]+\s+(.+?)\s+on\b"#)
 
-    public static func name(onScreen screen: String) -> String {
-        for line in screen.split(separator: "\n").suffix(8).reversed() {
+    /// Nil when the footer shows neither a mode nor the default "? for shortcuts".
+    public static func name(onScreen screen: String) -> String? {
+        let tail = screen.split(separator: "\n").suffix(8)
+        for line in tail.reversed() {
             if let m = line.firstMatch(of: footer) { return m.1.prefix(1).uppercased() + m.1.dropFirst() }
         }
-        return "Default"
+        return tail.contains { $0.contains("? for shortcuts") } ? "Default" : nil
     }
 }
 

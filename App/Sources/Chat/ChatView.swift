@@ -649,7 +649,7 @@ private struct ChatComposer: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(HC.fg)
-                    .disabled(blocked)
+                    .disabled(blocked || pending != nil)
                     .opacity(blocked ? 0.4 : 1)
                     .accessibilityLabel("Switch permission mode")
                 }
@@ -815,13 +815,27 @@ private struct ChatComposer: View {
 
     /// Shift+Tab cycles Claude Code's permission mode; the footer then names the new one.
     private func cycleMode() {
+        guard pending == nil else { return }
+        guard store.attention(of: address) != .blocked else {
+            store.toast("Not sent", body: "The agent is waiting for your answer. Switch the mode after it.", level: "error")
+            return
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        pending = .command
         Task {
+            defer { pending = nil }
             do {
+                if let before = try? await store.read(address, lines: 0), BlockedCard.parse(before) != nil {
+                    store.toast("Not sent", body: "The agent is asking a question. Switch the mode after you answer it.", level: "error")
+                    return
+                }
                 try await store.keys(address, ["shift+tab"])
                 try? await Task.sleep(for: .milliseconds(400))
-                let screen = (try? await store.read(address, lines: 0)) ?? ""
-                store.toast("Mode: \(PermissionMode.name(onScreen: screen))")
+                if let screen = try? await store.read(address, lines: 0), let mode = PermissionMode.name(onScreen: screen) {
+                    store.toast("Mode: \(mode)")
+                } else {
+                    store.toast("Mode switched", body: "Couldn't read the new mode. Check it in the terminal.")
+                }
             } catch {
                 store.toast("Not sent", body: error.localizedDescription, level: "error")
             }
