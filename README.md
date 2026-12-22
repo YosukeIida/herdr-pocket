@@ -53,7 +53,7 @@ The app opens an SSH exec channel to your machine and runs `herdr-core connect`.
 ## Notifications
 
 iOS closes the app's SSH connection in the background, so the phone can't see an agent start waiting. Your machine sends the notification instead:
-- **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key.
+- **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key. It never starts a stopped herdr-core; it waits until the core runs again. Nothing restarts the notifier itself if it stops: Settings → Notifications then shows it as not running, and Set up starts it again.
 - **Your phone's address:** the app hands its push token to the machine over the open connection, in `~/.config/herdr-ios/devices/`.
 
 Setup needs a paid Apple Developer account:
@@ -62,7 +62,7 @@ Setup needs a paid Apple Developer account:
    ```sh
    scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>
    ```
-3. Open Herdr while connected and allow notifications. Settings → Notifications → Send a test.
+3. Open Herdr Pocket while connected and allow notifications. Settings → Notifications → Send a test.
 
 The key stays on your machine in `~/.config/herdr-ios`, readable only by you. Sub-agents and plain shells don't notify, and you can tune what does in `~/.config/herdr-ios/notify.json` (`{"on": ["blocked", "done"]}`).
 
@@ -89,6 +89,10 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
 ```
 
 The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresses, connect to the Mac's Tailscale IP rather than 127.0.0.1.
+
+### TestFlight
+
+`scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
 
 ### Your mods
 

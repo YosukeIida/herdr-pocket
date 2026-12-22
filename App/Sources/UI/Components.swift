@@ -258,7 +258,7 @@ extension AppStore {
     /// Display title for the active machine (core name once connected).
     var machineTitle: String {
         if let h = hello, !h.coreName.isEmpty { return h.coreName }
-        return machines.first(where: { $0.id == activeMachineID })?.label ?? machines.first?.label ?? "Herdr"
+        return machines.first(where: { $0.id == activeMachineID })?.label ?? machines.first?.label ?? "Herdr Pocket"
     }
 
     var activeMachine: MachineConfig? {

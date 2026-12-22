@@ -55,7 +55,7 @@
 ## 通知
 
 iOS はバックグラウンドでアプリの SSH 接続を閉じるため，iPhone は agent が待ち状態に入ったことを検知できない．代わりに user のマシンが通知を送る．
-- **notifier:** `herdr-notify` は短い Python スクリプトであり，サービスとして動く（macOS では launchd の agent `dev.herdr.notify`，Linux では systemd の user サービス，どちらも無い環境では nohup で起動する）．`hc events` を追い，agent がブロックされるかターンを終えると，user の APNs 鍵を使って HTTP/2で Apple へ push する．
+- **notifier:** `herdr-notify` は短い Python スクリプトであり，サービスとして動く（macOS では launchd の agent `dev.herdr.notify`，Linux では systemd の user サービス，どちらも無い環境では nohup で起動する）．`hc events` を追い，agent がブロックされるかターンを終えると，user の APNs 鍵を使って HTTP/2で Apple へ push する．止まっている herdr-core を起動することはなく，core が動き出すまで待つ．notifier 自身が止まっても自動では起動し直さない．止まっている間は Settings → Notifications に not running と表示され，Set up で起動し直せる．
 - **iPhone の宛先:** アプリは，開いている接続を通して自身の push token をマシンの `~/.config/herdr-ios/devices/` に渡す．
 
 設定には有料の Apple Developer アカウントが必要である．

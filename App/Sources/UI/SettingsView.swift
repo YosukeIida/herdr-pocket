@@ -85,7 +85,7 @@ struct SettingsView: View {
                 ModSettingsView()
 
                 Section("About") {
-                    LabeledContent("Herdr for iOS", value: appVersion)
+                    LabeledContent("Herdr Pocket", value: appVersion)
                     if let h = store.hello {
                         LabeledContent("Core", value: h.coreName)
                         LabeledContent("herdr-core", value: h.version)
