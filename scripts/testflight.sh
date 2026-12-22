@@ -8,11 +8,16 @@ build="$(git rev-list --count HEAD)"
 tag="v$version+$build"
 [ -z "$(git tag -l "$tag")" ] || { echo "$tag was already uploaded; commit or bump MARKETING_VERSION in project.yml" >&2; exit 1; }
 
+asc="${HERDR_POCKET_ASC:-$HOME/.config/herdr-pocket/asc/env}"
+[ -r "$asc" ] || { echo "no App Store Connect API key settings at $asc (see README, TestFlight)" >&2; exit 1; }
+. "$asc"
+auth="-allowProvisioningUpdates -authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+
 out="build/testflight/$version-$build"
 xcodegen generate
 xcodebuild archive -project Herdr.xcodeproj -scheme Herdr -configuration Release \
   -destination generic/platform=iOS -archivePath "$out/Herdr.xcarchive" \
-  -skipPackagePluginValidation -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build"
+  -skipPackagePluginValidation $auth CURRENT_PROJECT_VERSION="$build"
 
 team="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:Team' "$out/Herdr.xcarchive/Info.plist")"
 cat > "$out/ExportOptions.plist" <<EOF
@@ -29,7 +34,7 @@ cat > "$out/ExportOptions.plist" <<EOF
 </plist>
 EOF
 xcodebuild -exportArchive -archivePath "$out/Herdr.xcarchive" -exportOptionsPlist "$out/ExportOptions.plist" \
-  -exportPath "$out" -allowProvisioningUpdates
+  -exportPath "$out" $auth
 
 git tag "$tag"
 echo "uploaded $version ($build) and tagged $tag; TestFlight shows it once App Store Connect finishes processing"

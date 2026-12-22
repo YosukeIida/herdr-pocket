@@ -94,6 +94,14 @@ The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresse
 
 `scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
 
+It signs and uploads with an App Store Connect API key, not the account signed in to Xcode, so it needs no Xcode login. In App Store Connect, open Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the Admin role, and download its `.p8` (it can be downloaded only once). Keep it outside the repo, readable only by you, and write where it is to `~/.config/herdr-pocket/asc/env` (another file can be named with `HERDR_POCKET_ASC`):
+
+```sh
+ASC_KEY_PATH="$HOME/.config/herdr-pocket/asc/AuthKey_<key id>.p8"
+ASC_KEY_ID=<key id>
+ASC_ISSUER_ID=<issuer id shown above the key list>
+```
+
 ### Your mods
 
 List the mods to bundle in `Config/mods.txt`, one per line. Each line has the folder name in `~/.config/herdr-app/mods`, plus the block id it uses in the desktop layout if that differs from the name:
