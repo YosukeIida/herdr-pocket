@@ -28,7 +28,9 @@
 - **space と tab．** デスクトップアプリと同じ space，tab，pane を，herdr-core の `herdr-app` レイアウト文書から逐次読み込む．一方の画面で加えた変更は，もう一方の画面にも反映される．
 - **Chat**（Claude Code と Codex）．agent の会話を，terminal ではなくネイティブのメッセージとして表示する．
   - プロンプトは吹き出しで，返答は表を含む整形済みのテキストで表示する．
-  - 終わったターンは「Worked for 5m 18s · 12 steps」の下に折りたたむ．
+  - 終わったターンは「Edited 2 files, ran 3 commands (1 failed) · 5m 18s」の下に折りたたむ．
+  - ヘッダーの円はコンテキストの使用率を示し，入力欄はモデルとeffortを示す（Claude Codeでは，タップで切り替えられる）．
+  - `+` で写真を添付する．写真はprojectの `.herdr-pocket/attachments/` に書き込み，パスとして送る．
   - 各ツール呼び出しは，タップできる1行で表示する．
   - ブロックされた agent のダイアログはボタンになる．
 - **Files．** 画面に出ている端末の project（git の repo．git の外では端末の現在のディレクトリ．space を作ったときのフォルダではない）を閲覧し，ファイル名または中身で検索し（git の repo の中では .gitignore に従う），PDF，Word・Excel・PowerPoint の文書，画像（HEIC を含む），テキストを iPhone 上の Quick Look で開く．Markdown は整形して表示する．HTML と SVG は画面の幅で表示する．スクリプトとネットワークの読み込みを許可しているため，CDN の JavaScript で描く page も表示される．agent の画面からは，agent の project の root（git の repo）で Files と Changes を開く．256 MiB までのファイルを分割して読む．

@@ -9,6 +9,7 @@ final class HerdrUITests: XCTestCase {
         app.launchEnvironment["HERDR_DEBUG_KEY_PATH"] = env["HERDR_DEBUG_KEY_PATH"] ?? ""
         app.launchEnvironment["HERDR_DEBUG_AUTOCONNECT"] = "1"
         app.launchEnvironment["HERDR_DEBUG_OBSERVE"] = "1"
+        if let codes = env["HERDR_DEBUG_ATTACH"] { app.launchEnvironment["HERDR_DEBUG_ATTACH"] = codes }
         for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launch()
         return app
@@ -156,6 +157,12 @@ final class HerdrUITests: XCTestCase {
         let reply = app.staticTexts.matching(NSPredicate(format: "label == %@", expect)).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 120), "no reply \(expect) in Chat")
         shot(app, "chat-after-send")
+        let ring = app.descendants(matching: .any).matching(identifier: "contextRing").firstMatch
+        XCTAssertTrue(ring.waitForExistence(timeout: 10), "no context ring after a reply")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "modelChip").firstMatch.exists, "no model chip after a reply")
+        ring.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' tokens'")).firstMatch.waitForExistence(timeout: 5), "no token counts")
+        shot(app, "chat-context")
     }
 
     /// A blocked agent's dialog becomes buttons: opens $HERDR_TEST_BLOCKED_TERMINAL (a throwaway
@@ -182,10 +189,10 @@ final class HerdrUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no composer")
         sleep(4)
         shot(app, "chat-bottom")
-        let folds = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Worked'"))
+        let folds = app.buttons.matching(identifier: "fold")
         var tries = 0
         while folds.count == 0 && tries < 6 { app.swipeDown(); tries += 1 }
-        XCTAssertGreaterThan(folds.count, 0, "no Worked-for row")
+        XCTAssertGreaterThan(folds.count, 0, "no fold row")
         folds.element(boundBy: folds.count - 1).tap()
         sleep(1)
         shot(app, "chat-fold-open")
@@ -232,15 +239,15 @@ final class HerdrUITests: XCTestCase {
         // Home -> an agent's chat.
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Global time slider'")).firstMatch.tap()
         sleep(3)
-        let fold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Worked'")).firstMatch
+        let fold = app.buttons.matching(identifier: "fold").firstMatch
         if fold.waitForExistence(timeout: 3) { fold.tap(); sleep(3); app.swipeUp(); sleep(2) }
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["BackButton"].firstMatch.tap()
         sleep(2)
         // A space with its tabs, then the new-agent sheet.
         app.swipeUp(); sleep(1)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'webapp'")).firstMatch.tap()
         sleep(3)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["BackButton"].firstMatch.tap()
         sleep(1)
         app.swipeDown(); sleep(1)
         app.buttons["New agent"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

@@ -84,11 +84,12 @@ struct TerminalTitle: View {
                 StatusMark(attention: att, compact: true)
             }
             if let rec {
-                Text("\(store.tildePath(rec.cwd)) · \(address)")
-                    .font(HF.ui(11.5)).foregroundStyle(HC.dim).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Names.shortenedPaths(store.tildePath(rec.cwd)), id: \.self) { Text($0).lineLimit(1) }
+                }
+                .font(HF.ui(12)).foregroundStyle(HC.muted)
             }
         }
-        .frame(maxWidth: 260)
         .accessibilityElement(children: .combine)
     }
 }
@@ -99,12 +100,17 @@ private struct TerminalMenu: View {
     let controller: TerminalController
     let address: String
     @Environment(AppStore.self) private var store
+    @AppStorage("agentViewMode") private var mode = "chat"
     @State private var confirmKill = false
     @State private var showFiles = false
     @State private var showChanges = false
 
     var body: some View {
         Menu {
+            if ["claude", "codex"].contains(store.programKey(of: address)) {
+                Button("Show chat", systemImage: "text.bubble") { withAnimation(.smooth(duration: 0.25)) { mode = "chat" } }
+                Divider()
+            }
             Button("Files", systemImage: "folder") { showFiles = true }
             Button("Changes", systemImage: "plusminus") { showChanges = true }
             Divider()
@@ -115,7 +121,7 @@ private struct TerminalMenu: View {
             Divider()
             Button("Interrupt", systemImage: "stop.circle") { interrupt() }
             Button("Reload screen", systemImage: "arrow.clockwise") { controller.retry() }
-            Button("Copy address", systemImage: "doc.on.doc") { UIPasteboard.general.string = address }
+            Button("Copy address (\(address))", systemImage: "doc.on.doc") { UIPasteboard.general.string = address }
             Divider()
             Button("Kill terminal", systemImage: "xmark.octagon", role: .destructive) { confirmKill = true }
         } label: {

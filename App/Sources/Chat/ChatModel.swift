@@ -19,6 +19,7 @@ final class ChatModel {
     private(set) var revision = 0
     /// The last read failed after turns were shown: they may be out of date.
     private(set) var stale = false
+    private(set) var meta: SessionMeta?
 
     private var entries: [ChatEntry] = []
     private var session = ""
@@ -104,7 +105,7 @@ final class ChatModel {
         // Anything else (the session changed meanwhile) leaves the chat as it is.
         guard !lines.isEmpty, let head = try? JSONValue.parse(Data(lines.removeFirst())), head["earlier"].bool == true,
               head["session"].string == session else { return }
-        let earlier = lines.compactMap { (try? JSONValue.parse(Data($0))).flatMap(Self.entry) }
+        let earlier = lines.compactMap { (try? JSONValue.parse(Data($0))).flatMap(ChatEntry.init(line:)) }
         entries = earlier + entries
         firstSeq -= earlier.count
         start = Int64(head["start"].double ?? 0)
@@ -138,25 +139,30 @@ final class ChatModel {
     private func apply(_ data: Data) -> Bool {
         var lines = data.split(separator: UInt8(ascii: "\n"))
         guard !lines.isEmpty, let head = try? JSONValue.parse(Data(lines.removeFirst())) else { return false }
-        if let why = head["why"].string {
-            let agent = store?.programKey(of: address) == "codex" ? "Codex" : "Claude Code"
-            phase = .unavailable(why == "no-session"
-                ? "No \(agent) conversation found for this terminal yet."
-                : "\(agent)'s transcript for this session isn't on disk yet.")
-            return false
-        }
-        let fresh = head["fresh"].bool ?? false
+        let headSession = head["session"].string ?? ""
+        let fresh = head["fresh"].bool ?? false || headSession != session
         if fresh {
             entries = []
             firstSeq = 0
-            session = head["session"].string ?? ""
+            session = headSession
+            offset = -1
             start = Int64(head["start"].double ?? 0)
             hasEarlier = start > 0
+            meta = nil
+        }
+        if let why = head["why"].string {
+            if fresh { rebuild() }
+            let agent = store?.programKey(of: address) == "codex" ? "Codex" : "Claude Code"
+            phase = .unavailable(why == "no-session"
+                ? "No \(agent) conversation found for this terminal yet."
+                : "\(agent) is ready in \(Names.folderName(store?.terminals[address]?.cwd ?? "")). Send a message to start.")
+            return false
         }
         offset = Int64(head["next"].double ?? Double(offset))
         var added = false
         for line in lines {
-            guard let e = try? JSONValue.parse(Data(line)), let entry = Self.entry(e) else { continue }
+            guard let e = try? JSONValue.parse(Data(line)), let entry = ChatEntry(line: e) else { continue }
+            if case .meta(let m) = entry { meta = (meta ?? SessionMeta()).merged(m); continue }
             entries.append(entry); added = true
         }
         if fresh || added { rebuild() }
@@ -165,26 +171,8 @@ final class ChatModel {
         return head["more"].bool ?? false
     }
 
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
-    }()
-
-    private static func entry(_ e: JSONValue) -> ChatEntry? {
-        let t = e["t"].string ?? ""
-        let ts = e["ts"].string.flatMap { iso.date(from: $0) }
-        switch e["k"].string {
-        case "user": return .user(t, ts)
-        case "note": return .note(t)
-        case "cmd": return .command(t)
-        case "compact": return .compact
-        case "text": return .text(t)
-        case "tool": return .tool(id: e["id"].string ?? "", name: e["name"].string ?? "Tool",
-                                  summary: e["sum"].string ?? "", detail: e["detail"].string ?? "", at: ts)
-        case "result": return .result(id: e["id"].string ?? "", isError: e["err"].bool ?? false, output: e["out"].string ?? "")
-        case "dur": return .duration(ms: e["ms"].int ?? 0)
-        default: return nil
-        }
-    }
+    // shortcut: a reopened chat shows the model of the transcript's last reply until the next reply, upgrade when Claude Code records /model and /effort switches in a field
+    func assume(_ m: SessionMeta) { meta = (meta ?? SessionMeta()).merged(m) }
 
     private func rebuild() {
         turns = ChatFold.turns(entries, firstSeq: firstSeq)
@@ -221,7 +209,7 @@ enum ToolStyle {
     static func duration(ms: Int) -> String {
         let s = ms / 1000
         if s < 60 { return "\(max(s, 1))s" }
-        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
+        if s < 3600 { return "\(s / 60)m \(String(format: "%02d", s % 60))s" }
         return "\(s / 3600)h \((s % 3600) / 60)m"
     }
 }
@@ -244,10 +232,14 @@ extension ChatModel {
             .text("I'll start by looking at how the dashboard wires its charts together."),
             .tool(id: "a", name: "Read", summary: "~/projects/webapp/src/dashboard/Dashboard.tsx", detail: "", at: nil),
             .result(id: "a", isError: false, output: "214 lines"),
-            .tool(id: "b", name: "Grep", summary: "useTimeRange", detail: "", at: nil),
-            .result(id: "b", isError: false, output: "Found 7 files"),
+            .tool(id: "b", name: "Edit", summary: "~/projects/webapp/src/dashboard/useTimeRange.ts", detail: "", at: nil),
+            .result(id: "b", isError: false, output: "Updated"),
             .tool(id: "c", name: "Edit", summary: "~/projects/webapp/src/dashboard/TimeSlider.tsx", detail: "+ export function TimeSlider({ range, onChange }: TimeSliderProps) {\n+   const [draft, setDraft] = useState(range);", at: nil),
             .result(id: "c", isError: false, output: "Updated with 48 additions and 3 removals"),
+            .tool(id: "c2", name: "Bash", summary: "npm run typecheck", detail: "npm run typecheck", at: nil),
+            .result(id: "c2", isError: true, output: "src/dashboard/useTimeRange.ts:41:9 error TS2322: Type 'string' is not assignable to type 'Range'."),
+            .tool(id: "c3", name: "Bash", summary: "npm run typecheck", detail: "npm run typecheck", at: nil),
+            .result(id: "c3", isError: false, output: "No errors"),
             .tool(id: "d", name: "Bash", summary: "Run the dashboard tests", detail: "npm test -- dashboard", at: nil),
             .result(id: "d", isError: false, output: "Tests: 42 passed, 42 total"),
             .text("""
@@ -273,6 +265,9 @@ extension ChatModel {
             .tool(id: "f", name: "Bash", summary: "Type-check the project", detail: "npx tsc --noEmit", at: nil),
         ]
         rebuild()
+        meta = store?.programKey(of: address) == "codex"
+            ? SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
+            : SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
         phase = .ready
         demoObserver = NotificationCenter.default.addObserver(forName: Self.demoNote, object: nil, queue: .main) { [weak self] n in
             guard let add = n.userInfo?["entries"] as? [ChatEntry], n.userInfo?["address"] as? String == self?.address else { return }

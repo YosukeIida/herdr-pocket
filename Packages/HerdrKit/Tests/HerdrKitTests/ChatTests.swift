@@ -27,6 +27,57 @@ import Testing
         #expect(t.count == 2 && t[1].compacted)
     }
 
+    @Test func metaLineParsesAndMergesFieldWise() throws {
+        let line = try JSONValue.parse(Data(#"{"k":"meta","model":"claude-opus-5-5","effort":"medium","used":104922,"window":null}"#.utf8))
+        guard case .meta(let m)? = ChatEntry(line: line) else { Issue.record("not a meta entry"); return }
+        #expect(m == SessionMeta(model: "claude-opus-5-5", effort: "medium", used: 104922, window: nil))
+        #expect(m.modelName == "Opus 5.5" && m.contextWindow == 500_000 && m.percent == 21)
+        let codexUsage = try JSONValue.parse(Data(#"{"k":"meta","used":144769,"window":258400}"#.utf8))
+        guard case .meta(let u)? = ChatEntry(line: codexUsage) else { Issue.record("not a meta entry"); return }
+        let codex = SessionMeta(model: "gpt-6.2-astra", effort: "medium").merged(u)
+        #expect(codex == SessionMeta(model: "gpt-6.2-astra", effort: "medium", used: 144769, window: 258400))
+        #expect(codex.modelName == "gpt-6.2-astra" && codex.percent == 56)
+        #expect(ChatEntry(line: try JSONValue.parse(Data(#"{"k":"later-kind"}"#.utf8))) == nil)
+    }
+
+    @Test func claudeWindowIsAssumedFromTheModelAndWhatWasUsed() {
+        #expect(SessionMeta(model: "claude-sonnet-5-5[1m]", used: 150_000).contextWindow == 1_000_000)
+        #expect(SessionMeta(model: "claude-sonnet-5-5[1m]").modelName == "Sonnet 5.5")
+        #expect(SessionMeta(model: "claude-opus-5-5", used: 91_360).contextWindow == 500_000)
+        #expect(SessionMeta(model: "claude-haiku-5-5", used: 91_360).percent == 23)
+        #expect(SessionMeta(model: "claude-opus-5-5", used: 923_513).percent == 92)
+        #expect(SessionMeta(model: "claude-fable-5-2", used: 1_222_040).percent == 100)
+        #expect(SessionMeta(model: "claude-haiku-4-5-20251001").modelName == "Haiku 4.5")
+        #expect(SessionMeta(used: 10).percent == nil)
+    }
+
+    @Test func foldSummaryCountsKindsInFixedOrderThenFailures() {
+        func tool(_ id: String, _ name: String, _ sum: String, err: Bool = false) -> ToolCall {
+            ToolCall(id: id, name: name, summary: sum, detail: "", output: "", isError: err)
+        }
+        let s = ChatFold.summary([
+            .tools(1, [tool("a", "Grep", "useTimeRange"), tool("b", "Bash", "npm test", err: true), tool("c", "Edit", "a.ts")]),
+            .text(2, "thinking aloud"),
+            .tools(3, [tool("d", "Edit", "a.ts"), tool("e", "Write", "b.ts"), tool("f", "TodoWrite", ""), tool("g", "Read", "a.ts"),
+                       tool("h", "Shell", "ls"), tool("i", "Bash", "npm test")]),
+        ])
+        #expect(s.text == "Edited 2 files, ran 3 commands, read 1 file, searched 1 time, used 1 tool")
+        #expect(s.failedText == "(1 failed)")
+        let quiet = ChatFold.summary([.text(1, "no tools")])
+        #expect(quiet.text == "Worked" && quiet.failedText == nil)
+    }
+
+    @Test func longFoldersDropWholeFoldersFromTheMiddle() {
+        #expect(Names.shortenedPaths("~/workspace/github.com/acme/webapp/dashboard") == [
+            "~/workspace/github.com/acme/webapp/dashboard",
+            "~/workspace/github.com/…/webapp/dashboard",
+            "~/workspace/…/webapp/dashboard",
+            "~/workspace/…/dashboard",
+        ])
+        #expect(Names.shortenedPaths("~/projects/webapp") == ["~/projects/webapp"])
+        #expect(Names.shortenedPaths("/srv/a/b").last == "/srv/…/b")
+    }
+
     @Test func earlierEntriesInFrontKeepShownIds() {
         let shown: [ChatEntry] = [.user("b", nil), .text("y"), .tool(id: "t", name: "Read", summary: "f", detail: "", at: nil)]
         let before = ChatFold.turns(shown)

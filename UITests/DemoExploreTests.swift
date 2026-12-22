@@ -25,7 +25,7 @@ final class DemoExploreTests: XCTestCase {
         }
     }
 
-    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(1) }
+    private func back() { app.buttons["BackButton"].firstMatch.tap(); sleep(1) }
 
     private func tour() {
         shot("01-home")
@@ -35,8 +35,8 @@ final class DemoExploreTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Global time slider'")).firstMatch.tap(); sleep(3)
         shot("03-agent-chat")
         // Pushed from Home, the chat opens on the latest turn, not the top of the history.
-        let latest = app.staticTexts["Yes, put it in the URL"]
-        XCTAssertTrue(latest.exists && app.frame.contains(latest.frame), "chat didn't open at the latest turn")
+        let latest = app.staticTexts.matching(NSPredicate(format: "label == %@", "Yes, put it in the URL")).allElementsBoundByIndex.map(\.frame)
+        XCTAssertTrue(latest.contains { app.frame.contains($0) }, "chat didn't open at the latest turn: \(latest) in \(app.frame)")
         back()
         app.swipeUp(); sleep(1)
         shot("04-home-scrolled")

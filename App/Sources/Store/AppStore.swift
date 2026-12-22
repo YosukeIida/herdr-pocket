@@ -462,6 +462,12 @@ final class AppStore {
         #endif
         _ = try await connectedClient().call("terminal.send", ["terminal": .string(address), "text": .string(text)], timeout: 15)
     }
+    func writeFile(_ path: String, _ data: Data) async throws {
+        #if DEBUG
+        if Self.isDemo { try await demoWriteFile(); return }
+        #endif
+        _ = try await connectedClient().call("file.write", ["path": .string(path), "data": .string(data.base64EncodedString())], timeout: 60)
+    }
     func keys(_ address: String, _ keys: [String]) async throws {
         _ = try await connectedClient().call("terminal.keys", ["terminal": .string(address), "keys": .array(keys.map { .string($0) })])
     }

@@ -10,10 +10,10 @@ import Foundation
 /// Guardian (auto-review) rollouts are skipped by their `thread_source`.
 ///
 /// argv and output: as `TranscriptScript`. Entries come from the rollout's
-/// `item_completed` events (UserMessage, AgentMessage, CommandExecution, other items as
-/// generic tools) and `task_complete` (turn duration).
-enum CodexTranscriptScript {
-    static let source = #"""
+/// `item_completed` events (UserMessage, AgentMessage, CommandExecution, FileChange as one
+/// tool per changed path, other items as generic tools) and `task_complete` (turn duration).
+public enum CodexTranscriptScript {
+    public static let source = #"""
 import sys, os, json, re, subprocess
 pid = int(sys.argv[1] or 0)
 known = sys.argv[3]
@@ -131,13 +131,21 @@ data = data[:end + 1] if end >= 0 else b''
 nxt = off + (read if end < 0 and read >= MAXREAD else len(data))
 
 pos = off
+meta = {}
+def keep(**fields): meta.update((k, v) for k, v in fields.items() if v is not None)
 for raw in data.split(b'\n'):
     at[0] = pos; pos += len(raw) + 1
-    if not raw or (b'"item_completed"' not in raw and b'"task_complete"' not in raw): continue
+    if not raw or (b'"item_completed"' not in raw and b'"task_complete"' not in raw and b'"turn_context"' not in raw and b'"token_count"' not in raw): continue
     try: d = json.loads(raw)
     except Exception: continue
-    if d.get('type') != 'event_msg': continue
     p = d.get('payload') or {}; ts = d.get('timestamp') or ''
+    if d.get('type') == 'turn_context':
+        keep(model=p.get('model'), effort=p.get('effort')); continue
+    if d.get('type') != 'event_msg': continue
+    if p.get('type') == 'token_count':
+        info = p.get('info') or {}
+        keep(used=(info.get('last_token_usage') or {}).get('total_tokens'), window=info.get('model_context_window'))
+        continue
     if p.get('type') == 'task_complete':
         emit(k='dur', ms=int(p.get('duration_ms') or 0), ts=ts); continue
     if p.get('type') != 'item_completed': continue
@@ -156,6 +164,9 @@ for raw in data.split(b'\n'):
         emit(k='result', id=i.get('id') or '', err=code not in (0, None), out=cut(i.get('aggregated_output'), 2000))
     elif kind in ('Reasoning', 'Plan', 'ContextCompaction'):
         if kind == 'ContextCompaction': emit(k='compact', ts=ts)
+    elif kind == 'FileChange' and isinstance(i.get('changes'), dict) and i['changes']:
+        for path, c in i['changes'].items():
+            emit(k='tool', id='%s:%s' % (i.get('id') or '', path), name=kind, sum=cut(short(path), 200), detail=cut(c.get('unified_diff') if isinstance(c, dict) else c, 1200), ts=ts)
     elif kind:
         rest = {k: v for k, v in i.items() if k not in ('type', 'id')}
         emit(k='tool', id=i.get('id') or '', name=kind, sum=cut(summary(i), 200), detail=cut(json.dumps(rest, ensure_ascii=False, indent=1), 1200), ts=ts)
@@ -175,6 +186,7 @@ if fresh:
         out = [o for o in out if o[0] >= start]
 print(json.dumps({'k': 'head', 'session': sid, 'path': short(path), 'size': size, 'next': nxt, 'start': start, 'fresh': fresh, 'earlier': before >= 0, 'more': nxt < size}))
 print('\n'.join(e for _, e in out))
+if meta and before < 0: print(json.dumps(dict(meta, k='meta')))
 """#
         .replacingOccurrences(of: "INITIAL", with: String(TranscriptScript.initialTail))
         .replacingOccurrences(of: "KEEP", with: String(TranscriptScript.keepEntries))

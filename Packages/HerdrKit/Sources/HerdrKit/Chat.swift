@@ -13,6 +13,78 @@ public enum ChatEntry: Sendable {
     case tool(id: String, name: String, summary: String, detail: String, at: Date?)
     case result(id: String, isError: Bool, output: String)
     case duration(ms: Int)
+    case meta(SessionMeta)
+}
+
+extension ChatEntry {
+    public init?(line e: JSONValue) {
+        let t = e["t"].string ?? ""
+        let ts = e["ts"].string.flatMap { Self.iso.date(from: $0) }
+        switch e["k"].string {
+        case "user": self = .user(t, ts)
+        case "note": self = .note(t)
+        case "cmd": self = .command(t)
+        case "compact": self = .compact
+        case "text": self = .text(t)
+        case "tool": self = .tool(id: e["id"].string ?? "", name: e["name"].string ?? "Tool",
+                                  summary: e["sum"].string ?? "", detail: e["detail"].string ?? "", at: ts)
+        case "result": self = .result(id: e["id"].string ?? "", isError: e["err"].bool ?? false, output: e["out"].string ?? "")
+        case "dur": self = .duration(ms: e["ms"].int ?? 0)
+        case "meta": self = .meta(SessionMeta(model: e["model"].string, effort: e["effort"].string, used: e["used"].int, window: e["window"].int, peak: e["peak"].int))
+        default: return nil
+        }
+    }
+
+    private static let iso: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+}
+
+public struct SessionMeta: Equatable, Sendable {
+    public var model: String?
+    public var effort: String?
+    public var used: Int?
+    public var window: Int?
+    public var peak: Int?
+    public init(model: String? = nil, effort: String? = nil, used: Int? = nil, window: Int? = nil, peak: Int? = nil) {
+        self.model = model; self.effort = effort; self.used = used; self.window = window; self.peak = peak
+    }
+
+    public func merged(_ newer: SessionMeta) -> SessionMeta {
+        let sameModel = newer.model == nil || newer.model == model
+        return SessionMeta(model: newer.model ?? model, effort: newer.effort ?? effort, used: newer.used ?? used, window: newer.window ?? window,
+                           peak: [newer.peak, sameModel ? peak : nil].compactMap { $0 }.max())
+    }
+
+    public var contextWindow: Int? {
+        if let window { return window }
+        guard let model else { return nil }
+        // shortcut: windows are what /context printed in Claude Code 2.1.341 (Opus 500k, Sonnet and Haiku 400k), upgrade when the transcript records the window
+        let base = model.hasSuffix("[1m]") ? 1_000_000 : model.contains("opus") ? 500_000 : 400_000
+        return max(used ?? 0, peak ?? 0) > base ? 1_000_000 : base
+    }
+
+    public var percent: Int? {
+        guard let used, let w = contextWindow, w > 0 else { return nil }
+        return min(100, Int((Double(used) * 100 / Double(w)).rounded()))
+    }
+
+    public var modelName: String? {
+        guard var id = model else { return nil }
+        if id.hasSuffix("[1m]") { id.removeLast(4) }
+        guard id.hasPrefix("claude-") else { return id }
+        var parts = id.dropFirst(7).split(separator: "-").map(String.init)
+        if let last = parts.last, last.count == 8, last.allSatisfy(\.isNumber) { parts.removeLast() }
+        guard let family = parts.first, family.allSatisfy(\.isLetter) else { return id }
+        let version = parts.dropFirst().joined(separator: ".")
+        return version.isEmpty ? family.capitalized : "\(family.capitalized) \(version)"
+    }
+}
+
+public struct WorkSummary: Equatable, Sendable {
+    public var text: String
+    public var failed: Int
+    public var failedText: String? { failed > 0 ? "(\(failed) failed)" : nil }
 }
 
 public struct ToolCall: Identifiable, Equatable, Sendable {
@@ -31,7 +103,6 @@ public enum ChatStep: Identifiable, Equatable, Sendable {
     case text(Int, String)
     case tools(Int, [ToolCall])
     public var id: Int { switch self { case .text(let i, _), .tools(let i, _): i } }
-    public var toolCount: Int { if case .tools(_, let c) = self { c.count } else { 0 } }
 }
 
 /// One prompt and everything the agent did in answer.
@@ -102,8 +173,40 @@ public enum ChatFold {
                 out[w.turn].steps[w.step] = .tools(sid, calls)
             case .duration(let ms):
                 if !out.isEmpty { out[out.count - 1].durationMs = ms }
+            case .meta:
+                break
             }
         }
         return out
+    }
+
+    enum WorkKind: CaseIterable { case edited, ran, read, searched, other }
+
+    static func kind(_ tool: String) -> WorkKind {
+        switch tool {
+        case "Edit", "MultiEdit", "Write", "NotebookEdit", "FileChange": .edited
+        case "Bash", "Shell": .ran
+        case "Read", "ImageView": .read
+        case "Grep", "Glob", "WebSearch": .searched
+        default: .other
+        }
+    }
+
+    public static func summary(_ steps: [ChatStep]) -> WorkSummary {
+        let calls = steps.flatMap { step -> [ToolCall] in if case .tools(_, let c) = step { c } else { [] } }
+        let byKind = Dictionary(grouping: calls) { kind($0.name) }
+        let parts = WorkKind.allCases.compactMap { k -> String? in
+            guard let c = byKind[k] else { return nil }
+            let files = Set(c.map { $0.summary.isEmpty ? $0.id : $0.summary }).count
+            switch k {
+            case .edited: return "edited \(files) file\(files == 1 ? "" : "s")"
+            case .ran: return "ran \(c.count) command\(c.count == 1 ? "" : "s")"
+            case .read: return "read \(files) file\(files == 1 ? "" : "s")"
+            case .searched: return "searched \(c.count) time\(c.count == 1 ? "" : "s")"
+            case .other: return "used \(c.count) tool\(c.count == 1 ? "" : "s")"
+            }
+        }
+        let joined = parts.joined(separator: ", ")
+        return WorkSummary(text: joined.isEmpty ? "Worked" : joined.prefix(1).uppercased() + joined.dropFirst(), failed: calls.filter(\.isError).count)
     }
 }
