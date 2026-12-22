@@ -375,6 +375,7 @@ struct KeyBar: View {
                 HStack(spacing: 6) {
                     key("esc", label: "Escape") { controller.send([0x1b]) }
                     key("tab", label: "Tab") { controller.send([0x09]) }
+                    key("⇧tab", label: "Shift Tab") { controller.send([0x1b, 0x5b, 0x5a]) }
                     toggle("ctrl", on: controller.ctrlLatched) { controller.ctrlLatched.toggle() }
                     toggle("alt", on: controller.altLatched) { controller.altLatched.toggle() }
                     symbol("arrow.left", label: "Left") { controller.arrow("D") }

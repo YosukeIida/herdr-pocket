@@ -40,6 +40,18 @@ extension ChatEntry {
     }()
 }
 
+/// Claude Code's permission mode, from the footer it draws ("⏵⏵ accept edits on (shift+tab to cycle)").
+public enum PermissionMode {
+    private static let footer = try! Regex<(Substring, Substring)>(#"[⏵⏸]+\s+(.+?)\s+on\b"#)
+
+    public static func name(onScreen screen: String) -> String {
+        for line in screen.split(separator: "\n").suffix(8).reversed() {
+            if let m = line.firstMatch(of: footer) { return m.1.prefix(1).uppercased() + m.1.dropFirst() }
+        }
+        return "Default"
+    }
+}
+
 public struct SessionMeta: Equatable, Sendable {
     public var model: String?
     public var effort: String?

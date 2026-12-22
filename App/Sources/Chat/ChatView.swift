@@ -640,6 +640,19 @@ private struct ChatComposer: View {
                 .disabled(working || pending != nil || loading)
                 .opacity(working || pending != nil || loading ? 0.4 : 1)
                 .accessibilityLabel("Attach images")
+                if store.programKey(of: address) == "claude" {
+                    Button(action: cycleMode) {
+                        Text("⇧⇥").font(HF.mono(14, .medium))
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(HC.fg)
+                    .disabled(blocked)
+                    .opacity(blocked ? 0.4 : 1)
+                    .accessibilityLabel("Switch permission mode")
+                }
                 if let meta = model.meta, meta.modelName != nil {
                     ModelChip(meta: meta, claude: store.programKey(of: address) == "claude", working: working, blocked: blocked, pending: pending != nil, choose: command)
                 }
@@ -797,6 +810,21 @@ private struct ChatComposer: View {
                 store.toast("Not sent", body: error.localizedDescription, level: "error")
             }
             pending = nil
+        }
+    }
+
+    /// Shift+Tab cycles Claude Code's permission mode; the footer then names the new one.
+    private func cycleMode() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task {
+            do {
+                try await store.keys(address, ["shift+tab"])
+                try? await Task.sleep(for: .milliseconds(400))
+                let screen = (try? await store.read(address, lines: 0)) ?? ""
+                store.toast("Mode: \(PermissionMode.name(onScreen: screen))")
+            } catch {
+                store.toast("Not sent", body: error.localizedDescription, level: "error")
+            }
         }
     }
 
