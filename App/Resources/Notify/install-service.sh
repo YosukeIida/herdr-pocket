@@ -27,8 +27,6 @@ if [ "$(uname)" = Darwin ]; then
   <key>ProgramArguments</key><array><string>$(xml "$py")</string><string>$(xml "$script")</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml "$PATH")</string></dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>$(xml "$d/notify.log")</string>
   <key>StandardErrorPath</key><string>$(xml "$d/notify.log")</string>
 </dict>
@@ -49,8 +47,6 @@ After=network-online.target
 
 [Service]
 ExecStart="$(unit "$py")" "%h/.config/herdr-ios/herdr-notify.py"
-Restart=always
-RestartSec=5
 
 [Install]
 WantedBy=default.target

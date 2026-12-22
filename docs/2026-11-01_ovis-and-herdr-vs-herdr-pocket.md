@@ -58,7 +58,7 @@ Not provided by herdr (evidence in brackets):
 | Answer a blocked dialog with buttons | × | ○ | △ (Claude reader not used, see above) | ○ Claude Code verified; Codex untested |
 | Send a prompt | (type in TUI) | ○ | △ refused while blocked | ○ |
 | Agent list and state | ○ in TUI | ○ | △ OSC 7501 reporters only | ○ (OSC 7501 via events) |
-| Push notifications when the app is closed | × | ○ Web Push / APNs via relay | △ | △ needs a paid Apple account, an APNs key and the notifier on the PC (macOS: nohup, no launchd yet) |
+| Push notifications when the app is closed | × | ○ Web Push / APNs via relay | △ | △ needs a paid Apple account, an APNs key and the notifier on the PC (a launchd agent on macOS) |
 | Live terminal | ○ | ○ xterm.js | ○ | ○ SwiftTerm |
 | Preview PDF, images (incl. HEIC) | × | ○ (PDF in an iframe) | ○ | ○ Quick Look |
 | Preview docx, xlsx, pptx | × | × "can't be previewed here" (`FileViewer.tsx:444`) | × | ○ Quick Look |
@@ -87,7 +87,7 @@ Not provided by herdr (evidence in brackets):
 
 - Chat only for Claude Code and Codex; Ovis reads about 15 agents.
 - No diffs, no layout editing, files over 8 MiB not previewed, HTML/SVG shown small.
-- Push needs a resident notifier on the PC and a paid Apple Developer account; on macOS it runs under nohup, not launchd.
+- Push needs a resident notifier on the PC and a paid Apple Developer account; on macOS it runs as a launchd agent.
 - Needs python3 on the PC for Chat and Files.
 - Not yet run on a real iPhone; not distributed.
 
