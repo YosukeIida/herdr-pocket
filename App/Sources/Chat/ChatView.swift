@@ -825,7 +825,8 @@ private struct ChatComposer: View {
         Task {
             defer { pending = nil }
             do {
-                if let before = try? await store.read(address, lines: 0), BlockedCard.parse(before) != nil {
+                let before = try await store.read(address, lines: 0)
+                if before.isEmpty || BlockedCard.parse(before) != nil || store.attention(of: address) == .blocked {
                     store.toast("Not sent", body: "The agent is asking a question. Switch the mode after you answer it.", level: "error")
                     return
                 }
