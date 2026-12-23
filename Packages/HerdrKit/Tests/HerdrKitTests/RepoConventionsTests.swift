@@ -39,9 +39,9 @@ import Testing
         let all = try Self.files()
         let untranslated: Set = ["docs/HANDOVER.md", "docs/reviews/PENDING.md"]
         let missing = all.filter {
-            $0.hasSuffix(".md") && !$0.hasSuffix(".ja.md") && !$0.hasSuffix("-codex.md") && !untranslated.contains($0)
+            $0.hasSuffix(".md") && !$0.hasSuffix(".ja.md") && !$0.hasSuffix("-codex.md") && !untranslated.contains($0) && !$0.hasPrefix("backlog/")
         }.filter { !all.contains(String($0.dropLast(3)) + ".ja.md") }
-        #expect(missing.isEmpty, "Each Markdown file needs <name>.ja.md next to it (not HANDOVER, PENDING or raw *-codex.md): \(missing)")
+        #expect(missing.isEmpty, "Each Markdown file needs <name>.ja.md next to it (not HANDOVER, PENDING, backlog/ or raw *-codex.md): \(missing)")
     }
 
     @Test func translationsHaveNoSpaceBetweenDigitsAndJapanese() throws {
@@ -57,7 +57,7 @@ import Testing
     }
 
     @Test func noJapaneseOutsideDocsAndTranslations() throws {
-        let hits = try Self.files().filter { !$0.hasPrefix("docs/") && !$0.hasSuffix(".ja.md") }
+        let hits = try Self.files().filter { !$0.hasPrefix("docs/") && !$0.hasPrefix("backlog/") && !$0.hasSuffix(".ja.md") }
             .flatMap { Self.lines($0, matching: Self.japanese) }
         #expect(hits.isEmpty, "Code, comments, README and AGENTS.md are English; Japanese goes in <name>.ja.md: \(hits)")
     }
