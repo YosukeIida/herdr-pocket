@@ -129,14 +129,44 @@ import Testing
         #expect(PermissionMode.step(to: .auto, screens: [plan, question]) == .asking)
     }
 
-    @Test func knowsWhichSwitchesMayPassAutoOrBypass() {
-        let refused = PermissionMode.allCases.map { from in PermissionMode.allCases.filter { from.mayPassAutoOrBypass(to: $0) } }
-        #expect(refused == [
+    private func refused(working: Bool, offersBypass: Bool, _ why: PermissionMode.Refusal) -> [[PermissionMode]] {
+        PermissionMode.allCases.map { from in
+            PermissionMode.allCases.filter { from.refusal(to: $0, working: working, offersBypass: offersBypass) == why }
+        }
+    }
+
+    @Test func aWorkingAgentIsNotTakenThroughAutoOrBypass() {
+        #expect(refused(working: true, offersBypass: false, .working) == [
             [.auto],
             [.manual, .auto],
             [.manual, .acceptEdits, .auto],
             [.manual, .acceptEdits, .plan],
             [],
         ])
+        #expect(refused(working: false, offersBypass: false, .working) == [[], [], [], [], []])
+    }
+
+    @Test func aSessionThatOffersBypassIsNeverTakenThroughIt() {
+        for working in [true, false] {
+            #expect(refused(working: working, offersBypass: true, .passesBypass) == [
+                [.auto],
+                [.manual, .auto],
+                [.manual, .acceptEdits, .auto],
+                [],
+                [],
+            ])
+        }
+        #expect(PermissionMode.bypass.refusal(to: .manual, working: true, offersBypass: true) == .working)
+        #expect(PermissionMode.bypass.refusal(to: .manual, working: false, offersBypass: true) == nil)
+    }
+
+    @Test func readsFromTheCommandLineWhetherBypassIsOffered() {
+        #expect(PermissionMode.offersBypass(argv: ["claude", "--dangerously-skip-permissions"]))
+        #expect(PermissionMode.offersBypass(argv: ["claude", "--allow-dangerously-skip-permissions"]))
+        #expect(PermissionMode.offersBypass(argv: ["claude", "--permission-mode", "bypassPermissions"]))
+        #expect(PermissionMode.offersBypass(argv: ["claude", "--permission-mode=bypassPermissions"]))
+        #expect(!PermissionMode.offersBypass(argv: ["claude", "--permission-mode", "plan"]))
+        #expect(!PermissionMode.offersBypass(argv: ["claude", "explain --dangerously-skip-permissions"]))
+        #expect(!PermissionMode.offersBypass(argv: []))
     }
 }

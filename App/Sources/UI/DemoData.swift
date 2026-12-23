@@ -48,7 +48,8 @@ extension AppStore {
             rec("t21", title: "Explore chart components", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: "working", parent: "t14", agoMin: 0.5, name: "Explore"),
             rec("t15", title: "Migrate auth to OAuth device flow", cwd: "\(h)/herdr-ios", space: hi, tab: "tb11aa22bb33cc44dd55ee66ff77889900", status: "blocked", agoMin: 4),
             rec("t16", title: "Fix flaky e2e tests in CI", cwd: "\(h)/webapp", space: qd, tab: "tb2b3c4d5e6f708192a3b4c5d6e7f80910", status: "done", app: "codex", argv: ["codex"], agoMin: 12),
-            rec("t18", title: "Tidy nvim config", cwd: "/home/dev/dotfiles", space: df, tab: "tb3c4d5e6f708192a3b4c5d6e7f8091021", status: "idle", turn: 9, agoMin: 180),
+            rec("t18", title: "Tidy nvim config", cwd: "/home/dev/dotfiles", space: df, tab: "tb3c4d5e6f708192a3b4c5d6e7f8091021", status: "idle",
+                argv: Self.demoBypass ? ["claude", "--allow-dangerously-skip-permissions"] : ["claude"], turn: 9, agoMin: 180),
             rec("t17", title: "dev@my-box: ~/projects/herdr-ios", cwd: "\(h)/herdr-ios", space: hi, tab: "tb4d5e6f708192a3b4c5d6e7f809102132", status: nil, app: nil, argv: ["bash"], cols: 120, rows: 30),
             rec("t20", title: "htop", cwd: "/home/dev", space: nil, tab: nil, status: nil, app: nil, argv: ["htop"], cols: 120, rows: 40),
             rec("t22", title: "docker compose logs -f", cwd: "\(h)/webapp", space: nil, tab: nil, status: nil, app: nil, argv: ["docker", "compose", "logs", "-f"]),
@@ -107,6 +108,7 @@ extension AppStore {
     }
 
     private static var demoModes: [String: PermissionMode] = [:]
+    private static var demoBypass: Bool { ProcessInfo.processInfo.environment["HERDR_DEBUG_BYPASS"] == "1" }
 
     func demoRead(_ address: String, lines: Int) throws -> String {
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
@@ -117,6 +119,7 @@ extension AppStore {
     func demoKeys(_ address: String, _ keys: [String]) throws {
         guard keys == ["shift+tab"] else { throw DemoError() }
         var cycle: [PermissionMode] = [.manual, .acceptEdits, .plan]
+        if Self.demoBypass { cycle.append(.bypass) }
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_NO_AUTO"] != "1" { cycle.append(.auto) }
         let i = cycle.firstIndex(of: Self.demoModes[address] ?? .acceptEdits)!
         Self.demoModes[address] = cycle[(i + 1) % cycle.count]
