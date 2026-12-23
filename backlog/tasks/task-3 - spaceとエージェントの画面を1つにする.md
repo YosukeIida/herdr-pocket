@@ -1,0 +1,26 @@
+---
+id: TASK-3
+title: spaceとエージェントの画面を1つにする
+status: To Do
+assignee: []
+created_date: '2026-12-23T19:29:01Z'
+labels:
+  - feature
+dependencies: []
+priority: high
+ordinal: 3000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+spaceのカードはチャットでもターミナルでもない簡易表示で，エージェントの画面からは別のtabに移れない．spaceを開いたら最後に見ていたpaneの実物を出し，tabの列とpaneの列を同じ画面に並べる．試作: branch proto/one-space-page
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 spaceを開くと，最後に見ていたpaneがチャットかターミナルの続きで出る
+- [ ] #2 一覧のエージェントから開いても，同じspaceの別のtabへ1タップで移れる
+- [ ] #3 戻るを1回押すと一覧に戻る
+- [ ] #4 tabの無いspaceとmodだけのtabでも開ける
+<!-- AC:END -->
