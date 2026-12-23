@@ -80,6 +80,15 @@ public struct AgentDialog: Equatable, Sendable {
         }
         return AgentDialog(question: question.joined(separator: " "), options: options)
     }
+
+    /// The list Codex opens on /model and /permissions, told from a question by its last line ("enter select · esc back").
+    public static func picker(_ screen: String) -> AgentDialog? {
+        let last = screen.split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
+        return last?.contains("esc back") == true ? parse(screen) : nil
+    }
+
+    /// Claude Code asks this after /model once the conversation is cached.
+    public var confirmsModelSwitch: Bool { options.first?.label.hasPrefix("Yes, switch to ") == true }
 }
 
 /// Claude Code's permission mode, from the footer it draws ("⏵⏵ accept edits on (shift+tab to cycle)").

@@ -564,6 +564,7 @@ private struct ChatComposer: View {
     @State private var images: [Attachment] = []
     @State private var picked: [PhotosPickerItem] = []
     @State private var pending: Action?
+    @State private var showPicker = false
     @State private var showModes = false
     @State private var mode: PermissionMode?
     @State private var sawBypass = false
@@ -580,11 +581,12 @@ private struct ChatComposer: View {
 
     private var sending: Bool { pending == .message }
     private var loading: Bool { !picked.isEmpty }
-    private var takesImages: Bool { !working && pending == nil && !loading }
+    private var takesImages: Bool { pending == nil && !loading }
 
     var body: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
         let claude = store.programKey(of: address) == "claude"
+        let codex = store.programKey(of: address) == "codex"
         VStack(alignment: .leading, spacing: 0) {
             if !images.isEmpty {
                 ScrollView(.horizontal) {
@@ -627,8 +629,21 @@ private struct ChatComposer: View {
                     .accessibilityValue(mode?.title ?? "")
                     .sheet(isPresented: $showModes) { ModeSheet(mode: mode, refusal: refusal, choose: switchMode) }
                 }
+                if codex {
+                    Button { openPicker("/permissions") } label: {
+                        Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium))
+                            .frame(width: 38, height: 38)
+                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(HC.fg)
+                    .disabled(blocked || pending != nil)
+                    .opacity(blocked ? 0.4 : 1)
+                    .accessibilityLabel("Change permissions")
+                }
                 if let meta = model.meta, meta.modelName != nil {
-                    ModelChip(meta: meta, claude: claude, working: working, blocked: blocked, pending: pending != nil, choose: command)
+                    ModelChip(meta: meta, claude: claude, blocked: blocked, pending: pending != nil, choose: command) { openPicker("/model") }
                 }
                 Spacer(minLength: 0)
                 if working && empty {
@@ -663,6 +678,7 @@ private struct ChatComposer: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .task(id: claude && onScreen && scenePhase == .active) { if claude, onScreen, scenePhase == .active { await watchMode() } }
         .onChange(of: mode) { _, new in if new == .bypass { sawBypass = true } }
+        .sheet(isPresented: $showPicker, onDismiss: closePicker) { PickerSheet(address: address) }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -752,8 +768,18 @@ private struct ChatComposer: View {
                         images[i].path = path
                     }
                 }
-                let paths = images.filter { batch.contains($0.id) }.compactMap(\.path)
-                try await store.send(address, text: (paths + (text.isEmpty ? [] : [text])).joined(separator: "\n"))
+                if store.programKey(of: address) == "codex" {
+                    // Codex takes a path as an image only when it is all that is pasted, and quoted if the folder has a space.
+                    for image in images where batch.contains(image.id) {
+                        guard let path = image.path else { continue }
+                        try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'")
+                        images.removeAll { $0.id == image.id }
+                    }
+                    if !text.isEmpty { try await store.send(address, text: text) }
+                } else {
+                    let paths = images.filter { batch.contains($0.id) }.compactMap(\.path)
+                    try await store.send(address, text: (paths + (text.isEmpty ? [] : [text])).joined(separator: "\n"))
+                }
                 if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
                 images.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -771,21 +797,61 @@ private struct ChatComposer: View {
 
     private func command(_ text: String, _ assumed: SessionMeta, _ title: String) {
         guard pending == nil else { return }
-        let att = store.attention(of: address)
-        guard att != .working, att != .blocked else {
-            store.toast("Not sent", body: att == .blocked ? "The agent is waiting for your answer. Choose again after it." : "The agent started working. Choose again when it stops.", level: "error")
-            return
-        }
+        guard answered() else { return }
         pending = .command
         Task {
             do {
                 try await store.send(address, text: text)
+                if assumed.model != nil { try await confirmModelSwitch() }
                 model.assume(assumed)
                 store.toast(title, body: "New Claude Code sessions start with it too.")
             } catch {
                 store.toast("Not sent", body: error.localizedDescription, level: "error")
             }
             pending = nil
+        }
+    }
+
+    private func answered() -> Bool {
+        guard store.attention(of: address) == .blocked else { return true }
+        store.toast("Not sent", body: "The agent is waiting for your answer. Choose again after it.", level: "error")
+        return false
+    }
+
+    private func confirmModelSwitch() async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            try await Task.sleep(for: .milliseconds(250))
+            if let screen = try? await store.read(address, lines: 0), let d = AgentDialog.parse(screen), d.confirmsModelSwitch {
+                try await store.keys(address, [d.options[0].key])
+                return
+            }
+        } while ContinuousClock.now < deadline
+    }
+
+    private func openPicker(_ command: String) {
+        guard pending == nil, answered() else { return }
+        pending = .command
+        Task {
+            do {
+                try await store.send(address, text: command)
+                showPicker = true
+            } catch {
+                store.toast("Not sent", body: error.localizedDescription, level: "error")
+                pending = nil
+            }
+        }
+    }
+
+    /// Esc also stops a working Codex, so it is pressed only while its list is still on the screen.
+    private func closePicker() {
+        Task {
+            defer { pending = nil }
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let screen = try? await store.read(address, lines: 0), AgentDialog.picker(screen) != nil else { return }
+                try? await store.keys(address, ["esc"])
+            }
         }
     }
 
@@ -970,36 +1036,117 @@ private struct ModeSheet: View {
     }
 }
 
+/// Codex's own list, one step at a time: picking a model brings up its reasoning levels.
+private struct PickerSheet: View {
+    let address: String
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: AgentDialog?
+    @State private var sent = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Full Access runs everything without asking: like Claude Code's Bypass, only the terminal turns it on.
+                    ForEach((list?.options ?? []).filter { !$0.label.hasPrefix("Full Access") }, id: \.key, content: row)
+                }
+                .padding(.horizontal, 16)
+            }
+            .overlay { if list == nil { ProgressView() } }
+            .background(HC.canvas)
+            .navigationTitle(list?.question ?? "Codex")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task { await watch() }
+    }
+
+    private func row(_ option: (key: String, label: String)) -> some View {
+        let parts = option.label.split(separator: "  ", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        return Button { choose(option.key) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parts.first ?? option.label).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg)
+                if parts.count > 1 { Text(parts[1]).font(HF.ui(13)).foregroundStyle(HC.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(sent)
+        .accessibilityIdentifier("pick\(option.key)")
+    }
+
+    private func watch() async {
+        var missed = 0
+        while !Task.isCancelled {
+            if let screen = try? await store.read(address, lines: 0) {
+                let now = AgentDialog.picker(screen)
+                if let now { if now != list { list = now; sent = false }; missed = 0 } else { missed += 1 }
+                if missed == (list == nil ? 12 : 2) {
+                    if list == nil { store.toast("Codex showed no list", body: "Try it in the terminal.", level: "error") }
+                    else if sent { store.toast("Set in Codex", body: "Chat shows it from the next reply.") }
+                    dismiss()
+                    return
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+
+    private func choose(_ key: String) {
+        sent = true
+        let shown = list
+        Task {
+            do {
+                guard AgentDialog.picker(try await store.read(address, lines: 0)) == shown else { sent = false; return }
+                try await store.keys(address, [key])
+            } catch {
+                sent = false
+                store.toast("Not sent", body: error.localizedDescription, level: "error")
+            }
+        }
+    }
+}
+
 private struct ModelChip: View {
     let meta: SessionMeta
     let claude: Bool
-    let working: Bool
     let blocked: Bool
     let pending: Bool
     let choose: (String, SessionMeta, String) -> Void
+    let pick: () -> Void
 
     static let models = ["Opus", "Sonnet", "Haiku"]
     static let efforts = ["low", "medium", "high", "xhigh", "max"]
 
     var body: some View {
         let name = meta.modelName ?? ""
+        Group {
+            if claude { menu(name) } else {
+                Button(action: pick) { chip(name) }.buttonStyle(.plain).disabled(blocked || pending)
+            }
+        }
+        .accessibilityLabel("Model \(name)\(meta.effort.map { ", effort \(Self.effortName($0))" } ?? "")")
+        .accessibilityIdentifier("modelChip")
+    }
+
+    private func menu(_ name: String) -> some View {
         Menu {
             Section("Model") {
-                ForEach(claude ? Self.models : [name], id: \.self) { m in
+                ForEach(Self.models, id: \.self) { m in
                     row(m, on: name.hasPrefix(m)) { choose("/model \(m.lowercased())", SessionMeta(model: m), "Model set to \(m)") }
                 }
             }
             Section("Effort") {
-                ForEach(claude ? Self.efforts : [meta.effort].compactMap { $0 }, id: \.self) { e in
+                ForEach(Self.efforts, id: \.self) { e in
                     row(Self.effortName(e), on: meta.effort == e) { choose("/effort \(e)", SessionMeta(effort: e), "Effort set to \(Self.effortName(e))") }
                 }
             }
             Section {
-                if !claude {
-                    Text("Change the model in the terminal: Codex asks with its own picker.")
-                } else if working {
-                    Text("Available when the agent stops working.")
-                } else if blocked {
+                if blocked {
                     Text("Available after you answer the agent.")
                 } else {
                     Button {} label: {
@@ -1009,26 +1156,26 @@ private struct ModelChip: View {
                     .disabled(true)
                 }
             }
-        } label: {
-            HStack(spacing: 5) {
-                Text(name).font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
-                if let e = meta.effort { Text("· \(Self.effortName(e))").font(HF.ui(13.5)).foregroundStyle(HC.muted) }
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(HC.muted)
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .overlay(Capsule().strokeBorder(HC.border, lineWidth: 1))
-            .contentShape(.capsule)
-        }
+        } label: { chip(name) }
         .menuOrder(.fixed)
-        .accessibilityLabel("Model \(name)\(meta.effort.map { ", effort \(Self.effortName($0))" } ?? "")")
-        .accessibilityIdentifier("modelChip")
+    }
+
+    private func chip(_ name: String) -> some View {
+        HStack(spacing: 5) {
+            Text(name).font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
+            if let e = meta.effort { Text("· \(Self.effortName(e))").font(HF.ui(13.5)).foregroundStyle(HC.muted) }
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(HC.muted)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .overlay(Capsule().strokeBorder(HC.border, lineWidth: 1))
+        .contentShape(.capsule)
     }
 
     private func row(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { on }, set: { _ in if !on { action() } }))
-            .disabled(!claude || working || blocked || pending)
+            .disabled(blocked || pending)
     }
 
     static func effortName(_ e: String) -> String { e.capitalized }

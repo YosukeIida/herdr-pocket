@@ -222,7 +222,7 @@ final class ChatDemoTests: XCTestCase {
         sleep(2)
         tap(app, "modelChip")
         screen("Chat-ModelMenuBusy")
-        assertChoices(app, enabled: false)
+        assertChoices(app, enabled: true)
         dismiss(app)
         tap(app, "contextRing")
         if !app.staticTexts["281,200 of 500,000 tokens"].waitForExistence(timeout: 3) { tap(app, "contextRing") }
@@ -318,14 +318,41 @@ final class ChatDemoTests: XCTestCase {
         screen("Paste-ImageAndWords")
     }
 
-    func testPasteWhileWorkingTakesOnlyText() throws {
-        var app = launchWithClipboard([png.merging(text("words")) { $1 }], "t14")
+    func testPasteAndSendWhileWorking() throws {
+        let app = launchWithClipboard([png.merging(text("words")) { $1 }], "t14")
         pasteFromMenu(app)
-        assertComposer(app, images: 0, text: "words")
-        app.terminate()
-        app = launchWithClipboard([png], "t14")
-        XCTAssertFalse(pasteItem(app).waitForExistence(timeout: 3), "Paste offered for an image while working")
+        assertComposer(app, images: 1, text: "words")
+        XCTAssertTrue(app.buttons["Attach images"].isEnabled, "no attaching while working")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "not sent while working")
         assertComposer(app, images: 0, text: "")
+    }
+
+    func testSwitchModelWhileWorking() throws {
+        let app = launchChat("t14")
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        tap(app, "modelChip")
+        app.buttons["Sonnet"].tap()
+        XCTAssertTrue(app.staticTexts["/model sonnet"].waitForExistence(timeout: 10), "no /model command in the chat")
+    }
+
+    func testCodexListsComeUpInASheet() throws {
+        let app = launchChat("t16")
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        tap(app, "modelChip")
+        XCTAssertTrue(app.staticTexts["Select Model and Effort"].waitForExistence(timeout: 10), "no model list")
+        sleep(1)
+        screen("Codex-Models")
+        app.buttons["pick1"].tap()
+        XCTAssertTrue(app.staticTexts["Select Reasoning Level"].waitForExistence(timeout: 10), "no reasoning levels")
+        app.buttons["pick2"].tap()
+        XCTAssertTrue(app.staticTexts["Set in Codex"].waitForExistence(timeout: 10), "not confirmed")
+        app.buttons["Change permissions"].tap()
+        XCTAssertTrue(app.buttons["pick4"].waitForExistence(timeout: 10), "no permissions list")
+        XCTAssertFalse(app.buttons["pick3"].exists, "Full Access offered")
+        screen("Codex-Permissions")
     }
 
     func testComposerGrowsToSixLines() throws {
