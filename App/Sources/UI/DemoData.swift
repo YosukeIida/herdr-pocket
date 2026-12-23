@@ -106,6 +106,22 @@ extension AppStore {
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_UPLOAD_FAIL"] == "1" { throw DemoError() }
     }
 
+    private static var demoModes: [String: PermissionMode] = [:]
+
+    func demoRead(_ address: String, lines: Int) throws -> String {
+        guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
+        let mode = Self.demoModes[address] ?? .acceptEdits
+        return "❯ \n  \(mode == .manual || mode == .plan ? "⏸" : "⏵⏵") \(mode.rawValue) on (shift+tab to cycle)"
+    }
+
+    func demoKeys(_ address: String, _ keys: [String]) throws {
+        guard keys == ["shift+tab"] else { throw DemoError() }
+        var cycle: [PermissionMode] = [.manual, .acceptEdits, .plan]
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_NO_AUTO"] != "1" { cycle.append(.auto) }
+        let i = cycle.firstIndex(of: Self.demoModes[address] ?? .acceptEdits)!
+        Self.demoModes[address] = cycle[(i + 1) % cycle.count]
+    }
+
     struct DemoError: LocalizedError { var errorDescription: String? { "Demo send failed" } }
 
     func setDemoStatus(_ address: String, _ word: String) {

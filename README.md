@@ -28,7 +28,8 @@ A native iPhone and iPad client for [herdr](https://herdr.dev). See which of you
   - prompts appear as bubbles, replies as formatted text with tables;
   - finished turns fold behind "Edited 2 files, ran 3 commands (1 failed) · 5m 18s";
   - a ring in the header shows how full the context window is, and the box shows the model and effort (for Claude Code, tap it to switch);
-  - `+` attaches photos: they are written to the project's `.herdr-pocket/attachments/` folder and sent as paths;
+  - `+` attaches photos, and Paste in the text box attaches images from the clipboard: they are written to the project's `.herdr-pocket/attachments/` folder and sent as paths;
+  - for Claude Code, a button in the box shows the permission mode and opens a sheet to pick another;
   - each tool call is one tappable line;
   - a blocked agent's dialog becomes buttons.
 - **Files.** Browse the project (git repository) of the terminal on screen, or its current directory outside git, not the folder the space was created with, and search it by file name or by contents (in a git repository, .gitignore applies), and open PDFs, Word, Excel and PowerPoint documents, images (including HEIC) and text in Quick Look, on the phone; Markdown is rendered as formatted text. HTML and SVG open at phone width, with scripts on and network loads allowed, so pages that draw with JavaScript from a CDN show. An agent page opens Files and Changes at the agent's project root (its git repository). Files up to 256 MiB are read in chunks.

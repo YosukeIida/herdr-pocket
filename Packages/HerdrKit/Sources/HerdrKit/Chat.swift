@@ -40,17 +40,88 @@ extension ChatEntry {
     }()
 }
 
+/// The agent's own dialog (permission or question), read from its screen.
+public struct AgentDialog: Equatable, Sendable {
+    public var question: String
+    public var options: [(key: String, label: String)]
+    public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.question == b.question && a.options.map(\.label) == b.options.map(\.label) }
+
+    /// The bottom-most "❯ 1. Yes" / "  2. No" options, counting down to 1, and the text above them.
+    /// Options may be separated by description lines and rules (Claude Code's AskUserQuestion).
+    /// Nil unless one option carries the cursor (❯ or ›) and the list counts down to 1.
+    public static func parse(_ screen: String) -> AgentDialog? {
+        let lines = screen.components(separatedBy: "\n").map { l in
+            l.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "│┃|"))
+                .trimmingCharacters(in: .whitespaces)
+        }
+        let rx = #/^(?:[❯›>]\s*)?(\d)[.)]\s+(.+)$/#
+        var options: [(String, String)] = []
+        var firstOption = -1
+        var gap = 0, marked = false
+        for i in stride(from: lines.count - 1, through: 0, by: -1) {
+            if let m = lines[i].wholeMatch(of: rx), let n = Int(m.1),
+               options.isEmpty || n == Int(options[0].0)! - 1 {
+                options.insert((String(m.1), String(m.2)), at: 0); firstOption = i; gap = 0
+                if lines[i].hasPrefix("❯") || lines[i].hasPrefix("›") { marked = true }
+                if n == 1 { break }
+            } else if !options.isEmpty {
+                gap += 1
+                if gap > 3 { break }
+            }
+        }
+        // A numbered list the agent printed is not a menu: a live menu has a cursor and starts at 1.
+        guard marked, options.first?.0 == "1", firstOption > 0 else { return nil }
+        var question: [String] = []
+        var i = firstOption - 1
+        while i >= 0, question.count < 3 {
+            let l = lines[i]
+            if l.isEmpty || l.allSatisfy({ "─━═-╭╮╰╯".contains($0) }) { if !question.isEmpty { break } } else { question.insert(l, at: 0) }
+            i -= 1
+        }
+        return AgentDialog(question: question.joined(separator: " "), options: options)
+    }
+}
+
 /// Claude Code's permission mode, from the footer it draws ("⏵⏵ accept edits on (shift+tab to cycle)").
-public enum PermissionMode {
+public enum PermissionMode: String, CaseIterable, Sendable {
+    case manual = "manual mode"
+    case acceptEdits = "accept edits"
+    case plan = "plan mode"
+    case bypass = "bypass permissions"
+    case auto = "auto mode"
+
+    public enum Step: Equatable, Sendable { case press, reached, unavailable, asking, unreadable, unchanged }
+
     private static let footer = try! Regex<(Substring, Substring)>(#"[⏵⏸]+\s+(.+?)\s+on\b"#)
 
-    /// Nil when the footer shows neither a mode nor the default "? for shortcuts".
-    public static func name(onScreen screen: String) -> String? {
+    /// Nil when the footer shows neither a known mode nor the older default "? for shortcuts".
+    public init?(onScreen screen: String) {
+        guard AgentDialog.parse(screen) == nil else { return nil }
         let tail = screen.split(separator: "\n").suffix(8)
-        for line in tail.reversed() {
-            if let m = line.firstMatch(of: footer) { return m.1.prefix(1).uppercased() + m.1.dropFirst() }
+        if let name = tail.reversed().lazy.compactMap({ $0.firstMatch(of: Self.footer)?.1 }).first {
+            self.init(rawValue: String(name))
+        } else if tail.contains(where: { $0.contains("? for shortcuts") }) {
+            self = .manual
+        } else {
+            return nil
         }
-        return tail.contains { $0.contains("? for shortcuts") } ? "Default" : nil
+    }
+
+    public func mayPassAutoOrBypass(to target: PermissionMode) -> Bool {
+        let cycle = Self.allCases
+        let start = cycle.firstIndex(of: self)!
+        let presses = (cycle.firstIndex(of: target)! - start + cycle.count) % cycle.count
+        return (1..<max(presses, 1)).contains { [.auto, .bypass].contains(cycle[(start + $0) % cycle.count]) }
+    }
+
+    public static func step(to target: PermissionMode, screens: [String]) -> Step {
+        guard let screen = screens.last else { return .unreadable }
+        guard AgentDialog.parse(screen) == nil else { return .asking }
+        guard let now = PermissionMode(onScreen: screen) else { return .unreadable }
+        if now == target { return .reached }
+        let earlier = screens.dropLast().map(PermissionMode.init(onScreen:))
+        if earlier.last == now { return .unchanged }
+        return earlier.contains(now) ? .unavailable : .press
     }
 }
 

@@ -9,7 +9,7 @@ The app's text stays in English, like the rest of the code (decided, Q-02).
 | Part | Reference (Claude app) | herdr-pocket now | Proposal |
 |---|---|---|---|
 | Composer | a card: text on top, a row of `+`, model chip, mic, send/stop below | a one-line pill and a round button beside it | the card, without the mic |
-| Attach | `+` adds images | none | `+` opens the photo picker; images go to the box, their paths go in the message |
+| Attach | `+` adds images | none | `+` opens the photo picker, and Paste in the text box takes images; images go to the box, their paths go in the message |
 | Model and effort | chip "Opus 5.5 · medium", tap to switch | none | chip shows them; tap to switch (Claude Code only) |
 | Context | ring with a number in the header | none | ring in the header; tap shows the token counts |
 | Tool summary | "Ran 3 commands (1 failed), …" with a warning mark | "Worked for 5m 18s · 5 steps" | a summary by kind and failures, then the duration |
@@ -89,7 +89,7 @@ Checked on 2026-12-04 against this session: at 13:45Z (the screenshot) the used 
 
 ## Image attach
 
-1. `+` opens `PhotosPicker` (several images). Each image is downscaled to 2048 px on the long side and saved as JPEG (quality 0.8).
+1. `+` opens `PhotosPicker` (several images). Each image is downscaled to 2048 px on the long side and saved as JPEG (quality 0.8). The text box is a `UITextView` subclass whose `paste(_:)` takes images the same way, because SwiftUI's `TextField` accepts only text and `onPasteCommand` needs iOS 27. When the clipboard also holds text, the words go into the box and a lone URL is dropped. Rejected: a `PasteButton` in a popover on `+`; the standard Paste is where people look.
 2. On send, each image goes to the box with the core's `file.write` (`path` = `<dir>/<id>.jpg`, `data` = the JPEG; `<id>` is the first 8 hex digits of a UUID, so the paths in the sent message stay one line each). It makes missing folders and swaps the file in whole. Rejected: `machine.exec` with `sh -c 'mkdir -p "$1" && cat > "$1/$2"'`; it has the same 8 MB limit but needs a shell and quoting.
 3. The message becomes the paths, one per line, then the text, and goes out through `store.send` as now. Send stays disabled while picked photos are still loading, and a successful send removes only the images it sent.
 

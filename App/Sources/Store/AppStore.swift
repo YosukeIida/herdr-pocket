@@ -368,7 +368,10 @@ final class AppStore {
     }
 
     func read(_ address: String, lines: Int) async throws -> String {
-        try await connectedClient().read(terminal: address, lines: lines)
+        #if DEBUG
+        if Self.isDemo { return try demoRead(address, lines: lines) }
+        #endif
+        return try await connectedClient().read(terminal: address, lines: lines)
     }
 
     func markSeen(_ address: String) {
@@ -469,6 +472,9 @@ final class AppStore {
         _ = try await connectedClient().call("file.write", ["path": .string(path), "data": .string(data.base64EncodedString())], timeout: 60)
     }
     func keys(_ address: String, _ keys: [String]) async throws {
+        #if DEBUG
+        if Self.isDemo { try demoKeys(address, keys); return }
+        #endif
         _ = try await connectedClient().call("terminal.keys", ["terminal": .string(address), "keys": .array(keys.map { .string($0) })])
     }
     func interrupt(_ address: String) async throws {
