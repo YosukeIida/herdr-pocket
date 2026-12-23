@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 
 /// Chat against demo data (HERDR_DEMO=1): no box needed. Demo sends append
@@ -237,6 +238,164 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(3)
         screen("Chat-Blocked")
+    }
+
+    private func picture(_ color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { color.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 600, height: 400)) }
+    }
+
+    private var png: [String: Any] { [UTType.png.identifier: picture(.systemTeal).pngData()!] }
+    private var heic: [String: Any] { [UTType.heic.identifier: picture(.systemOrange).heicData()!] }
+    private func text(_ s: String) -> [String: Any] { [UTType.utf8PlainText.identifier: s] }
+
+    private func launchWithClipboard(_ items: [[String: Any]], _ address: String = "t18") -> XCUIApplication {
+        UIPasteboard.general.setItems(items)
+        let app = launchChat(address)
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        composer(app).tap()
+        sleep(1)
+        return app
+    }
+
+    private func pasteItem(_ app: XCUIApplication) -> XCUIElement {
+        composer(app).press(forDuration: 1.2)
+        return app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste' AND (elementType == %d OR elementType == %d)",
+                                                                    XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
+    private func pasteFromMenu(_ app: XCUIApplication) {
+        let paste = pasteItem(app)
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "no Paste in the menu")
+        paste.tap()
+        sleep(1)
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists, "asked for permission to paste")
+    }
+
+    private func assertComposer(_ app: XCUIApplication, images: Int, text: String) {
+        let attachments = app.descendants(matching: .any).matching(identifier: "attachment")
+        if images > 0 { XCTAssertTrue(attachments.element(boundBy: images - 1).waitForExistence(timeout: 5), "images not attached") }
+        XCTAssertEqual(attachments.count, images)
+        XCTAssertEqual(composerValue(app) ?? "", text)
+    }
+
+    func testPastePNGAndHEIC() throws {
+        let app = launchWithClipboard([png, heic])
+        pasteFromMenu(app)
+        assertComposer(app, images: 2, text: "")
+        screen("Paste-Images")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "pasted images not sent")
+    }
+
+    func testPasteHEICAlone() throws {
+        let app = launchWithClipboard([heic])
+        pasteFromMenu(app)
+        assertComposer(app, images: 1, text: "")
+    }
+
+    func testPasteWithCommandV() throws {
+        let app = launchWithClipboard([png])
+        app.typeKey("v", modifierFlags: .command)
+        assertComposer(app, images: 1, text: "")
+    }
+
+    func testPasteText() throws {
+        let app = launchWithClipboard([text("https://example.com/a")])
+        pasteFromMenu(app)
+        assertComposer(app, images: 0, text: "https://example.com/a")
+    }
+
+    func testPasteImageDropsItsURL() throws {
+        let app = launchWithClipboard([png.merging(text("https://example.com/a.png")) { $1 }])
+        pasteFromMenu(app)
+        assertComposer(app, images: 1, text: "")
+    }
+
+    func testPasteImageKeepsItsWords() throws {
+        let app = launchWithClipboard([png.merging(text("see https://example.com")) { $1 }])
+        pasteFromMenu(app)
+        assertComposer(app, images: 1, text: "see https://example.com")
+        screen("Paste-ImageAndWords")
+    }
+
+    func testPasteWhileWorkingTakesOnlyText() throws {
+        var app = launchWithClipboard([png.merging(text("words")) { $1 }], "t14")
+        pasteFromMenu(app)
+        assertComposer(app, images: 0, text: "words")
+        app.terminate()
+        app = launchWithClipboard([png], "t14")
+        XCTAssertFalse(pasteItem(app).waitForExistence(timeout: 3), "Paste offered for an image while working")
+        assertComposer(app, images: 0, text: "")
+    }
+
+    func testComposerGrowsToSixLines() throws {
+        let app = launchWithClipboard([text("X")])
+        let field = composer(app)
+        let one = field.frame.height
+        field.typeText("1\n2\n3")
+        XCTAssertEqual(field.frame.height, one * 3, accuracy: 3)
+        field.typeText("\n4\n5\n6\n7\n8")
+        XCTAssertEqual(field.frame.height, one * 6, accuracy: 6)
+        screen("Composer-SixLines")
+    }
+
+    func testCaretStaysWhereItWasPut() throws {
+        let app = launchWithClipboard([text("X")])
+        app.typeText("abc")
+        composer(app).coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5)).tap()
+        sleep(4)
+        app.typeText("Z")
+        assertComposer(app, images: 0, text: "Zabc")
+        XCTAssertEqual(composer(app).label, "Message nvim")
+        screen("Composer-OneLine")
+    }
+
+    private func openModes(_ app: XCUIApplication, showing title: String) {
+        let button = app.buttons["Switch permission mode"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "no mode button")
+        wait(for: [expectation(for: NSPredicate(format: "value == %@ AND isEnabled == true", title), evaluatedWith: button)], timeout: 10)
+        button.tap()
+        XCTAssertTrue(app.buttons["mode-\(title)"].waitForExistence(timeout: 5), "no \(title) row")
+        XCTAssertTrue(app.buttons["mode-\(title)"].isSelected, "\(title) not checked")
+    }
+
+    func testPickMode() throws {
+        let app = launchChat()
+        openModes(app, showing: "Accept edits")
+        for title in ["Manual", "Plan", "Auto"] {
+            XCTAssertTrue(app.buttons["mode-\(title)"].exists, "no \(title) row")
+            XCTAssertFalse(app.buttons["mode-\(title)"].isSelected, "\(title) checked")
+        }
+        XCTAssertFalse(app.buttons["mode-Bypass permissions"].exists, "bypass offered")
+        sleep(1)
+        screen("Mode-Sheet")
+        app.buttons["mode-Manual"].tap()
+        XCTAssertTrue(app.staticTexts["Mode: Manual"].waitForExistence(timeout: 10), "Manual not reached")
+        screen("Mode-Manual")
+        openModes(app, showing: "Manual")
+    }
+
+    func testUnavailableModeNamesTheCurrentOne() throws {
+        let app = launchChat("t18", ["HERDR_DEBUG_NO_AUTO": "1"])
+        openModes(app, showing: "Accept edits")
+        app.buttons["mode-Auto"].tap()
+        XCTAssertTrue(app.staticTexts["Auto is not available in this session"].waitForExistence(timeout: 10), "no unavailable toast")
+        XCTAssertTrue(app.staticTexts["The mode is now Accept edits."].exists, "current mode not named")
+        screen("Mode-Unavailable")
+    }
+
+    func testWorkingAgentRefusesSwitchesThatMayPassAutoOrBypass() throws {
+        let app = launchChat("t14")
+        openModes(app, showing: "Accept edits")
+        XCTAssertFalse(app.buttons["mode-Manual"].isEnabled, "Manual goes through Auto")
+        XCTAssertFalse(app.buttons["mode-Auto"].isEnabled, "Auto may go through Bypass")
+        XCTAssertTrue(app.buttons["mode-Plan"].isEnabled, "Plan is the next mode")
+        XCTAssertTrue(app.staticTexts["Available when the agent stops working."].exists
+            || app.buttons["mode-Manual"].label.contains("Available when the agent stops working."), "no reason given")
+        sleep(1)
+        screen("Mode-SheetBusy")
+        app.buttons["mode-Plan"].tap()
+        XCTAssertTrue(app.staticTexts["Mode: Plan"].waitForExistence(timeout: 10), "Plan not reached while working")
     }
 
     /// True when the chat area (below the nav bar, above the composer/keyboard)

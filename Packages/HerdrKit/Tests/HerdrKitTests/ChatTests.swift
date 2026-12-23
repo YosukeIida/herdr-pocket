@@ -89,11 +89,54 @@ import Testing
 }
 
 @Suite struct PermissionModeTests {
-    @Test func readsTheFooterOrFallsBackToDefault() {
-        #expect(PermissionMode.name(onScreen: "> \n  ⏵⏵ accept edits on (shift+tab to cycle)\n") == "Accept edits")
-        #expect(PermissionMode.name(onScreen: "> \n  ⏸ plan mode on (shift+tab to cycle)") == "Plan mode")
-        #expect(PermissionMode.name(onScreen: "> \n  ? for shortcuts") == "Default")
-        #expect(PermissionMode.name(onScreen: "> \n  esc to interrupt") == nil)
-        #expect(PermissionMode.name(onScreen: "") == nil)
+    private let manual = "❯ \n  ⏸ manual mode on\n"
+    private let edits = "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)\n"
+    private let plan = "❯ \n  ⏸ plan mode on (shift+tab to cycle)"
+    private let auto = "❯ \n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt"
+    private let bypass = "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+    private let question = "Enable auto mode?\n\n❯ 1. Yes\n  2. No\n"
+
+    @Test func readsTheFooter() {
+        #expect([manual, edits, plan, bypass, auto].map(PermissionMode.init(onScreen:)) == PermissionMode.allCases)
+        #expect(PermissionMode(onScreen: "> \n  ? for shortcuts") == .manual)
+    }
+
+    @Test func anUnclearScreenHasNoMode() {
+        #expect(PermissionMode(onScreen: "> \n  esc to interrupt") == nil)
+        #expect(PermissionMode(onScreen: "") == nil)
+        #expect(PermissionMode(onScreen: "❯ \n  ⏵⏵ brand new mode on (shift+tab to cycle)\n  ? for shortcuts") == nil)
+        #expect(PermissionMode(onScreen: auto + "\n" + question) == nil)
+    }
+
+    @Test func pressesUntilTheModeIsReached() {
+        #expect(PermissionMode.step(to: .plan, screens: [plan]) == .reached)
+        #expect(PermissionMode.step(to: .plan, screens: [auto]) == .press)
+        #expect(PermissionMode.step(to: .plan, screens: [auto, manual]) == .press)
+        #expect(PermissionMode.step(to: .plan, screens: [auto, manual, edits]) == .press)
+        #expect(PermissionMode.step(to: .plan, screens: [auto, manual, edits, plan]) == .reached)
+        #expect(PermissionMode.step(to: .manual, screens: [plan, bypass]) == .press)
+    }
+
+    @Test func stopsWhenTheModeIsNotInTheCycle() {
+        #expect(PermissionMode.step(to: .auto, screens: [manual, edits, plan, manual]) == .unavailable)
+        #expect(PermissionMode.step(to: .auto, screens: [bypass, manual, edits, plan, manual]) == .unavailable)
+    }
+
+    @Test func stopsWhenTheScreenCannotBeTrusted() {
+        #expect(PermissionMode.step(to: .plan, screens: [manual, manual]) == .unchanged)
+        #expect(PermissionMode.step(to: .plan, screens: [manual, ""]) == .unreadable)
+        #expect(PermissionMode.step(to: .plan, screens: []) == .unreadable)
+        #expect(PermissionMode.step(to: .auto, screens: [plan, question]) == .asking)
+    }
+
+    @Test func knowsWhichSwitchesMayPassAutoOrBypass() {
+        let refused = PermissionMode.allCases.map { from in PermissionMode.allCases.filter { from.mayPassAutoOrBypass(to: $0) } }
+        #expect(refused == [
+            [.auto],
+            [.manual, .auto],
+            [.manual, .acceptEdits, .auto],
+            [.manual, .acceptEdits, .plan],
+            [],
+        ])
     }
 }

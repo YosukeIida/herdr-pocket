@@ -486,12 +486,8 @@ struct ChatMarkdown: View {
 private struct BlockedCard: View {
     let address: String
     @Environment(AppStore.self) private var store
-    @State private var dialog: Dialog?
+    @State private var dialog: AgentDialog?
     @State private var sent: String?
-
-    struct Dialog: Equatable { var question: String; var options: [(key: String, label: String)]
-        static func == (a: Dialog, b: Dialog) -> Bool { a.question == b.question && a.options.map(\.label) == b.options.map(\.label) }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -529,7 +525,7 @@ private struct BlockedCard: View {
     private func watch() async {
         while !Task.isCancelled {
             if let text = try? await store.read(address, lines: 0) {
-                let d = Self.parse(text)
+                let d = AgentDialog.parse(text)
                 if d != dialog { dialog = d; sent = nil }
             }
             try? await Task.sleep(for: .seconds(1.5))
@@ -547,41 +543,6 @@ private struct BlockedCard: View {
             }
         }
     }
-
-    /// The bottom-most "❯ 1. Yes" / "  2. No" options, counting down to 1, and the text above them.
-    /// Options may be separated by description lines and rules (Claude Code's AskUserQuestion).
-    /// Nil unless one option carries the cursor (❯ or ›) and the list counts down to 1.
-    static func parse(_ screen: String) -> Dialog? {
-        let lines = screen.components(separatedBy: "\n").map { l in
-            l.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "│┃|"))
-                .trimmingCharacters(in: .whitespaces)
-        }
-        let rx = /^(?:[❯›>]\s*)?(\d)[.)]\s+(.+)$/
-        var options: [(String, String)] = []
-        var firstOption = -1
-        var gap = 0, marked = false
-        for i in stride(from: lines.count - 1, through: 0, by: -1) {
-            if let m = lines[i].wholeMatch(of: rx), let n = Int(m.1),
-               options.isEmpty || n == Int(options[0].0)! - 1 {
-                options.insert((String(m.1), String(m.2)), at: 0); firstOption = i; gap = 0
-                if lines[i].hasPrefix("❯") || lines[i].hasPrefix("›") { marked = true }
-                if n == 1 { break }
-            } else if !options.isEmpty {
-                gap += 1
-                if gap > 3 { break }
-            }
-        }
-        // A numbered list the agent printed is not a menu: a live menu has a cursor and starts at 1.
-        guard marked, options.first?.0 == "1", firstOption > 0 else { return nil }
-        var question: [String] = []
-        var i = firstOption - 1
-        while i >= 0, question.count < 3 {
-            let l = lines[i]
-            if l.isEmpty || l.allSatisfy({ "─━═-╭╮╰╯".contains($0) }) { if !question.isEmpty { break } } else { question.insert(l, at: 0) }
-            i -= 1
-        }
-        return Dialog(question: question.joined(separator: " "), options: options)
-    }
 }
 
 // MARK: Composer
@@ -592,11 +553,13 @@ private struct ChatComposer: View {
     let blocked: Bool
     let model: ChatModel
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
     @State private var images: [Attachment] = []
     @State private var picked: [PhotosPickerItem] = []
     @State private var pending: Action?
-    @FocusState private var focused: Bool
+    @State private var showModes = false
+    @State private var mode: PermissionMode?
 
     struct Attachment: Identifiable {
         let id = UUID()
@@ -610,9 +573,11 @@ private struct ChatComposer: View {
 
     private var sending: Bool { pending == .message }
     private var loading: Bool { !picked.isEmpty }
+    private var takesImages: Bool { !working && pending == nil && !loading }
 
     var body: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
+        let claude = store.programKey(of: address) == "claude"
         VStack(alignment: .leading, spacing: 0) {
             if !images.isEmpty {
                 ScrollView(.horizontal) {
@@ -622,11 +587,8 @@ private struct ChatComposer: View {
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
             }
-            TextField("\(blocked ? "Reply to" : "Message") \(store.displayName(of: address))", text: $draft, axis: .vertical)
-                .font(HF.ui(15.5))
-                .lineLimit(1...6)
-                .focused($focused)
-                .accessibilityIdentifier("composer")
+            ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.displayName(of: address))", text: $draft,
+                          takesImages: takesImages) { $0.forEach(add) }
                 .padding(.top, 4).padding(.horizontal, 6).padding(.bottom, 10)
             HStack(spacing: 8) {
                 PhotosPicker(selection: $picked, matching: .images) {
@@ -637,24 +599,29 @@ private struct ChatComposer: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(HC.fg)
-                .disabled(working || pending != nil || loading)
-                .opacity(working || pending != nil || loading ? 0.4 : 1)
+                .disabled(!takesImages)
+                .opacity(takesImages ? 1 : 0.4)
                 .accessibilityLabel("Attach images")
-                if store.programKey(of: address) == "claude" {
-                    Button(action: cycleMode) {
-                        Text("⇧⇥").font(HF.mono(14, .medium))
-                            .frame(width: 38, height: 38)
-                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
-                            .contentShape(.circle)
+                if claude {
+                    Button { showModes = true } label: {
+                        Group {
+                            if let mode { Image(systemName: mode.symbol).font(.system(size: 15, weight: .medium)) }
+                            else { Text("⇧⇥").font(HF.mono(14, .medium)) }
+                        }
+                        .frame(width: 38, height: 38)
+                        .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
+                        .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(HC.fg)
                     .disabled(blocked || pending != nil)
                     .opacity(blocked ? 0.4 : 1)
                     .accessibilityLabel("Switch permission mode")
+                    .accessibilityValue(mode?.title ?? "")
+                    .sheet(isPresented: $showModes) { ModeSheet(mode: mode, working: working, choose: switchMode) }
                 }
                 if let meta = model.meta, meta.modelName != nil {
-                    ModelChip(meta: meta, claude: store.programKey(of: address) == "claude", working: working, blocked: blocked, pending: pending != nil, choose: command)
+                    ModelChip(meta: meta, claude: claude, working: working, blocked: blocked, pending: pending != nil, choose: command)
                 }
                 Spacer(minLength: 0)
                 if working && empty {
@@ -687,6 +654,7 @@ private struct ChatComposer: View {
         .padding(10)
         .glassEffect(.regular.tint(HC.raised), in: .rect(cornerRadius: 29))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .task(id: claude && scenePhase == .active) { if claude, scenePhase == .active { await watchMode() } }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -813,8 +781,17 @@ private struct ChatComposer: View {
         }
     }
 
-    /// Shift+Tab cycles Claude Code's permission mode; the footer then names the new one.
-    private func cycleMode() {
+    private func watchMode() async {
+        while !Task.isCancelled {
+            if pending == nil {
+                let screen = try? await store.read(address, lines: 0)
+                if pending == nil, !Task.isCancelled { mode = screen.flatMap(PermissionMode.init(onScreen:)) }
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    private func switchMode(to target: PermissionMode) {
         guard pending == nil else { return }
         guard store.attention(of: address) != .blocked else {
             store.toast("Not sent", body: "The agent is waiting for your answer. Switch the mode after it.", level: "error")
@@ -825,21 +802,43 @@ private struct ChatComposer: View {
         Task {
             defer { pending = nil }
             do {
-                let before = try await store.read(address, lines: 0)
-                if before.isEmpty || BlockedCard.parse(before) != nil || store.attention(of: address) == .blocked {
-                    store.toast("Not sent", body: "The agent is asking a question. Switch the mode after you answer it.", level: "error")
+                var screens = [try await store.read(address, lines: 0)]
+                mode = PermissionMode(onScreen: screens[0])
+                if store.attention(of: address) == .working, let mode, mode.mayPassAutoOrBypass(to: target) {
+                    store.toast("Not sent", body: ModeSheet.whenIdle, level: "error")
                     return
                 }
-                try await store.keys(address, ["shift+tab"])
-                try? await Task.sleep(for: .milliseconds(400))
-                if let screen = try? await store.read(address, lines: 0), let mode = PermissionMode.name(onScreen: screen) {
-                    store.toast("Mode: \(mode)")
-                } else {
-                    store.toast("Mode switched", body: "Couldn't read the new mode. Check it in the terminal.")
+                var step = PermissionMode.step(to: target, screens: screens)
+                while step == .press, store.attention(of: address) != .blocked {
+                    try await store.keys(address, ["shift+tab"])
+                    screens.append("")
+                    let deadline = ContinuousClock.now + .seconds(3)
+                    repeat {
+                        try await Task.sleep(for: .milliseconds(200))
+                        screens[screens.count - 1] = try await store.read(address, lines: 0)
+                        step = PermissionMode.step(to: target, screens: screens)
+                    } while (step == .unchanged || step == .unreadable) && ContinuousClock.now < deadline
+                    mode = PermissionMode(onScreen: screens[screens.count - 1])
                 }
+                report(step, target)
             } catch {
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
+                mode = nil
+                store.toast("Mode not confirmed", body: "\(error.localizedDescription). \(modeNow)", level: "error")
             }
+        }
+    }
+
+    private var modeNow: String {
+        mode.map { "The mode is now \($0.title)." } ?? "The current mode is unknown. Check it in the terminal."
+    }
+
+    private func report(_ step: PermissionMode.Step, _ target: PermissionMode) {
+        switch step {
+        case .reached: store.toast("Mode: \(target.title)")
+        case .unavailable: store.toast("\(target.title) is not available in this session", body: modeNow, level: "error")
+        case .press, .asking: store.toast("Mode not switched", body: "The agent is asking a question. \(modeNow)", level: "error")
+        case .unchanged: store.toast("Mode not switched", body: "The screen did not change. \(modeNow)", level: "error")
+        case .unreadable: store.toast("Mode not switched", body: "The mode is not on the screen. \(modeNow)", level: "error")
         }
     }
 
@@ -867,6 +866,87 @@ private struct ChatComposer: View {
         }
     }
     #endif
+}
+
+private extension PermissionMode {
+    var title: String {
+        switch self {
+        case .manual: "Manual"
+        case .acceptEdits: "Accept edits"
+        case .plan: "Plan"
+        case .auto: "Auto"
+        case .bypass: "Bypass permissions"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .manual: "hand.raised"
+        case .acceptEdits: "pencil"
+        case .plan: "map"
+        case .auto: "bolt"
+        case .bypass: "exclamationmark.shield"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .manual: "Asks before edits and most commands"
+        case .acceptEdits: "Edits and deletes project files without asking"
+        case .plan: "Researches first, then shows a plan"
+        case .auto: "Runs what it judges low risk and blocks the rest. Rarely asks"
+        case .bypass: "Runs everything without asking"
+        }
+    }
+}
+
+private struct ModeSheet: View {
+    static let whenIdle = "Available when the agent stops working."
+    let mode: PermissionMode?
+    let working: Bool
+    let choose: (PermissionMode) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach([.manual, .acceptEdits, .plan, .auto] + (mode == .bypass ? [.bypass] : []), id: \.self, content: row)
+                }
+                .padding(.horizontal, 16)
+            }
+            .background(HC.canvas)
+            .navigationTitle("Mode")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ m: PermissionMode) -> some View {
+        let waits = working && mode?.mayPassAutoOrBypass(to: m) == true
+        return Button { dismiss(); choose(m) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: m.symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.title).font(HF.ui(15.5, .medium))
+                    Text(waits ? Self.whenIdle : m.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if m == mode { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
+            }
+            .foregroundStyle(HC.fg)
+            .padding(.vertical, 10)
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(waits)
+        .opacity(waits ? 0.5 : 1)
+        .accessibilityIdentifier("mode-\(m.title)")
+        .accessibilityAddTraits(m == mode ? .isSelected : [])
+    }
 }
 
 private struct ModelChip: View {
