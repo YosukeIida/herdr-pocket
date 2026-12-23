@@ -46,6 +46,7 @@ extension AppStore {
         let records = [
             rec("t14", title: "✻ Global time slider for analytics dashboard", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: "working", agoMin: 1),
             rec("t21", title: "Explore chart components", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: "working", parent: "t14", agoMin: 0.5, name: "Explore"),
+            rec("t23", title: "dev@my-box: ~/projects/webapp", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: nil, app: nil, argv: ["bash"], cols: 66, rows: 16),
             rec("t15", title: "Migrate auth to OAuth device flow", cwd: "\(h)/herdr-ios", space: hi, tab: "tb11aa22bb33cc44dd55ee66ff77889900", status: "blocked", agoMin: 4),
             rec("t16", title: "Fix flaky e2e tests in CI", cwd: "\(h)/webapp", space: qd, tab: "tb2b3c4d5e6f708192a3b4c5d6e7f80910", status: "done", app: "codex", argv: ["codex"], agoMin: 12),
             rec("t18", title: "Tidy nvim config", cwd: "/home/dev/dotfiles", space: df, tab: "tb3c4d5e6f708192a3b4c5d6e7f8091021", status: "idle",
@@ -56,10 +57,14 @@ extension AppStore {
         ]
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
 
-        func pane(_ t: String) -> PaneRef { PaneRef(id: "p" + t, terminal: t, mod: nil, modProps: .null) }
+        func pane(_ t: String, _ rect: PaneRect = .whole) -> PaneRef { PaneRef(id: "p" + t, terminal: t, mod: nil, modProps: .null, rect: rect) }
         spaces = [
             SpaceRef(id: qd, name: "", folder: "\(h)/webapp", tabs: [
-                TabRef(id: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", name: "Global time slider", panes: [pane("t14"), pane("t21")]),
+                TabRef(id: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", name: "Global time slider", panes: [
+                    pane("t14", PaneRect(x: 0, y: 0, width: 0.5, height: 1)),
+                    pane("t21", PaneRect(x: 0.5, y: 0, width: 0.5, height: 0.5)),
+                    pane("t23", PaneRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)),
+                ]),
                 TabRef(id: "tb2b3c4d5e6f708192a3b4c5d6e7f80910", name: "Flaky e2e", panes: [pane("t16")]),
             ]),
             SpaceRef(id: hi, name: "herdr-ios", folder: "\(h)/herdr-ios", tabs: [
@@ -75,6 +80,7 @@ extension AppStore {
         home = "/home/dev"
         if machines.isEmpty { machines = [MachineConfig(label: "my-box", host: "my-box.local", user: "dev")] }
         activeMachineID = machines.first?.id
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = [] }
         phase = .connected
     }
 }

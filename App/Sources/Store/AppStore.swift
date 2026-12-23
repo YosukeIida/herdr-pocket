@@ -55,6 +55,8 @@ final class AppStore {
     // MARK: Per-device view state
     var selectedSpaceID: String? { didSet { persistView() } }
     var selectedTabBySpace: [String: String] = [:] { didSet { persistView() } }
+    /// Terminals whose page opens in the terminal view; every other agent opens in Chat.
+    var terminalViews: Set<String> = [] { didSet { persistView() } }
     /// Terminal screen currently on screen (marks it seen).
     var visibleTerminal: String? { didSet { if let v = visibleTerminal { markSeen(v) } } }
 
@@ -176,9 +178,13 @@ final class AppStore {
         if let i = machines.firstIndex(where: { $0.id == m.id }) { machines[i] = m } else { machines.append(m) }
         if let password { KeyStore.setPassword(password, for: m.id) }
         if activeMachineID == nil { activeMachineID = m.id }
+        guard let old else { return }
+        let moved = (old.host, old.port, old.user) != (m.host, m.port, m.user)
+        // The same address on another box is another terminal.
+        if moved { if m.id == activeMachineID { terminalViews = [] } else { defaults.removeObject(forKey: "view." + m.id.uuidString) } }
         // Changed where/how we connect: reconnect with the new settings.
-        guard m.id == activeMachineID, let old, old != m, wantConnected else { return }
-        if (old.host, old.port, old.user) != (m.host, m.port, m.user) {
+        guard m.id == activeMachineID, old != m, wantConnected else { return }
+        if moved {
             // Possibly another box: nothing from the old session (terminals, seen
             // state, `hello`, which keeps failed connects retrying) applies to it.
             dropConnection(phase: .idle)
@@ -340,9 +346,32 @@ final class AppStore {
         return Names.agentLabel(title: t.title, program: program, tab: nil, tabIndex: 0)
     }
 
+    /// The tab showing a terminal, and where it is.
+    func place(of address: String) -> (space: SpaceRef, tab: TabRef, tabIndex: Int, pane: PaneRef)? {
+        for s in spaces {
+            for (i, t) in s.tabs.enumerated() {
+                if let p = t.panes.first(where: { $0.terminal == address }) { return (s, t, i, p) }
+            }
+        }
+        return nil
+    }
+
+    /// A terminal's name where the tab around it is known (its page, its card): one that tells the tab's panes apart.
+    func paneName(of address: String) -> String {
+        guard let tab = place(of: address)?.tab, tab.panes.count > 1,
+              let i = tab.panes.firstIndex(where: { $0.terminal == address }) else { return displayName(of: address) }
+        return Names.paneNames(tab.panes, terminals: terminals)[i]
+    }
+
     func programName(of address: String) -> String? {
         terminals[address].map { Programs.identify($0).key }
     }
+
+    /// Chat is offered for Claude Code and Codex, whose transcripts the box can read.
+    func hasChat(_ address: String) -> Bool { ["claude", "codex"].contains(programKey(of: address)) }
+
+    /// What the agent's page and its card show: Chat unless this terminal was last left in the terminal view.
+    func opensChat(_ address: String) -> Bool { hasChat(address) && !terminalViews.contains(address) }
 
     // MARK: Terminal streams
 
@@ -361,10 +390,8 @@ final class AppStore {
         if let fg = tok["terminal_foreground"] { display["fg"] = .string(fg) }
         if let bg = tok["background"] { display["bg"] = .string(bg) }
         if let cur = tok["cursor"] { display["cursor"] = .string(cur) }
-        let stream = try await c.attach(terminal: address, cols: cols ?? rec?.cols ?? 80, rows: rows ?? rec?.rows ?? 24,
-                                        history: 2000, display: display.object?.isEmpty == false ? display : nil, observe: observe)
-        if !observe { markSeen(address) }
-        return stream
+        return try await c.attach(terminal: address, cols: cols ?? rec?.cols ?? 80, rows: rows ?? rec?.rows ?? 24,
+                                  history: 2000, display: display.object?.isEmpty == false ? display : nil, observe: observe)
     }
 
     func read(_ address: String, lines: Int) async throws -> String {
@@ -713,6 +740,8 @@ final class AppStore {
         next.reserveCapacity(records.count)
         for r in records where !r.address.isEmpty { next[r.address] = r }
         if next != terminals { terminals = next }
+        let kept = terminalViews.filter { next[$0] != nil }
+        if kept != terminalViews { terminalViews = kept }
 
         var tracker = attentionState
         let places = alerts ? paneIndex() : [:]
@@ -923,6 +952,7 @@ final class AppStore {
     private struct ViewState: Codable {
         var space: String?
         var tabs: [String: String]
+        var terminalViews: Set<String>?
     }
 
     private func loadMachineState() {
@@ -933,15 +963,17 @@ final class AppStore {
         if let d = defaults.data(forKey: "view." + id.uuidString), let v = try? JSONDecoder().decode(ViewState.self, from: d) {
             selectedSpaceID = v.space
             selectedTabBySpace = v.tabs
+            terminalViews = v.terminalViews ?? []
         } else {
             selectedSpaceID = nil
             selectedTabBySpace = [:]
+            terminalViews = []
         }
     }
 
     private func persistView() {
         guard !restoringView, let id = activeMachineID,
-              let d = try? JSONEncoder().encode(ViewState(space: selectedSpaceID, tabs: selectedTabBySpace)) else { return }
+              let d = try? JSONEncoder().encode(ViewState(space: selectedSpaceID, tabs: selectedTabBySpace, terminalViews: terminalViews)) else { return }
         defaults.set(d, forKey: "view." + id.uuidString)
     }
 

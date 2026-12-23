@@ -316,6 +316,35 @@ final class NamesTests: XCTestCase {
         XCTAssertEqual(Names.agentLabel(title: "Fix bug", program: claude, tab: progNamed, tabIndex: 1), "Fix bug")
     }
 
+    func testPaneRects() {
+        func rects(_ root: JSONValue) -> [[Double]] {
+            Layout.panes(of: root).map { [$0.rect.x, $0.rect.y, $0.rect.width, $0.rect.height].map { ($0 * 1000).rounded() / 1000 } }
+        }
+        func block(_ t: String, _ size: JSONValue = .null) -> JSONValue { ["id": .string("p" + t), "type": "block", "content": ["terminal": .string(t)], "size": size] }
+        XCTAssertEqual(rects(["type": "row", "children": [block("t1"), ["type": "column", "children": [block("t2"), block("t3")]]]]),
+                       [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]])
+        XCTAssertEqual(rects(["type": "row", "children": [block("t1", ["weight": 3]), block("t2", ["weight": 1])]]), [[0, 0, 0.75, 1], [0.75, 0, 0.25, 1]])
+        XCTAssertEqual(rects(["type": "row", "children": [block("t1", ["px": 300]), block("t2")]]), [[0, 0, 0.25, 1], [0.25, 0, 0.75, 1]])
+        XCTAssertEqual(rects(["type": "row", "children": [block("t1", ["px": 9000]), block("t2")]]), [[0, 0, 0.8, 1], [0.8, 0, 0.2, 1]])
+        XCTAssertEqual(rects(["type": "column", "children": [block("t1", ["px": 100]), block("t2", ["px": 300])]]), [[0, 0, 1, 0.25], [0, 0.25, 1, 0.75]])
+        XCTAssertEqual(rects(["type": "stack", "children": [block("t1"), block("t2")]]), [[0, 0, 1, 1], [0, 0, 1, 1]])
+        XCTAssertEqual(rects(["type": "row", "children": [block("t1", ["weight": 0]), block("t2", ["weight": 0])]]), [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]])
+    }
+
+    func testPaneNames() {
+        func rec(_ a: String, _ title: String, _ argv: String, _ more: [String: JSONValue] = [:]) -> (String, TerminalRecord) {
+            (a, TerminalRecord(raw: .object(["address": .string(a), "title": .string(title), "argv": [.string(argv)]].merging(more) { $1 })))
+        }
+        func names(_ recs: [(String, TerminalRecord)]) -> [String] {
+            Names.paneNames(recs.map { PaneRef(id: "p" + $0.0, terminal: $0.0, mod: nil, modProps: .null) }, terminals: Dictionary(uniqueKeysWithValues: recs))
+        }
+        XCTAssertEqual(names([rec("t1", "✳ Wire slider into charts", "claude"), rec("t2", "Explore chart components", "claude", ["parent": "t1", "name": "Explore"]), rec("t3", "dev@my-box: ~", "bash")]),
+                       ["Wire slider into charts", "Explore", Programs.identify(app: nil, argv: ["bash"]).name])
+        XCTAssertEqual(names([rec("t1", "Claude Code", "claude"), rec("t2", "✳ Claude Code", "claude"), rec("t3", "", "claude")]), ["Claude Code", "Claude Code 2", "Claude Code 3"])
+        XCTAssertEqual(names([rec("t1", "", "claude", ["name": "api"])]), ["api"])
+        XCTAssertEqual(Names.paneNames([PaneRef(id: "p1", terminal: nil, mod: "files", modProps: .null), PaneRef(id: "p2", terminal: "t9", mod: nil, modProps: .null)], terminals: [:]), ["files", "t9"])
+    }
+
     func testSpaceAndTabNames() {
         let s = SpaceRef(id: "sp", name: "", folder: "/home/dev/x", tabs: [])
         XCTAssertEqual(Names.spaceName(s, firstTerminalCwd: "/home/dev", home: "/home/dev"), "~")

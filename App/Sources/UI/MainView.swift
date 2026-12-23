@@ -17,8 +17,31 @@ final class Navigator {
     var newAgentSpace: String?
     var showSettings = false
     var modSheet: ModInfo?
+    /// The pane an open agent page moved to, by the terminal it was opened with.
+    private var moved: [String: String] = [:]
+    /// The card a space shows, by tab: its pane's id.
+    var cards: [String: String] = [:]
+
+    func terminal(shownBy opened: String) -> String { moved[opened] ?? opened }
+    func show(_ terminal: String, in opened: String) { moved[opened] = terminal == opened ? nil : terminal }
+
+    /// The agent page on top, by the terminal it was opened with.
+    var openedTerminal: String? {
+        guard case .terminal(let a) = split ? path.last ?? selection : path.last else { return nil }
+        return a
+    }
+
+    /// What the sidebar marks: the pane on screen, wherever its page was opened.
+    var selected: Route? {
+        guard case .terminal(let a) = selection else { return selection }
+        return .terminal(terminal(shownBy: a))
+    }
 
     func open(_ r: Route) {
+        if case .terminal(let a) = r {
+            if split, path.isEmpty, selected == r { return }
+            moved[a] = nil
+        }
         if split {
             selection = r
             path = []
@@ -29,6 +52,7 @@ final class Navigator {
 
     /// Open a freshly created terminal: under its space on phone so Back goes somewhere sensible.
     func openNew(terminal: String) {
+        moved[terminal] = nil
         if split { selection = .terminal(terminal); path = [] } else { path = [.terminal(terminal)] }
     }
 }
@@ -68,7 +92,12 @@ struct MainView: View {
             guard let a else { return }
             store.pendingOpen = nil
             nav.showNewAgent = false; nav.showSettings = false; nav.modSheet = nil
-            if nav.split ? nav.selection != .terminal(a) : nav.path.last != .terminal(a) { nav.open(.terminal(a)) }
+            if let opened = nav.openedTerminal,
+               let tab = store.place(of: nav.terminal(shownBy: opened))?.tab, tab.panes.contains(where: { $0.terminal == a }) {
+                nav.show(a, in: opened)
+            } else if nav.openedTerminal.map(nav.terminal(shownBy:)) != a {
+                nav.open(.terminal(a))
+            }
         }
         #if DEBUG
         .task(id: store.spaces.isEmpty) { debugOpen() }
@@ -172,7 +201,7 @@ struct HomeView: View {
                         Button { nav.open(.terminal(item.row.address)) } label: {
                             AgentRowView(row: item.row, indent: item.isChild)
                         }
-                        .buttonStyle(RowButtonStyle(selected: nav.selection == .terminal(item.row.address)))
+                        .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(item.row.address)))
                         .contextMenu { AgentMenu(address: item.row.address) }
                     }
                 }
@@ -180,14 +209,14 @@ struct HomeView: View {
                     SectionLabel(title: "Spaces", count: model.spaces.count)
                     CardList(items: model.spaces, insetSeparator: 46) { s in
                         Button { nav.open(.space(s.id)) } label: { SpaceRowView(item: s) }
-                            .buttonStyle(RowButtonStyle(selected: nav.selection == .space(s.id)))
+                            .buttonStyle(RowButtonStyle(selected: nav.selected == .space(s.id)))
                     }
                 }
                 if !model.others.isEmpty {
                     SectionLabel(title: "Other terminals", count: model.others.count)
                     CardList(items: model.others, insetSeparator: 42) { t in
                         Button { nav.open(.terminal(t.address)) } label: { TerminalRowView(record: t) }
-                            .buttonStyle(RowButtonStyle(selected: nav.selection == .terminal(t.address)))
+                            .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(t.address)))
                     }
                 }
                 ModCardsSection().id("mods")

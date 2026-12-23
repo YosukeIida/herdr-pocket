@@ -14,7 +14,7 @@ struct StatusMark: View {
         mark.accessibilityLabel(label)
     }
 
-    private var label: String {
+    var label: String {
         switch attention {
         case .working: "Working"
         case .blocked: "Needs you"

@@ -85,13 +85,21 @@ public enum Attention: Int, Comparable, Sendable {
 
 // MARK: Layout document
 
+/// Where a pane sits in its tab, as shares of the tab's width and height.
+public struct PaneRect: Hashable, Sendable {
+    public var x, y, width, height: Double
+    public static let whole = PaneRect(x: 0, y: 0, width: 1, height: 1)
+    public init(x: Double, y: Double, width: Double, height: Double) { self.x = x; self.y = y; self.width = width; self.height = height }
+}
+
 public struct PaneRef: Identifiable, Hashable, Sendable {
     public var id: String              // block node id
     public var terminal: String?       // content.terminal
     public var mod: String?            // content.mod
     public var modProps: JSONValue     // content.props
-    public init(id: String, terminal: String?, mod: String?, modProps: JSONValue) {
-        self.id = id; self.terminal = terminal; self.mod = mod; self.modProps = modProps
+    public var rect: PaneRect          // place in the tab
+    public init(id: String, terminal: String?, mod: String?, modProps: JSONValue, rect: PaneRect = .whole) {
+        self.id = id; self.terminal = terminal; self.mod = mod; self.modProps = modProps; self.rect = rect
     }
 }
 

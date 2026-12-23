@@ -45,14 +45,40 @@ public enum Layout {
     /// terminal or a mod.
     public static func panes(of node: JSONValue) -> [PaneRef] {
         var out: [PaneRef] = []
-        walk(node) { n in
+        func place(_ n: JSONValue, _ rect: PaneRect) {
+            guard n.object != nil else { return }
             let c = n["content"]
             let terminal = c["terminal"].string, mod = c["mod"].string
             if terminal != nil || mod != nil {
-                out.append(PaneRef(id: n["id"].string ?? "", terminal: terminal, mod: mod, modProps: c["props"]))
+                out.append(PaneRef(id: n["id"].string ?? "", terminal: terminal, mod: mod, modProps: c["props"], rect: rect))
             }
+            let children = n["children"].array ?? []
+            for (child, r) in zip(children, split(rect, n["type"].string, children.map { $0["size"] })) { place(child, r) }
         }
+        place(node, .whole)
         return out
+    }
+
+    /// The window's size isn't in the layout: pixel sizes are read against this one, which is near enough for a small picture.
+    private static let assumedWindow = (width: 1200.0, height: 800.0)
+
+    /// The children's rects: a row shares its width, a column its height, by weight (1 when unset); anything else stacks them.
+    private static func split(_ rect: PaneRect, _ type: String?, _ sizes: [JSONValue]) -> [PaneRect] {
+        guard type == "row" || type == "column" else { return sizes.map { _ in rect } }
+        let row = type == "row"
+        let total = row ? rect.width : rect.height
+        let fixed = sizes.map { s in s["px"].double.map { max($0, 1) / (row ? assumedWindow.width : assumedWindow.height) } }
+        let weights = zip(sizes, fixed).map { s, f in f == nil ? max(s["weight"].double ?? 1, 0.01) : 0 }
+        let fixedSum = fixed.compactMap(\.self).reduce(0, +), weightSum = weights.reduce(0, +)
+        // Only pixels: they fill the parent. Else they leave the weighted children at least a fifth.
+        let fixedShare = weightSum == 0 ? total : min(fixedSum, total * 0.8)
+        var at = row ? rect.x : rect.y
+        return zip(fixed, weights).map { f, w in
+            let length = f.map { $0 / fixedSum * fixedShare } ?? (total - fixedShare) * w / weightSum
+            defer { at += length }
+            return row ? PaneRect(x: at, y: rect.y, width: length, height: rect.height)
+                       : PaneRect(x: rect.x, y: at, width: rect.width, height: length)
+        }
     }
 
     static func walk(_ node: JSONValue, _ visit: (JSONValue) -> Void) {

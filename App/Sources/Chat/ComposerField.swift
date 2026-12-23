@@ -5,6 +5,7 @@ struct ComposerField: UIViewRepresentable {
     let placeholder: String
     @Binding var text: String
     let takesImages: Bool
+    let onScreen: Bool
     let onImages: ([UIImage]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
@@ -17,6 +18,7 @@ struct ComposerField: UIViewRepresentable {
 
     func updateUIView(_ view: ComposerTextView, context: Context) {
         context.coordinator.text = $text
+        view.isHidden = !onScreen
         view.takesImages = takesImages
         view.onImages = onImages
         view.placeholder = placeholder

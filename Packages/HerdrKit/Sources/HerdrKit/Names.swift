@@ -81,6 +81,25 @@ public enum Names {
         return title.isEmpty ? program.name : shownTitle(title)
     }
 
+    /// Names that tell a tab's panes apart, in pane order: never the tab's own name, and numbered from the second alike.
+    public static func paneNames(_ panes: [PaneRef], terminals: [String: TerminalRecord]) -> [String] {
+        var taken: Set<String> = []
+        return panes.map { pane in
+            let name = pane.terminal.map { address in terminals[address].map(paneName) ?? address } ?? pane.mod ?? ""
+            var shown = name, n = 2
+            while !taken.insert(shown).inserted { shown = "\(name) \(n)"; n += 1 }
+            return shown
+        }
+    }
+
+    private static func paneName(_ t: TerminalRecord) -> String {
+        if t.parent != nil { return subAgentName(t) }
+        let program = Programs.identify(t)
+        if isTelling(t.title, program: program) { return clean(t.title) }
+        if let n = t.name, !n.isEmpty { return n }
+        return program.name.isEmpty ? t.address : program.name
+    }
+
     /// Sub-agent / peek name: `name ?? template ?? program name ?? address`.
     public static func subAgentName(_ t: TerminalRecord) -> String {
         if let n = t.name, !n.isEmpty { return n }
