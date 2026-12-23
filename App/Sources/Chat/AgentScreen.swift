@@ -1,78 +1,200 @@
 import SwiftUI
 import HerdrKit
 
-/// An agent's page: its conversation (Chat) or its live terminal. Chat is
-/// offered for Claude Code and Codex, whose transcripts the box can read; the choice is
-/// app-wide and remembered.
+/// An agent's page. Its tab's other panes are one tap away in the strip under the bar.
+/// What was shown is kept until the page is left, so moving about loses neither a draft nor the place.
 struct AgentScreen: View {
+    /// The terminal the page was opened with; `current` is the one it shows.
     let address: String
     @Environment(AppStore.self) private var store
-    @AppStorage("agentViewMode") private var mode = "chat"
-
-    var body: some View {
-        if ["claude", "codex"].contains(store.programKey(of: address)) && mode == "chat" {
-            ChatScreen(address: address)
-        } else {
-            TerminalScreen(address: address)
-        }
-    }
-}
-
-private struct ChatScreen: View {
-    let address: String
-    @Environment(AppStore.self) private var store
+    @Environment(Navigator.self) private var nav
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("agentViewMode") private var mode = "chat"
-    @State private var model: ChatModel
-    @State private var showFiles = false
-    @State private var showChanges = false
+    @State private var pages: [AgentPage]
+    @State private var keyboardUp = false
+    /// Left with the keyboard up: no view follows it down, or what was being read would move.
+    @State private var keyboardLeaving = false
+    @State private var modPane: PaneRef?
 
     init(address: String) {
         self.address = address
-        _model = State(initialValue: ChatModel(address: address))
+        _pages = State(initialValue: [AgentPage(address)])
     }
 
+    private var current: String { nav.terminal(shownBy: address) }
+
     var body: some View {
-        let folder = store.terminals[address]?.cwd ?? ""
-        ChatView(address: address, model: model)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { TerminalTitle(address: address) }
-                if let meta = model.meta, meta.percent != nil {
-                    ToolbarItem(placement: .topBarTrailing) { ContextRing(meta: meta) }
-                        .sharedBackgroundVisibility(.hidden)
+        let current = current
+        let page = pages.first { $0.address == current }
+        let showsChat = store.opensChat(current)
+        let place = store.place(of: current)
+        ZStack {
+            ForEach(pages.filter { $0.address == current || store.terminals[$0.address] != nil }) {
+                AgentPageView(page: $0, shown: $0.address == current, still: keyboardLeaving)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if let tab = place?.tab, tab.panes.count > 1 {
+                PaneStrip(tab: tab, current: current) { pane in
+                    if let terminal = pane.terminal { leave { nav.show(terminal, in: address) } } else { modPane = pane }
                 }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { TerminalTitle(address: current) }
+            if showsChat, let meta = page?.chat.meta, meta.percent != nil {
+                ToolbarItem(placement: .topBarTrailing) { ContextRing(meta: meta) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+            if store.hasChat(current) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu("More", systemImage: "ellipsis") {
-                        Section {
-                            Button {
-                                UIPasteboard.general.string = store.tildePath(folder)
-                                store.toast("Copied", body: store.tildePath(folder))
-                            } label: {
-                                Text("Copy folder path")
-                                Text(store.tildePath(folder))
-                                Image(systemName: "doc.on.doc")
-                            }
-                        }
-                        Section {
-                            Button("Show terminal", systemImage: "terminal") { withAnimation(.smooth(duration: 0.25)) { mode = "terminal" } }
-                            Button("Files", systemImage: "folder") { showFiles = true }
-                            Button("Changes", systemImage: "plusminus") { showChanges = true }
-                        }
+                    Button(showsChat ? "Show terminal" : "Show chat", systemImage: showsChat ? "terminal" : "text.bubble") {
+                        leave { if showsChat { store.terminalViews.insert(current) } else { store.terminalViews.remove(current) } }
                     }
-                    .accessibilityIdentifier("agentMore")
+                    .accessibilityIdentifier("agentSwitch")
                 }
             }
-            // The agent process's folder: its own shell commands run in child shells, so it stays where the agent started.
-            .sheet(isPresented: $showFiles) { FilesSheet(folder: folder) }
-            .sheet(isPresented: $showChanges) { ChangesSheet(folder: folder) }
-            .onAppear {
-                store.visibleTerminal = address
-                store.markSeen(address)
+            ToolbarItem(placement: .topBarTrailing) { AgentMore(address: current, terminal: showsChat ? nil : page?.terminal) }
+        }
+        .sheet(item: $modPane) { ModSheetView(mod: $0.mod ?? "", props: $0.modProps.object?.mapValues(\.any)) }
+        .onChange(of: current, initial: true) { _, now in
+            if !pages.contains(where: { $0.address == now }) { pages.append(AgentPage(now)) }
+        }
+        .onChange(of: place?.pane.id, initial: true) { _, _ in if let place { nav.cards[place.tab.id] = place.pane.id } }
+        .onAppear { look() }
+        .onChange(of: current) { _, _ in look() }
+        .onDisappear { if store.visibleTerminal == current { store.visibleTerminal = nil } }
+        .onChange(of: store.terminals[current]?.statusWord) { _, _ in store.markSeen(current) }
+        .onChange(of: scenePhase) { _, p in if p == .active { store.markSeen(current) } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true; keyboardLeaving = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardUp = false; keyboardLeaving = false }
+    }
+
+    private func look() { store.visibleTerminal = current }
+
+    private func leave(_ change: () -> Void) {
+        keyboardLeaving = keyboardUp
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(.smooth(duration: 0.25), change)
+    }
+}
+
+/// One pane's chat and terminal, each made when first shown.
+@MainActor @Observable
+private final class AgentPage: Identifiable {
+    nonisolated let id: String
+    let chat: ChatModel
+    let terminal: TerminalController
+    var chatMade = false
+    var terminalMade = false
+    var address: String { id }
+
+    init(_ address: String) {
+        id = address
+        chat = ChatModel(address: address)
+        let size = UserDefaults.standard.object(forKey: "terminalFontSize") as? Double ?? 13
+        terminal = TerminalController(address: address, fontSize: CGFloat(size))
+    }
+}
+
+private struct AgentPageView: View {
+    let page: AgentPage
+    let shown: Bool
+    let still: Bool
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let chat = shown && store.opensChat(page.address)
+        let terminal = shown && !chat
+        ZStack {
+            if page.terminalMade || terminal {
+                TerminalPage(controller: page.terminal, shown: terminal).modifier(Kept(shown: terminal, still: still))
             }
-            .onDisappear { if store.visibleTerminal == address { store.visibleTerminal = nil } }
-            .onChange(of: store.terminals[address]?.statusWord) { _, _ in store.markSeen(address) }
-            .onChange(of: scenePhase) { _, p in if p == .active { store.markSeen(address) } }
+            if page.chatMade || chat {
+                ChatView(address: page.address, model: page.chat, onScreen: chat).modifier(Kept(shown: chat, still: still))
+            }
+        }
+        .onChange(of: chat, initial: true) { _, on in if on { page.chatMade = true } }
+        .onChange(of: terminal, initial: true) { _, on in if on { page.terminalMade = true } }
+    }
+}
+
+private struct Kept: ViewModifier {
+    let shown: Bool
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .ignoresSafeArea(shown && !still ? [] : .keyboard)
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+    }
+}
+
+private struct AgentMore: View {
+    let address: String
+    /// Set while the terminal is on screen: its own actions join the menu.
+    let terminal: TerminalController?
+    @Environment(AppStore.self) private var store
+    @State private var confirmKill = false
+    @State private var showFiles = false
+    @State private var showChanges = false
+
+    var body: some View {
+        // The agent process's folder: its own shell commands run in child shells, so it stays where the agent started.
+        let folder = store.terminals[address]?.cwd ?? ""
+        Menu("More", systemImage: "ellipsis") {
+            Section {
+                Button {
+                    UIPasteboard.general.string = store.tildePath(folder)
+                    store.toast("Copied", body: store.tildePath(folder))
+                } label: {
+                    Text("Copy folder path")
+                    Text(store.tildePath(folder))
+                    Image(systemName: "doc.on.doc")
+                }
+            }
+            Section {
+                Button("Files", systemImage: "folder") { showFiles = true }
+                Button("Changes", systemImage: "plusminus") { showChanges = true }
+            }
+            if let terminal {
+                Section {
+                    Toggle(isOn: Binding(get: { terminal.fitToPhone }, set: { terminal.setFitToPhone($0) })) {
+                        Label("Fit to phone", systemImage: "iphone")
+                    }
+                    Button("Reset zoom", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { terminal.viewport.resetZoom() }
+                }
+                Section {
+                    Button("Interrupt", systemImage: "stop.circle") { interrupt(terminal) }
+                    Button("Reload screen", systemImage: "arrow.clockwise") { terminal.retry() }
+                    Button("Copy address (\(address))", systemImage: "doc.on.doc") { UIPasteboard.general.string = address }
+                }
+                Section {
+                    Button("Kill terminal", systemImage: "xmark.octagon", role: .destructive) { confirmKill = true }
+                }
+            }
+        }
+        .accessibilityIdentifier("agentMore")
+        .confirmationDialog("Kill \(store.paneName(of: address))?", isPresented: $confirmKill, titleVisibility: .visible) {
+            Button("Kill", role: .destructive) {
+                Task {
+                    do { try await store.kill(address) } catch { store.toast("Couldn't kill", body: error.localizedDescription, level: "error") }
+                }
+            }
+        } message: {
+            Text("The program stops on \(store.machineTitle).")
+        }
+        .sheet(isPresented: $showFiles) { FilesSheet(folder: folder) }
+        .sheet(isPresented: $showChanges) { ChangesSheet(folder: folder) }
+    }
+
+    private func interrupt(_ terminal: TerminalController) {
+        Task {
+            do { try await store.interrupt(address) } catch { terminal.send([0x03]) }
+        }
     }
 }
 

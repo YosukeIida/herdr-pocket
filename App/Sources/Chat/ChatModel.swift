@@ -119,6 +119,8 @@ final class ChatModel {
             do {
                 let r = try await store.exec(argv: call + [session, String(offset)],
                                              cwd: nil, on: nil, timeout: 20, input: nil)
+                // Stopped meanwhile: the next start reads from the same offset, so using this would show it twice.
+                guard !Task.isCancelled else { return }
                 guard r.code == 0 else {
                     let err = String(decoding: r.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                     let why = err.isEmpty ? "Couldn't read the conversation." : String(err.suffix(300))

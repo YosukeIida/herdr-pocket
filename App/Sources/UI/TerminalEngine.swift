@@ -114,7 +114,10 @@ final class TerminalController: NSObject, TerminalViewDelegate {
     @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var followCaretUntil: Date = .distantPast
     @ObservationIgnored private var restoreSize: (cols: Int, rows: Int)?
+    @ObservationIgnored private var fittedSize: (cols: Int, rows: Int) = (0, 0)
+    @ObservationIgnored private var fittedOffset: CGPoint?
     @ObservationIgnored private var active = false
+    @ObservationIgnored private var onScreen = false
     @ObservationIgnored private var attachTask: Task<Void, Never>?
     @ObservationIgnored private let observers = ObserverBag()
     @ObservationIgnored private var fontSize: CGFloat
@@ -148,7 +151,6 @@ final class TerminalController: NSObject, TerminalViewDelegate {
             // (storeChanged is ignored while inactive): check again now.
             storeChanged(connected: store.phase == .connected, record: store.terminals[address])
         }
-        else { stream?.focus(true) }
     }
 
     func disappear() {
@@ -165,18 +167,29 @@ final class TerminalController: NSObject, TerminalViewDelegate {
         if case .live = phase { phase = .attaching }
     }
 
-    /// Leaving the app gives the desktop its size back (the app may never return
-    /// to run `disappear()`); coming back re-applies the phone grid.
-    func setSceneActive(_ on: Bool) {
-        stream?.focus(on && active)
+    /// Chat covering the terminal, or leaving the app (which may never return to run
+    /// `disappear()`), gives the desktop its size back; coming back re-applies the phone grid.
+    func setOnScreen(_ on: Bool) {
+        guard on != onScreen else { return }
+        onScreen = on
+        viewport.followsCaret = on
+        if !on { followCaretUntil = .distantPast }
+        stream?.focus(on)
         guard fitToPhone, let s = stream else { return }
         if on {
-            let g = phoneGrid()
-            setGrid(cols: g.cols, rows: g.rows)
-            s.resize(cols: g.cols, rows: g.rows)
+            fit(s)
+            if let o = fittedOffset { viewport.contentOffset = o; fittedOffset = nil }
         } else if let r = restoreSize {
+            fittedOffset = viewport.contentOffset
+            setGrid(cols: r.cols, rows: r.rows)
             s.resize(cols: r.cols, rows: r.rows)
         }
+    }
+
+    private func fit(_ s: TerminalStream?) {
+        fittedSize = phoneGrid()
+        setGrid(cols: fittedSize.cols, rows: fittedSize.rows)
+        s?.resize(cols: fittedSize.cols, rows: fittedSize.rows)
     }
 
     /// (Re)attach: reset the emulator, size the grid, attach.
@@ -240,7 +253,7 @@ final class TerminalController: NSObject, TerminalViewDelegate {
         // The attach reply carries the authoritative size.
         let rc = s.record.cols, rr = s.record.rows
         if !fitToPhone, s.record.raw["cols"].int != nil, (rc, rr) != gridSize { setGrid(cols: rc, rows: rr) }
-        s.focus(UIApplication.shared.applicationState == .active)
+        s.focus(onScreen)
         phase = .live
     }
 
@@ -281,7 +294,13 @@ final class TerminalController: NSObject, TerminalViewDelegate {
 
     /// Desktop resized the program: follow it so our next keystroke doesn't snap it back.
     func recordSizeChanged(cols: Int, rows: Int) {
-        guard !fitToPhone, cols > 0, rows > 0, (cols, rows) != gridSize else { return }
+        guard cols > 0, rows > 0, (cols, rows) != gridSize else { return }
+        if fitToPhone {
+            // On screen the phone's grid stands. Hidden, the desktop has its own size again,
+            // unless this is our last phone grid echoed late.
+            guard !onScreen, (cols, rows) != fittedSize else { return }
+            restoreSize = (cols, rows)
+        }
         setGrid(cols: cols, rows: rows)
         stream?.resize(cols: cols, rows: rows)
     }
@@ -295,9 +314,7 @@ final class TerminalController: NSObject, TerminalViewDelegate {
         fitToPhone = on
         if on {
             restoreSize = gridSize
-            let g = phoneGrid()
-            setGrid(cols: g.cols, rows: g.rows)
-            stream?.resize(cols: g.cols, rows: g.rows)
+            fit(stream)
         } else {
             let r = restoreSize ?? (store?.terminals[address]).map { ($0.cols, $0.rows) } ?? gridSize
             restoreSize = nil
@@ -532,6 +549,8 @@ final class TerminalViewport: UIScrollView, UIScrollViewDelegate {
     private var lastBounds: CGSize = .zero
     /// Viewport height without the keyboard (for "fit to phone").
     private(set) var fullHeight: CGFloat = 0
+    /// False while the terminal is hidden: what resizes it then must not move what was being read.
+    var followsCaret = true
     static let minReadablePoints: CGFloat = 7
 
     init(fontSize: CGFloat) {
@@ -628,7 +647,7 @@ final class TerminalViewport: UIScrollView, UIScrollViewDelegate {
         updateZoomLimits()
         if widthChanged && !userZoomed { zoomScale = defaultZoom; updateRenderScale() }
         centerContent()
-        scrollCaretIntoView()
+        if followsCaret { scrollCaretIntoView() }
     }
 
     /// Keep the cursor row visible (keyboard up, typing while zoomed).
@@ -681,6 +700,7 @@ final class TerminalViewport: UIScrollView, UIScrollViewDelegate {
 
 struct TerminalHost: UIViewRepresentable {
     let controller: TerminalController
+    let shown: Bool
     @Environment(\.colorScheme) private var scheme
 
     func makeUIView(context: Context) -> TerminalViewport {
@@ -690,6 +710,7 @@ struct TerminalHost: UIViewRepresentable {
     }
 
     func updateUIView(_ v: TerminalViewport, context: Context) {
+        v.accessibilityElementsHidden = !shown
         controller.applyTheme(dark: scheme == .dark)   // no-op unless the scheme flipped
     }
 }

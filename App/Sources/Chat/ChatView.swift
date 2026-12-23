@@ -10,6 +10,7 @@ struct ChatView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     let model: ChatModel
+    let onScreen: Bool
     @State private var shownTurns = ChatView.turnPage
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var pinned = true
@@ -56,14 +57,14 @@ struct ChatView: View {
         .background(HC.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                if att == .blocked { BlockedCard(address: address) }
-                ChatComposer(address: address, working: att == .working, blocked: att == .blocked, model: model)
+                if att == .blocked { BlockedCard(address: address, onScreen: onScreen) }
+                ChatComposer(address: address, working: att == .working, blocked: att == .blocked, model: model, onScreen: onScreen)
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
             .background(alignment: .bottom) { HC.canvas.ignoresSafeArea(edges: .bottom).frame(height: 16) }
         }
-        .onAppear { model.start(store: store) }
+        .onChange(of: onScreen, initial: true) { _, on in if on { model.start(store: store) } else { model.stop() } }
         .onDisappear { model.stop() }
         .onChange(of: rec?.statusWord) { _, _ in model.nudge() }
         .onChange(of: rec?.turn) { _, _ in model.nudge() }
@@ -77,7 +78,7 @@ struct ChatView: View {
             HStack(spacing: 10) { ProgressView(); Text("Reading the conversation…").foregroundStyle(HC.muted) }
                 .font(HF.ui(14)).frame(maxWidth: .infinity).padding(.top, 60)
         case .unavailable(let why):
-            emptyState("text.bubble", why, hint: "Show terminal from the ••• menu to see the screen.")
+            emptyState("text.bubble", why, hint: "Open the terminal to see the screen.")
         case .failed(let why) where model.turns.isEmpty:
             emptyState("exclamationmark.triangle", "Couldn't read the conversation", hint: why)
         default:
@@ -485,13 +486,14 @@ struct ChatMarkdown: View {
 /// as buttons. Sends the option's number key; never resends.
 private struct BlockedCard: View {
     let address: String
+    let onScreen: Bool
     @Environment(AppStore.self) private var store
     @State private var dialog: AgentDialog?
     @State private var sent: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(dialog?.question ?? "\(store.displayName(of: address)) needs you", systemImage: "hand.raised.fill")
+            Label(dialog?.question ?? "\(store.paneName(of: address)) needs you", systemImage: "hand.raised.fill")
                 .font(HF.ui(14.5, .semibold))
                 .foregroundStyle(HC.fg)
                 .lineLimit(4)
@@ -512,19 +514,22 @@ private struct BlockedCard: View {
                     .disabled(sent != nil)
                 }
             } else {
-                Text("Show terminal from the ••• menu to answer it, or send a reply below.")
+                Text("Open the terminal to answer it, or send a reply below.")
                     .font(HF.ui(13)).foregroundStyle(HC.muted)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.tint(HC.blocked.opacity(0.12)), in: .rect(cornerRadius: 22))
-        .task(id: address) { await watch() }
+        .task(id: onScreen) {
+            // Another question may be up by the time the chat is back: its options must not send this one's keys.
+            if onScreen { await watch() } else { dialog = nil; sent = nil }
+        }
     }
 
     private func watch() async {
         while !Task.isCancelled {
-            if let text = try? await store.read(address, lines: 0) {
+            if let text = try? await store.read(address, lines: 0), !Task.isCancelled {
                 let d = AgentDialog.parse(text)
                 if d != dialog { dialog = d; sent = nil }
             }
@@ -552,6 +557,7 @@ private struct ChatComposer: View {
     let working: Bool
     let blocked: Bool
     let model: ChatModel
+    let onScreen: Bool
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
@@ -588,8 +594,8 @@ private struct ChatComposer: View {
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
             }
-            ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.displayName(of: address))", text: $draft,
-                          takesImages: takesImages) { $0.forEach(add) }
+            ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $draft,
+                          takesImages: takesImages, onScreen: onScreen) { $0.forEach(add) }
                 .padding(.top, 4).padding(.horizontal, 6).padding(.bottom, 10)
             HStack(spacing: 8) {
                 PhotosPicker(selection: $picked, matching: .images) {
@@ -655,7 +661,7 @@ private struct ChatComposer: View {
         .padding(10)
         .glassEffect(.regular.tint(HC.raised), in: .rect(cornerRadius: 29))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .task(id: claude && scenePhase == .active) { if claude, scenePhase == .active { await watchMode() } }
+        .task(id: claude && onScreen && scenePhase == .active) { if claude, onScreen, scenePhase == .active { await watchMode() } }
         .onChange(of: mode) { _, new in if new == .bypass { sawBypass = true } }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }

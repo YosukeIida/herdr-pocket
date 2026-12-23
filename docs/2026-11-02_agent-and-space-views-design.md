@@ -1,6 +1,6 @@
 # Agent and space views: Chat/Terminal switching and the project file tree
 
-Status: implemented. Decided: space cards show Chat (item 1) without their own switch, following the app-wide mode; Chat opens with the last 150 entries and loads earlier ones on request; after loading, the view stays at the top, at the oldest loaded message.
+Status: implemented. Decided: space cards show Chat (item 1) without their own switch, following the app-wide mode; Chat opens with the last 150 entries and loads earlier ones on request; after loading, the view stays at the top, at the oldest loaded message. The switch and the app-wide choice were replaced on [2026-12-24](2026-12-24_chat-terminal-switch-design.md).
 
 ## What the app does now
 

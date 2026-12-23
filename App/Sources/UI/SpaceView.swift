@@ -8,7 +8,6 @@ struct SpaceView: View {
     @Environment(Navigator.self) private var nav
     @Environment(\.horizontalSizeClass) private var hsc
     var spaceID: String
-    @State private var paneIndex = 0
     @State private var showFiles = false
     @State private var showChanges = false
 
@@ -29,11 +28,15 @@ struct SpaceView: View {
 
     /// The folder of the terminal on screen (the page shown on a phone; on iPad, where every pane shows, the tab's first).
     private func browseFolder(_ space: SpaceRef, _ tab: TabRef?) -> String {
-        if hsc != .regular, let tab, tab.panes.indices.contains(paneIndex), let addr = tab.panes[paneIndex].terminal,
+        if hsc != .regular, let tab, let addr = tab.panes.first(where: { $0.id == card(tab) })?.terminal,
            let cwd = store.terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
         return store.startFolder(for: space)
     }
 
+    /// The card on screen: the pane last looked at, else the tab's first.
+    private func card(_ tab: TabRef) -> String? {
+        tab.panes.first { $0.id == nav.cards[tab.id] }?.id ?? tab.panes.first?.id
+    }
 
     private func selectedTab(_ space: SpaceRef) -> TabRef? {
         let id = store.selectedTabBySpace[space.id]
@@ -47,7 +50,7 @@ struct SpaceView: View {
             TabChipBar(space: space, selected: tab?.id) { id in
                 withAnimation(.smooth(duration: 0.25)) {
                     store.selectedTabBySpace[space.id] = id
-                    paneIndex = 0
+                    nav.cards[id] = nil
                 }
             }
             if let tab {
@@ -63,13 +66,13 @@ struct SpaceView: View {
                         .padding(16)
                     }
                 } else {
-                    TabView(selection: $paneIndex) {
-                        ForEach(Array(tab.panes.enumerated()), id: \.element.id) { i, pane in
+                    TabView(selection: Binding(get: { card(tab) }, set: { nav.cards[tab.id] = $0 })) {
+                        ForEach(tab.panes) { pane in
                             PaneCard(pane: pane, spaceName: name)
                                 .padding(.horizontal, 16)
                                 .padding(.top, 12)
                                 .padding(.bottom, tab.panes.count > 1 ? 44 : 16)
-                                .tag(i)
+                                .tag(Optional(pane.id))
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: tab.panes.count > 1 ? .always : .never))
@@ -176,7 +179,6 @@ struct TabChipBar: View {
 struct PaneCard: View {
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
-    @AppStorage("agentViewMode") private var mode = "chat"
     var pane: PaneRef
     var spaceName: String
 
@@ -187,7 +189,7 @@ struct PaneCard: View {
                     VStack(spacing: 0) {
                         header(addr)
                         Rectangle().fill(HC.border).frame(height: HM.hairline)
-                        if mode == "chat" && ["claude", "codex"].contains(store.programKey(of: addr)) {
+                        if store.opensChat(addr) {
                             ChatPreview(address: addr)
                         } else {
                             TerminalPreview(address: addr)
@@ -218,7 +220,7 @@ struct PaneCard: View {
         let rec = store.terminals[addr]
         return HStack(spacing: 8) {
             ProgramIcon(program: store.programKey(of: addr), size: 16)
-            Text(store.displayName(of: addr)).font(HF.ui(14, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+            Text(store.paneName(of: addr)).font(HF.ui(14, .medium)).foregroundStyle(HC.fg).lineLimit(1)
             Text(store.tildePath(rec?.cwd ?? "")).font(HF.ui(12.5)).foregroundStyle(HC.dim).lineLimit(1)
             Spacer(minLength: 4)
             StatusMark(attention: store.attention(of: addr))
@@ -229,7 +231,7 @@ struct PaneCard: View {
     }
 }
 
-/// The last turns of a Claude Code or Codex conversation, in the same mode as the agent page.
+/// The last turns of a Claude Code or Codex conversation, for agents whose page opens in Chat.
 struct ChatPreview: View {
     @Environment(AppStore.self) private var store
     @State private var model: ChatModel

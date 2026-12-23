@@ -1,46 +1,25 @@
 import SwiftUI
 import HerdrKit
 
-/// Full-screen terminal. The SwiftTerm view sits in `TerminalHost` and is never
+/// An agent's live terminal. The SwiftTerm view sits in `TerminalHost` and is never
 /// rebuilt by store changes: everything that reads the store lives in small
-/// sibling views (title, banners, observers, key bar).
-struct TerminalScreen: View {
-    let address: String
+/// sibling views (banners, observers, key bar).
+struct TerminalPage: View {
+    let controller: TerminalController
+    let shown: Bool
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
-    @State private var controller: TerminalController
-
-    init(address: String) {
-        self.address = address
-        let size = UserDefaults.standard.object(forKey: "terminalFontSize") as? Double ?? 13
-        _controller = State(initialValue: TerminalController(address: address, fontSize: CGFloat(size)))
-    }
 
     var body: some View {
-        TerminalHost(controller: controller)
+        TerminalHost(controller: controller, shown: shown)
             .background(Color(uiColor: .herdr("background")))
             .ignoresSafeArea(.container, edges: .horizontal)
             .overlay(alignment: .top) { TerminalBanner(controller: controller) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(controller: controller, address: address) }
-            .background { TerminalObservers(controller: controller, address: address) }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { TerminalTitle(address: address) }
-                ToolbarItem(placement: .topBarTrailing) { TerminalMenu(controller: controller, address: address) }
-            }
-            .onAppear {
-                controller.appear(store: store)
-                store.visibleTerminal = address
-                store.markSeen(address)
-            }
-            .onDisappear {
-                controller.disappear()
-                if store.visibleTerminal == address { store.visibleTerminal = nil }
-            }
-            .onChange(of: scenePhase) { _, p in
-                controller.setSceneActive(p == .active)
-                if p == .active { store.markSeen(address) }
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(controller: controller, address: controller.address) }
+            .background { TerminalObservers(controller: controller, address: controller.address) }
+            .onAppear { controller.appear(store: store) }
+            .onDisappear { controller.disappear() }
+            .onChange(of: shown && scenePhase == .active, initial: true) { _, on in controller.setOnScreen(on) }
     }
 }
 
@@ -60,7 +39,6 @@ private struct TerminalObservers: View {
             .onChange(of: SizeKey(cols: rec?.cols ?? 0, rows: rec?.rows ?? 0)) { _, s in
                 controller.recordSizeChanged(cols: s.cols, rows: s.rows)
             }
-            .onChange(of: rec?.statusWord) { _, _ in store.markSeen(address) }
     }
     private struct SizeKey: Equatable { var cols: Int; var rows: Int }
 }
@@ -77,13 +55,19 @@ struct TerminalTitle: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 ProgramIcon(program: store.programKey(of: address), size: 16)
-                Text(store.displayName(of: address))
+                Text(store.paneName(of: address))
                     .font(HF.ui(15.5, .semibold))
                     .foregroundStyle(HC.fg)
                     .lineLimit(1)
                 StatusMark(attention: att, compact: true)
             }
-            if let rec {
+            if let place = store.place(of: address) {
+                let space = store.spaceName(place.space)
+                Text("\(space.isEmpty ? "~" : space) › \(store.tabName(place.tab, index: place.tabIndex))")
+                    .lineLimit(1)
+                    .font(HF.ui(12)).foregroundStyle(HC.muted)
+                    .accessibilityIdentifier("agentPlace")
+            } else if let rec {
                 ViewThatFits(in: .horizontal) {
                     ForEach(Names.shortenedPaths(store.tildePath(rec.cwd)), id: \.self) { Text($0).lineLimit(1) }
                 }
@@ -91,59 +75,6 @@ struct TerminalTitle: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: Menu
-
-private struct TerminalMenu: View {
-    let controller: TerminalController
-    let address: String
-    @Environment(AppStore.self) private var store
-    @AppStorage("agentViewMode") private var mode = "chat"
-    @State private var confirmKill = false
-    @State private var showFiles = false
-    @State private var showChanges = false
-
-    var body: some View {
-        Menu {
-            if ["claude", "codex"].contains(store.programKey(of: address)) {
-                Button("Show chat", systemImage: "text.bubble") { withAnimation(.smooth(duration: 0.25)) { mode = "chat" } }
-                Divider()
-            }
-            Button("Files", systemImage: "folder") { showFiles = true }
-            Button("Changes", systemImage: "plusminus") { showChanges = true }
-            Divider()
-            Toggle(isOn: Binding(get: { controller.fitToPhone }, set: { controller.setFitToPhone($0) })) {
-                Label("Fit to phone", systemImage: "iphone")
-            }
-            Button("Reset zoom", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { controller.viewport.resetZoom() }
-            Divider()
-            Button("Interrupt", systemImage: "stop.circle") { interrupt() }
-            Button("Reload screen", systemImage: "arrow.clockwise") { controller.retry() }
-            Button("Copy address (\(address))", systemImage: "doc.on.doc") { UIPasteboard.general.string = address }
-            Divider()
-            Button("Kill terminal", systemImage: "xmark.octagon", role: .destructive) { confirmKill = true }
-        } label: {
-            Image(systemName: "ellipsis")
-        }
-        .confirmationDialog("Kill \(store.displayName(of: address))?", isPresented: $confirmKill, titleVisibility: .visible) {
-            Button("Kill", role: .destructive) {
-                Task {
-                    do { try await store.kill(address) } catch { store.toast("Couldn't kill", body: error.localizedDescription, level: "error") }
-                }
-            }
-        } message: {
-            Text("The program stops on \(store.machineTitle).")
-        }
-        .sheet(isPresented: $showFiles) { FilesSheet(folder: store.terminals[address]?.cwd ?? "") }
-        .sheet(isPresented: $showChanges) { ChangesSheet(folder: store.terminals[address]?.cwd ?? "") }
-    }
-
-    private func interrupt() {
-        Task {
-            do { try await store.interrupt(address) } catch { controller.send([0x03]) }
-        }
     }
 }
 
@@ -230,7 +161,7 @@ private struct TerminalBottomBar: View {
         }
         // Fixed 44-pt controls: past this size the bar would push the terminal off-screen.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .confirmationDialog("Interrupt \(store.displayName(of: address))?", isPresented: $confirmInterrupt, titleVisibility: .visible) {
+        .confirmationDialog("Interrupt \(store.paneName(of: address))?", isPresented: $confirmInterrupt, titleVisibility: .visible) {
             Button("Interrupt", role: .destructive) { interrupt() }
         } message: {
             Text("Stops the agent's current turn.")
@@ -296,7 +227,7 @@ private struct TerminalBottomBar: View {
     private func composeBar(isAgent: Bool) -> some View {
         HStack(spacing: 8) {
             glassIcon("xmark", label: "Close") { composing = false; composeFocused = false }
-            TextField(isAgent ? "Message \(store.displayName(of: address))" : "Command", text: $draft, axis: .vertical)
+            TextField(isAgent ? "Message \(store.paneName(of: address))" : "Command", text: $draft, axis: .vertical)
                 .font(HF.ui(15.5))
                 .lineLimit(1...5)
                 .focused($composeFocused)
