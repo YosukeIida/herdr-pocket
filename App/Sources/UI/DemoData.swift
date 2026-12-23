@@ -82,6 +82,12 @@ extension AppStore {
         activeMachineID = machines.first?.id
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = [] }
         phase = .connected
+        if let address = ProcessInfo.processInfo.environment["HERDR_DEBUG_ALERT"] {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                toast("Demo alert", body: nil, level: "blocked", address: address, duration: 120)
+            }
+        }
     }
 }
 

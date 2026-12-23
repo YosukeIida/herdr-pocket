@@ -175,6 +175,38 @@ final class AgentSwitchTests: XCTestCase {
         XCTAssertEqual(composer(app).value as? String, "for the lead")
     }
 
+    private func typeInTerminal(_ app: XCUIApplication) {
+        app.buttons["Show keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard")
+    }
+
+    func testLeavingTheTerminalDropsItsKeyboard() throws {
+        let app = launch("t14")
+        toTerminal(app)
+        typeInTerminal(app)
+        toChat(app)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "typing still reaches the terminal behind Chat")
+        toTerminal(app)
+        typeInTerminal(app)
+        pane(app, 2).tap(); sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "typing still reaches the pane that was left")
+    }
+
+    /// The alert moves the page without the strip: typing must not go on reaching the pane it left.
+    func testAlertMovesInPlaceAndDropsTheKeyboard() throws {
+        let app = launch("t14", ["HERDR_DEBUG_ALERT": "t14"])
+        pane(app, 3).tap(); sleep(1)
+        app.buttons["Show keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let alert = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Demo alert'")).firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 30), "no alert")
+        alert.tap(); sleep(2)
+        XCTAssertTrue(pane(app, 1).isSelected, "the alert didn't move to its pane")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the hidden terminal still has the keyboard")
+        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.buttons["agentMore"].exists, "the alert opened a second page")
+    }
+
     func testBackShowsTheLastPanesCard() throws {
         let app = launch("webapp", page: false)
         let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Global time slider for analytics dashboard'")).firstMatch

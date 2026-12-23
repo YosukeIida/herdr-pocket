@@ -442,12 +442,13 @@ final class TerminalController: NSObject, TerminalViewDelegate {
     }
 
     nonisolated func bell(source: TerminalView) {
-        MainActor.assumeIsolated { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        MainActor.assumeIsolated { if onScreen { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
     }
 
     nonisolated func clipboardCopy(source: TerminalView, content: Data) {
         guard let s = String(data: content, encoding: .utf8) else { return }
-        MainActor.assumeIsolated { UIPasteboard.general.string = s }
+        // A program behind another pane or Chat must not swap what's on the clipboard unseen.
+        MainActor.assumeIsolated { if onScreen { UIPasteboard.general.string = s } }
     }
 
     // MARK: Keyboard tracking
