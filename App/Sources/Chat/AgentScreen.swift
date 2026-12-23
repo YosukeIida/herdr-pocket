@@ -64,6 +64,9 @@ struct AgentScreen: View {
         .onChange(of: place?.pane.id, initial: true) { _, _ in if let place { nav.cards[place.tab.id] = place.pane.id } }
         .onAppear { look() }
         .onChange(of: current) { _, _ in look() }
+        // Not every change goes through `leave` (a notification moves the pane, an agent exits):
+        // what is hidden must not go on taking the typing.
+        .onChange(of: [current, showsChat ? "chat" : "terminal"]) { _, _ in dropKeyboard() }
         .onDisappear { if store.visibleTerminal == current { store.visibleTerminal = nil } }
         .onChange(of: store.terminals[current]?.statusWord) { _, _ in store.markSeen(current) }
         .onChange(of: scenePhase) { _, p in if p == .active { store.markSeen(current) } }
@@ -73,9 +76,13 @@ struct AgentScreen: View {
 
     private func look() { store.visibleTerminal = current }
 
-    private func leave(_ change: () -> Void) {
+    private func dropKeyboard() {
         keyboardLeaving = keyboardUp
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func leave(_ change: () -> Void) {
+        dropKeyboard()
         withAnimation(.smooth(duration: 0.25), change)
     }
 }

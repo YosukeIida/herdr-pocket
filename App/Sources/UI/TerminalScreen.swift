@@ -15,11 +15,13 @@ struct TerminalPage: View {
             .background(Color(uiColor: .herdr("background")))
             .ignoresSafeArea(.container, edges: .horizontal)
             .overlay(alignment: .top) { TerminalBanner(controller: controller) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(controller: controller, address: controller.address) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(controller: controller, address: controller.address, shown: shown) }
             .background { TerminalObservers(controller: controller, address: controller.address) }
             .onAppear { controller.appear(store: store) }
             .onDisappear { controller.disappear() }
             .onChange(of: shown && scenePhase == .active, initial: true) { _, on in controller.setOnScreen(on) }
+            // SwiftTerm doesn't answer a resign sent to whoever is first responder: ask it by name, or typing goes on reaching a hidden terminal.
+            .onChange(of: shown) { _, on in if !on { controller.hideKeyboard() } }
     }
 }
 
@@ -133,6 +135,7 @@ private struct TerminalBanner: View {
 private struct TerminalBottomBar: View {
     let controller: TerminalController
     let address: String
+    let shown: Bool
     @Environment(AppStore.self) private var store
     @State private var composing = false
     @State private var draft = ""
@@ -153,6 +156,8 @@ private struct TerminalBottomBar: View {
                     KeyBar(controller: controller)
                 } else {
                     actions(isAgent: isAgent, blocked: blocked, working: attention == .working)
+                        // Buttons put in while the page is hidden (the keyboard goes down after a switch) miss their first tap.
+                        .id(shown)
                 }
             }
             .padding(.horizontal, 10)
