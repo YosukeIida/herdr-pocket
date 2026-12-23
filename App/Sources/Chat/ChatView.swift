@@ -560,6 +560,7 @@ private struct ChatComposer: View {
     @State private var pending: Action?
     @State private var showModes = false
     @State private var mode: PermissionMode?
+    @State private var sawBypass = false
 
     struct Attachment: Identifiable {
         let id = UUID()
@@ -618,7 +619,7 @@ private struct ChatComposer: View {
                     .opacity(blocked ? 0.4 : 1)
                     .accessibilityLabel("Switch permission mode")
                     .accessibilityValue(mode?.title ?? "")
-                    .sheet(isPresented: $showModes) { ModeSheet(mode: mode, working: working, choose: switchMode) }
+                    .sheet(isPresented: $showModes) { ModeSheet(mode: mode, refusal: refusal, choose: switchMode) }
                 }
                 if let meta = model.meta, meta.modelName != nil {
                     ModelChip(meta: meta, claude: claude, working: working, blocked: blocked, pending: pending != nil, choose: command)
@@ -655,6 +656,7 @@ private struct ChatComposer: View {
         .glassEffect(.regular.tint(HC.raised), in: .rect(cornerRadius: 29))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .task(id: claude && scenePhase == .active) { if claude, scenePhase == .active { await watchMode() } }
+        .onChange(of: mode) { _, new in if new == .bypass { sawBypass = true } }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -791,6 +793,11 @@ private struct ChatComposer: View {
         }
     }
 
+    private func refusal(_ target: PermissionMode) -> PermissionMode.Refusal? {
+        mode?.refusal(to: target, working: store.attention(of: address) == .working,
+                      offersBypass: sawBypass || PermissionMode.offersBypass(argv: store.terminals[address]?.argv ?? []))
+    }
+
     private func switchMode(to target: PermissionMode) {
         guard pending == nil else { return }
         guard store.attention(of: address) != .blocked else {
@@ -804,12 +811,12 @@ private struct ChatComposer: View {
             do {
                 var screens = [try await store.read(address, lines: 0)]
                 mode = PermissionMode(onScreen: screens[0])
-                if store.attention(of: address) == .working, let mode, mode.mayPassAutoOrBypass(to: target) {
-                    store.toast("Not sent", body: ModeSheet.whenIdle, level: "error")
-                    return
-                }
                 var step = PermissionMode.step(to: target, screens: screens)
                 while step == .press, store.attention(of: address) != .blocked {
+                    if mode != .bypass || screens.count == 1, let refusal = refusal(target) {
+                        store.toast("Mode not switched", body: "\(refusal.reason) \(modeNow)", level: "error")
+                        return
+                    }
                     try await store.keys(address, ["shift+tab"])
                     screens.append("")
                     let deadline = ContinuousClock.now + .seconds(3)
@@ -900,10 +907,18 @@ private extension PermissionMode {
     }
 }
 
+private extension PermissionMode.Refusal {
+    var reason: String {
+        switch self {
+        case .passesBypass: "Passes through Bypass permissions. Switch in the terminal."
+        case .working: "Available when the agent stops working."
+        }
+    }
+}
+
 private struct ModeSheet: View {
-    static let whenIdle = "Available when the agent stops working."
     let mode: PermissionMode?
-    let working: Bool
+    let refusal: (PermissionMode) -> PermissionMode.Refusal?
     let choose: (PermissionMode) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -924,13 +939,13 @@ private struct ModeSheet: View {
     }
 
     private func row(_ m: PermissionMode) -> some View {
-        let waits = working && mode?.mayPassAutoOrBypass(to: m) == true
+        let refused = refusal(m)
         return Button { dismiss(); choose(m) } label: {
             HStack(spacing: 14) {
                 Image(systemName: m.symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.title).font(HF.ui(15.5, .medium))
-                    Text(waits ? Self.whenIdle : m.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
+                    Text(refused?.reason ?? m.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -942,8 +957,8 @@ private struct ModeSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(waits)
-        .opacity(waits ? 0.5 : 1)
+        .disabled(refused != nil)
+        .opacity(refused == nil ? 1 : 0.5)
         .accessibilityIdentifier("mode-\(m.title)")
         .accessibilityAddTraits(m == mode ? .isSelected : [])
     }

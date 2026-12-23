@@ -90,6 +90,7 @@ public enum PermissionMode: String, CaseIterable, Sendable {
     case bypass = "bypass permissions"
     case auto = "auto mode"
 
+    public enum Refusal: Sendable { case passesBypass, working }
     public enum Step: Equatable, Sendable { case press, reached, unavailable, asking, unreadable, unchanged }
 
     private static let footer = try! Regex<(Substring, Substring)>(#"[⏵⏸]+\s+(.+?)\s+on\b"#)
@@ -107,11 +108,19 @@ public enum PermissionMode: String, CaseIterable, Sendable {
         }
     }
 
-    public func mayPassAutoOrBypass(to target: PermissionMode) -> Bool {
+    public static func offersBypass(argv: [String]) -> Bool {
+        let flags = argv.prefix { $0 != "--" }
+        return flags.contains { ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions"].contains($0) }
+            || zip(flags, flags.dropFirst()).contains { $0 == "--permission-mode" && $1 == "bypassPermissions" }
+    }
+
+    public func refusal(to target: PermissionMode, working: Bool, offersBypass: Bool) -> Refusal? {
         let cycle = Self.allCases
         let start = cycle.firstIndex(of: self)!
         let presses = (cycle.firstIndex(of: target)! - start + cycle.count) % cycle.count
-        return (1..<max(presses, 1)).contains { [.auto, .bypass].contains(cycle[(start + $0) % cycle.count]) }
+        let passed = (1..<max(presses, 1)).map { cycle[(start + $0) % cycle.count] }
+        if offersBypass, passed.contains(.bypass) { return .passesBypass }
+        return working && (passed.contains(.auto) || passed.contains(.bypass)) ? .working : nil
     }
 
     public static func step(to target: PermissionMode, screens: [String]) -> Step {

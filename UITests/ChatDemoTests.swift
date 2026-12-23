@@ -398,6 +398,16 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mode: Plan"].waitForExistence(timeout: 10), "Plan not reached while working")
     }
 
+    func testSessionThatOffersBypassIsNotTakenThroughIt() throws {
+        let app = launchChat("t18", ["HERDR_DEBUG_BYPASS": "1"])
+        openModes(app, showing: "Accept edits")
+        XCTAssertFalse(app.buttons["mode-Auto"].isEnabled, "Auto goes through Bypass")
+        XCTAssertFalse(app.buttons["mode-Manual"].isEnabled, "Manual goes through Bypass")
+        XCTAssertTrue(app.buttons["mode-Auto"].label.contains("Passes through Bypass permissions."), "no reason given")
+        app.buttons["mode-Plan"].tap()
+        XCTAssertTrue(app.staticTexts["Mode: Plan"].waitForExistence(timeout: 10), "Plan not reached")
+    }
+
     /// True when the chat area (below the nav bar, above the composer/keyboard)
     /// is one flat color: rows not drawn.
     private func chatLooksBlank(_ shot: XCUIScreenshot) -> Bool {
