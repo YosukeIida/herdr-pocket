@@ -53,7 +53,7 @@
 - 副題はフォルダだけにし，端末のアドレス（`t14`）はメニューに移す．タイトルの欄は，切り替えボタンの分だけ広げる．1行に収まらないパスは，`~/`，最初のフォルダ，最後の2つのフォルダを残し，途中のフォルダを丸ごと省く（`~/workspace/github.com/…/webapp/dashboard`）．省いた候補を `ViewThatFits` で並べて選ぶ．採らなかった案: SwiftUIの `.truncationMode(.middle)`．フォルダ名の途中で切れるためである．
 - チャットの画面の `•••` は次の順: フォルダの全体のパス（タップでコピーする），Show terminal，Files，Changes．Copy addressとKill terminalは，端末の画面のメニューにだけ置く．
 - 重複の見直し（2026-12-05）: 1つの情報は1か所にだけ出す．円のポップオーバーはトークン数だけにする（円そのものが使用率を示すので棒は置かない．モデルは入力欄の表示にある）．失敗は折りたたみの文の「(1 failed)」で1回だけ示し，警告の印は付けない．作業中の行は点・経過時間・「Working」だけにし，ステップの名前は出さない（直前の行に出ている）．折りたたみの文は，種類を決まった順（edited，ran，read，searched，other）で並べる．effortの表記は，入力欄の表示とメニューで同じ大文字始まり（「Medium」）にそろえる．
-- モデルの表示をタップするとメニューを開く: Model（Opus，Sonnet，Haiku），Effort（Low，Medium，High，Xhigh，Max），今の値に印，注記「Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions.」．agentの作業中，入力待ちのあいだ（プロンプトに打ち込んだ `/model` が答えになってしまう），入力欄からのメッセージやコマンドを送っている途中は選べない．Codexでは表示だけにする．Codexの `/model` は対話式の選択画面で，アプリから1回の貼り付けでは操作できないためである．effortの行は，`/effort` が受け付ける5つの段階（Low，Medium，High，Xhigh，Max）にする（計測済み，Q-08）．
+- モデルの表示をタップするとメニューを開く: Model（Opus，Sonnet，Haiku），Effort（Low，Medium，High，Xhigh，Max），今の値に印，注記「Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions.」．agentの作業中，入力待ちのあいだ（プロンプトに打ち込んだ `/model` が答えになってしまう），入力欄からのメッセージやコマンドを送っている途中は選べない．Codexでは表示だけにする．Codexの `/model` は対話式の選択画面で，アプリから1回の貼り付けでは操作できないためである．effortの行は，`/effort` が受け付ける5つの段階（Low，Medium，High，Xhigh，Max）にする（計測済み，Q-08）．2026-12-24に変更した．下の「作業中の操作」を参照．
 
 ```
 ┌ ••• ─────────────────────────────┐   ┌ モデルの表示 ─────────────┐
@@ -139,8 +139,18 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - 入力待ちのカードの案内を「Show terminal from the ••• menu to answer it, or send a reply below.」に変えた．モックは「Open Terminal」のままだが，これはこの設計で外したヘッダーのボタンの名前である．
 - hcの端末の中から `hc send` で送ると，本文が `<hc from="…">` で囲まれ，スラッシュコマンドとして動かない．アプリの `terminal.send` では囲まれない．
 
+## 作業中の操作（2026-12-24）
+
+画像の添付，貼り付け，model，effort，Codexの選択画面を，agentの作業中も使えるようにした．Claude Code 2.1.357とcodex-cli 0.180.0で，どちらも返答の途中に計測した．
+
+- Claude Codeは，画像のパスを含むメッセージを順番待ちに入れ，`[Image #1]` として読む．`/model` と `/effort` はすぐ実行される．会話がキャッシュされた後の `/model` は「Switch model?」と確認する．メニューで選び終えているので，アプリが1番で答える．
+- Codexは，貼り付けた内容がパスだけのときに限り，画像として扱う．フォルダ名に空白があるときは，パスを一重引用符で囲む必要がある．そのためアプリは，引用符で囲んだパスを1件ずつ送り，その後に本文を送る．Codexの作業中は，どちらも進行中のターンに加わる．
+- Codexの `/model` と `/permissions` は，作業中でも番号付きの一覧を開く．アプリは画面から一覧を読み取ってシートに出し，タップされた番号のキーを送る．Escは一覧を閉じるが，作業中のCodexを止めるキーでもあるため，一覧が画面にあるときだけ送る．
+- 「Full Access」はシートに出さない．Claude CodeのBypass permissionsと同じ扱いである．
+- Claude Codeのmodeは，途中でAutoを通る切り替えを，作業中は今までどおり断る．一瞬でもAutoになると，確認なしでコマンドが実行されうるためである．
+- シートに出るのは，Codexの画面に見えている選択肢だけである．modelの一覧は9件目からスクロールが必要になる．
+
 ## 未決定の問い
 
 - モデルの上限（500,000か400,000トークン）未満の1MのセッションでのClaudeの上限: transcriptには `[1m]` が出ない．`~/.claude.json`（`lastModelUsage`）や設定を読むのは，今のセッションについての推測になるので，行っていない．
-- Codexは，添付した画像をパスから読まない．画像のツールを使わせる書き方や，coreの `terminal.put` が役に立つかもしれないが，試していない．
 - 古い添付の削除（Q-05）．

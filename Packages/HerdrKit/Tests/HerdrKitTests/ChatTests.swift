@@ -88,6 +88,46 @@ import Testing
     }
 }
 
+@Suite struct AgentPickerTests {
+    private let effort = """
+      Select Reasoning Level for GPT-6.3 Astra
+
+    › 1. Low (current)     Fast responses with lighter reasoning
+      2. Medium (default)  Balances speed and reasoning depth for everyday tasks
+
+      enter session · esc back
+
+    """
+
+    @Test func codexPickerIsReadFromItsScreen() {
+        let p = AgentDialog.picker(effort)
+        #expect(p?.question == "Select Reasoning Level for GPT-6.3 Astra")
+        #expect(p?.options.map(\.key) == ["1", "2"])
+        #expect(p?.confirmsModelSwitch == false)
+    }
+
+    @Test func aQuestionIsNotAPicker() {
+        #expect(AgentDialog.picker(effort.replacingOccurrences(of: "esc back", with: "esc to cancel")) == nil)
+        #expect(AgentDialog.picker(effort + "› Ask Codex to do anything\n") == nil)
+    }
+
+    @Test func claudeModelSwitchConfirmationIsRecognized() {
+        let screen = """
+          Switch model?
+          Your next response will be slower and use more tokens
+
+          This conversation is cached for the current model. Switching to Opus 5.6 means the full history gets re-read.
+
+          ❯ 1. Yes, switch to Opus 5.6
+            2. No, go back
+
+          enter to confirm · esc to cancel
+        """
+        #expect(AgentDialog.parse(screen)?.confirmsModelSwitch == true)
+        #expect(AgentDialog.parse("Run it?\n❯ 1. Yes\n  2. No")?.confirmsModelSwitch == false)
+    }
+}
+
 @Suite struct PermissionModeTests {
     private let manual = "❯ \n  ⏸ manual mode on\n"
     private let edits = "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)\n"

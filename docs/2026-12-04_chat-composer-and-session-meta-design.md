@@ -53,7 +53,7 @@ Tapping the ring:
 - The subtitle is the folder alone; the terminal address (`t14`) moves to the menu. The title block takes the toggle's width. A path too long for one line keeps `~/`, the first folder and the last two folders, and drops whole folders from the middle (`~/workspace/github.com/…/webapp/dashboard`), chosen with `ViewThatFits` over shortened candidates. Rejected: SwiftUI's `.truncationMode(.middle)`, which cuts inside folder names.
 - `•••` on the chat page, in order: the full folder path, which copies itself on tap; Show terminal, Files, Changes. Copy address and Kill terminal stay only in the terminal page's menu.
 - Review for overlap (2026-12-05): each fact appears once. The ring's popover gives the token counts only (no bar: the ring is the gauge; no model: the chip has it). A failure shows once, as "(1 failed)" in the fold text, without a separate warning mark. The working row shows the dots, the timer and "Working", not the step name, which is the line above it. The fold lists kinds in a fixed order: edited, ran, read, searched, other. Effort is capitalised the same in the chip and the menu ("Medium").
-- The model chip opens a menu: Model (Opus, Sonnet, Haiku), Effort (Low, Medium, High, Xhigh, Max), a check on the current ones, and the footnote "Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions." Choices are disabled while the agent works, while it waits for an answer (a `/model` typed into its prompt would answer it), and while a message or command from the composer is still being sent. For Codex the menu is read-only: Codex's `/model` is an interactive picker that the app cannot drive with one paste. The effort rows are the five levels `/effort` accepts (Low, Medium, High, Xhigh, Max; measured, Q-08).
+- The model chip opens a menu: Model (Opus, Sonnet, Haiku), Effort (Low, Medium, High, Xhigh, Max), a check on the current ones, and the footnote "Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions." Choices are disabled while the agent works, while it waits for an answer (a `/model` typed into its prompt would answer it), and while a message or command from the composer is still being sent. For Codex the menu is read-only: Codex's `/model` is an interactive picker that the app cannot drive with one paste. The effort rows are the five levels `/effort` accepts (Low, Medium, High, Xhigh, Max; measured, Q-08). Changed on 2026-12-24: see "While the agent works" below.
 
 ```
 ┌ ••• ─────────────────────────────┐   ┌ model chip ───────────────┐
@@ -139,8 +139,18 @@ The owner accepted the proposals above. Measured on this Mac with hc 0.1.23, Cla
 - The blocked card's hint now reads "Show terminal from the ••• menu to answer it, or send a reply below." The mock keeps "Open Terminal", which named the header button this design removes.
 - `hc send` from inside an hc terminal wraps the text in `<hc from="…">`, so a slash command sent that way is not run; `terminal.send` from the app is not wrapped.
 
+## While the agent works (2026-12-24)
+
+Attaching, pasting, model, effort and Codex's lists are now available while the agent works. Measured with Claude Code 2.1.357 and codex-cli 0.180.0, both in the middle of a reply:
+
+- Claude Code queues a message with an image path and reads it as `[Image #1]`. `/model` and `/effort` run at once. Once the conversation is cached, `/model` asks "Switch model?"; the app answers it with option 1, because the choice was already made in the menu.
+- Codex takes a path as an image only when it is all that is pasted. A folder with a space needs the path in single quotes. So the app sends each quoted path as its own message, then the text. While Codex works, both join the current turn.
+- Codex's `/model` and `/permissions` open a numbered list, also while it works. The app reads the list from the screen and shows it in a sheet; a tap presses the number. Esc closes the list but also stops a working Codex, so the app presses it only while the list is on the screen.
+- "Full Access" is left out of the sheet, as Bypass permissions is for Claude Code.
+- Claude Code's mode still cannot be switched while it works when the switch passes through Auto: for a moment, Auto could run a command without asking.
+- The app shows only the options Codex has on screen: its model list scrolls after eight.
+
 ## Open questions
 
 - Claude's window for 1M sessions below the model's window (500,000 or 400,000 tokens): the transcript does not say `[1m]`. Reading `~/.claude.json` (`lastModelUsage`) or settings is a guess about the current session; not done.
-- Codex does not read an attached image from its path. A wording that makes it use its image tool, or the core's `terminal.put`, may help; not tried.
 - Deleting old attachments (Q-05).

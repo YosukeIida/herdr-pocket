@@ -92,6 +92,7 @@ extension AppStore {
         try await Task.sleep(for: .milliseconds(300))
         if text.contains("fail-send") { throw DemoError() }
         let now = Date()
+        if programKey(of: address) == "codex", text == "/model" || text == "/permissions" { Self.demoPicker[address] = text == "/model" ? 0 : 2; return }
         if text.contains(/^\/[a-z]+( |$)/) { ChatModel.demoPost(address, [.command(text)]); return }
         ChatModel.demoPost(address, [.user(text, now)])
         setDemoStatus(address, "working")
@@ -114,15 +115,23 @@ extension AppStore {
     }
 
     private static var demoModes: [String: PermissionMode] = [:]
+    private static var demoPicker: [String: Int] = [:]
+    private static let demoLists = [
+        "  Select Model and Effort\n\n› 1. GPT-6.3 Astra            Our most capable and intuitive model.\n  2. GPT-6.2 Sol (current)    Fast, go-to model for coding and everyday work.",
+        "  Select Reasoning Level\n\n  1. Low               Fast responses with lighter reasoning\n› 2. Medium (current)  Balances speed and reasoning depth for everyday tasks\n  3. High              Greater reasoning depth for complex problems",
+        "  Update Model Permissions\n\n  1. Ask for approval          Read and edit workspace files and run commands\n› 2. Approve for me (current)  Only ask for actions detected as potentially unsafe\n  3. Full Access               Use with caution\n  4. Read Only                 Read workspace files",
+    ]
     private static var demoBypass: Bool { ProcessInfo.processInfo.environment["HERDR_DEBUG_BYPASS"] == "1" }
 
     func demoRead(_ address: String, lines: Int) throws -> String {
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
+        if let list = Self.demoPicker[address] { return Self.demoLists[list] + "\n\n  enter select · esc back" }
         let mode = Self.demoModes[address] ?? .acceptEdits
         return "❯ \n  \(mode == .manual || mode == .plan ? "⏸" : "⏵⏵") \(mode.rawValue) on (shift+tab to cycle)"
     }
 
     func demoKeys(_ address: String, _ keys: [String]) throws {
+        if let list = Self.demoPicker[address] { Self.demoPicker[address] = keys == ["esc"] ? (list == 1 ? 0 : nil) : list == 0 ? 1 : nil; return }
         guard keys == ["shift+tab"] else { throw DemoError() }
         var cycle: [PermissionMode] = [.manual, .acceptEdits, .plan]
         if Self.demoBypass { cycle.append(.bypass) }
