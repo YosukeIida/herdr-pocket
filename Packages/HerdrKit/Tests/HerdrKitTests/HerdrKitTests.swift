@@ -197,6 +197,32 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(out["spaces"][0]["folder"], "/w")
     }
 
+    func testAddTabKeepsTabTheDesktopAdoptedFirst() throws {
+        let adopted = Layout.tabJSON(id: "tbNEW", name: "", paneID: "adopt:p:t9", terminal: "t9")
+        let first = Layout.tabJSON(id: "tb1", name: "", paneID: "p1", terminal: "t1")
+        let second = Layout.tabJSON(id: "tb2", name: "", paneID: "p2", terminal: "t2")
+        let doc: JSONValue = ["spaces": [["id": "sp1", "tabs": [first, second, adopted]]]]
+        let mine = Layout.tabJSON(id: "tbNEW", name: "Build", paneID: "pNEW", terminal: "t9")
+        let tabs = Layout.spaces(from: try Layout.addTab(doc, space: "sp1", after: "tb1", tab: mine))[0].tabs
+        XCTAssertEqual(tabs.map(\.id), ["tb1", "tbNEW", "tb2"])
+        XCTAssertEqual(tabs[1].name, "Build")
+        XCTAssertEqual(tabs[1].panes.map(\.id), ["adopt:p:t9"])
+    }
+
+    func testAddSpaceKeepsSpaceTheDesktopAdoptedFirst() {
+        let adopted = Layout.tabJSON(id: "tbNEW", name: "", paneID: "adopt:p:t9", terminal: "t9")
+        let doc: JSONValue = ["spaces": [["id": "sp1", "tabs": []], ["id": "sp2", "tabs": []],
+                                         ["id": "spNEW", "name": "", "look": "x", "tabs": [adopted]]]]
+        let mine = Layout.tabJSON(id: "tbNEW", name: "Build", paneID: "pNEW", terminal: "t9")
+        let out = Layout.addSpace(doc, id: "spNEW", name: "Work", folder: "/w", tab: mine, after: "sp1")
+        let spaces = Layout.spaces(from: out)
+        XCTAssertEqual(spaces.map(\.id), ["sp1", "spNEW", "sp2"])
+        XCTAssertEqual(spaces[1].name, "Work"); XCTAssertEqual(spaces[1].folder, "/w")
+        XCTAssertEqual(spaces[1].tabs.map(\.name), ["Build"])
+        XCTAssertEqual(spaces[1].tabs[0].panes.map(\.id), ["adopt:p:t9"])
+        XCTAssertEqual(out["spaces"][1]["look"], "x")
+    }
+
     func testRemoveLastPaneRemovesTabAndSpace() throws {
         let v = try fixture()
         let first = Layout.spaces(from: v)[0]

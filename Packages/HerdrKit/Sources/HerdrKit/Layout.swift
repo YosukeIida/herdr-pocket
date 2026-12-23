@@ -110,29 +110,43 @@ public enum Layout {
                   "children": [["id": .string(paneID), "type": "block", "content": ["terminal": .string(terminal)]]]]]
     }
 
-    /// Inserts a new tab after `after` (or at the end) in `space`.
+    /// Puts a new tab after `after` (or at the end) in `space`. The desktop app
+    /// may have adopted the labeled terminal into the same tab id first: that tab
+    /// is kept, moved and named instead of added twice.
     public static func addTab(_ value: JSONValue, space: String, after: String?, tab: JSONValue) throws -> JSONValue {
         var v = normalized(value)
         var spaces = v["spaces"].array ?? []
         guard let si = spaces.firstIndex(where: { $0["id"].string == space }) else { throw EditError.notFound("That space") }
-        var tabs = spaces[si]["tabs"].array ?? []
-        let at = after.flatMap { a in tabs.firstIndex { $0["id"].string == a } }.map { $0 + 1 } ?? tabs.count
-        tabs.insert(tab, at: at)
-        spaces[si]["tabs"] = .array(tabs)
+        spaces[si]["tabs"] = .array(place(tab, in: spaces[si]["tabs"].array ?? [], after: after, taking: ["name"]))
         v["spaces"] = .array(spaces)
         return v
     }
 
-    /// `{"id":SP,"name":NAME,"folder":FOLDER,"tabs":[TAB]}`, inserted after `after` (or at the end).
+    /// `{"id":SP,"name":NAME,"folder":FOLDER,"tabs":[TAB]}`, put after `after` (or at the end).
+    /// A space the desktop app already adopted under this id is kept, as in `addTab`.
     public static func addSpace(_ value: JSONValue, id: String, name: String = "", folder: String, tab: JSONValue,
                                 after: String? = nil) -> JSONValue {
         var v = normalized(value)
-        var spaces = v["spaces"].array ?? []
-        let sp: JSONValue = ["id": .string(id), "name": .string(name), "folder": .string(folder), "tabs": [tab]]
-        let at = after.flatMap { a in spaces.firstIndex { $0["id"].string == a } }.map { $0 + 1 } ?? spaces.count
-        spaces.insert(sp, at: at)
-        v["spaces"] = .array(spaces)
+        let spaces = v["spaces"].array ?? []
+        let adopted = spaces.first { $0["id"].string == id }?["tabs"].array ?? []
+        let sp: JSONValue = ["id": .string(id), "name": .string(name), "folder": .string(folder),
+                             "tabs": .array(place(tab, in: adopted, after: nil, taking: ["name"]))]
+        v["spaces"] = .array(place(sp, in: spaces, after: after, taking: ["name", "folder", "tabs"]))
         return v
+    }
+
+    /// `item` after `after` (or at the end). An entry with its id already there
+    /// moves to that place and takes only `fields` from `item`.
+    private static func place(_ item: JSONValue, in list: [JSONValue], after: String?, taking fields: [String]) -> [JSONValue] {
+        var list = list, item = item
+        if let i = list.firstIndex(where: { $0["id"] == item["id"] }) {
+            var kept = list.remove(at: i)
+            for f in fields { kept[f] = item[f] }
+            item = kept
+        }
+        let at = after.flatMap { a in list.firstIndex { $0["id"].string == a } }.map { $0 + 1 } ?? list.count
+        list.insert(item, at: at)
+        return list
     }
 
     public static func renameTab(_ value: JSONValue, tab: String, to name: String) throws -> JSONValue {
