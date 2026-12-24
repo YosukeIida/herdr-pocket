@@ -62,6 +62,7 @@ struct ToastOverlay: View {
             VStack(spacing: 8) {
                 ForEach(store.toasts.suffix(3)) { toast in
                     ToastCapsule(toast: toast)
+                        .contentShape(.capsule)
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task {
                             try? await Task.sleep(for: .seconds(toast.duration ?? (toast.level == "error" ? 6 : 3.5)))
