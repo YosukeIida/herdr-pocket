@@ -121,7 +121,7 @@ final class ChatDemoTests: XCTestCase {
     }
 
     private func dismiss(_ app: XCUIApplication) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6)).tap()
         sleep(1)
     }
 
@@ -295,6 +295,9 @@ final class ChatDemoTests: XCTestCase {
 
     func testPasteWithCommandV() throws {
         let app = launchWithClipboard([png])
+        // The simulator drops the first hardware key while it puts the on-screen keyboard away.
+        app.typeKey(.leftArrow, modifierFlags: [])
+        sleep(1)
         app.typeKey("v", modifierFlags: .command)
         assertComposer(app, images: 1, text: "")
     }
