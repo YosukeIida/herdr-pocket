@@ -266,6 +266,9 @@ extension ChatModel {
             .result(id: "e", isError: false, output: "Updated"),
             .tool(id: "f", name: "Bash", summary: "Type-check the project", detail: "npx tsc --noEmit", at: nil),
         ]
+        if let reply = ProcessInfo.processInfo.environment["HERDR_DEBUG_REPLY"] {
+            entries += [.user("Show me the result", now.addingTimeInterval(-60)), .text(reply), .duration(ms: 20_000)]
+        }
         rebuild()
         meta = store?.programKey(of: address) == "codex"
             ? SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)

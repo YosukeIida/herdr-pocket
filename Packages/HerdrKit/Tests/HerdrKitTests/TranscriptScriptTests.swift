@@ -124,6 +124,21 @@ import Testing
         }
     }
 
+    @Test func aLongReplyArrivesWhole() throws {
+        let reply = String(repeating: "é", count: 60_000)
+        let (claude, codex) = (try Box.claude(), try Box.codex())
+        defer { for box in [claude, codex] { try? FileManager.default.removeItem(at: box.home) } }
+        try claude.write([#"{"type":"assistant","isSidechain":false,"message":{"content":[{"type":"text","text":"\#(reply)"}]}}"#])
+        try codex.write([
+            #"{"type":"session_meta","payload":{"id":"thread-1"}}"#,
+            #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"a","content":[{"type":"text","text":"\#(reply)"}]}}}"#,
+        ])
+        for box in [claude, codex] {
+            let texts = try box.read().entries.compactMap { if case .text(let t) = $0 { t } else { nil } }
+            #expect(texts.map(\.count) == [reply.count])
+        }
+    }
+
     @Test func codexFoldCountsDistinctChangedFilesAcrossTheTurn() throws {
         let box = try Box.codex()
         defer { try? FileManager.default.removeItem(at: box.home) }

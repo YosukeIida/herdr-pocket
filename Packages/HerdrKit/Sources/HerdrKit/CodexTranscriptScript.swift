@@ -156,7 +156,7 @@ for raw in data.split(b'\n'):
         if s: emit(k='user', t=cut(s, 8000), ts=ts)
     elif kind == 'AgentMessage':
         s = texts(i.get('content')).strip()
-        if s: emit(k='text', t=cut(s, 20000), ts=ts)
+        if s: emit(k='text', t=s, ts=ts)
     elif kind == 'CommandExecution':
         cmd = shell(i.get('command'))
         emit(k='tool', id=i.get('id') or '', name='Shell', sum=cut(cmd.split('\n')[0], 200), detail=cut(cmd, 1500), ts=ts)

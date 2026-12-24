@@ -133,6 +133,22 @@ final class ChatDemoTests: XCTestCase {
         }
     }
 
+    /// Cells that wrap make their row taller; they don't run into the row below or the next column.
+    func testLongTableCellsDoNotOverlap() throws {
+        let cells = ["Item", "Now", "Advice", "S1"] + ["A", "B", "C", "D", "E"].map { $0 + String(repeating: " holds for every shape and type", count: 6) }
+        let rows = stride(from: 0, to: 9, by: 3).map { "| " + cells[$0..<$0 + 3].joined(separator: " | ") + " |" }
+        let app = launchChat("t18", draft: nil, ["HERDR_DEBUG_REPLY": ([rows[0], "|---|---|---|"] + rows[1...]).joined(separator: "\n")])
+        func cell(_ text: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch }
+        XCTAssertTrue(cell(cells[8]).waitForExistence(timeout: 20), "no table")
+        sleep(1)
+        screen("Chat-LongTable")
+        let frames = cells.map { cell($0).frame }
+        for (i, a) in frames.enumerated() {
+            XCTAssertGreaterThan(a.height, 0, cells[i])
+            for (j, b) in frames.enumerated() where j > i { XCTAssertFalse(a.intersects(b), "\(cells[i].prefix(2)) \(a) over \(cells[j].prefix(2)) \(b)") }
+        }
+    }
+
     func testMockScreens() throws {
         var app = launchChat()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")

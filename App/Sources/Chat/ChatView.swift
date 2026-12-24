@@ -400,17 +400,14 @@ struct ChatMarkdown: View {
 
     private func table(_ rows: [[String]]) -> some View {
         ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
+            let columns = rows.map(\.count).max() ?? 0
+            TableLayout(columns: columns) {
+                HC.border
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                    GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            Self.styled(cell, size: size - 2, weight: i == 0 ? .semibold : .regular)
-                                .foregroundStyle(i == 0 ? HC.fg : HC.muted)
-                                .frame(maxWidth: 260, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                    ForEach(0..<columns, id: \.self) { c in
+                        Self.styled(c < row.count ? row[c] : "", size: size - 2, weight: i == 0 ? .semibold : .regular)
+                            .foregroundStyle(i == 0 ? HC.fg : HC.muted)
                     }
-                    if i == 0 { HC.border.frame(height: 1).gridCellUnsizedAxes(.horizontal) }
                 }
             }
             .padding(12)
@@ -477,6 +474,51 @@ struct ChatMarkdown: View {
         }
         flushTable(); flushMD()
         return out
+    }
+}
+
+/// The rule under the header, then the cells row by row. A Grid in a horizontal scroll sizes a row
+/// for unwrapped text, so cells that wrap ran over each other.
+private struct TableLayout: SwiftUI.Layout {
+    let columns: Int
+    private let maxColumn: CGFloat = 260
+    private let gap = CGSize(width: 14, height: 7)
+
+    struct Sizes { var widths: [CGFloat], heights: [CGFloat] }
+
+    func makeCache(subviews: Subviews) -> Sizes {
+        let cells = subviews.dropFirst()
+        var sizes = Sizes(widths: Array(repeating: 0, count: columns), heights: [])
+        for (i, cell) in cells.enumerated() {
+            sizes.widths[i % columns] = max(sizes.widths[i % columns], min(maxColumn, cell.sizeThatFits(.unspecified).width.rounded(.up)))
+        }
+        for (i, cell) in cells.enumerated() {
+            if i % columns == 0 { sizes.heights.append(0) }
+            let height = cell.sizeThatFits(ProposedViewSize(width: sizes.widths[i % columns], height: nil)).height
+            sizes.heights[i / columns] = max(sizes.heights[i / columns], height)
+        }
+        return sizes
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes) -> CGSize {
+        CGSize(width: cache.widths.reduce(0, +) + gap.width * CGFloat(max(0, columns - 1)),
+               height: cache.heights.reduce(0, +) + gap.height * CGFloat(max(0, cache.heights.count)) + 1)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes) {
+        var y = bounds.minY
+        for (r, height) in cache.heights.enumerated() {
+            var x = bounds.minX
+            for c in 0..<columns {
+                subviews[1 + r * columns + c].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: cache.widths[c], height: height))
+                x += cache.widths[c] + gap.width
+            }
+            y += height + gap.height
+            if r == 0 {
+                subviews[0].place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: 1))
+                y += 1 + gap.height
+            }
+        }
     }
 }
 

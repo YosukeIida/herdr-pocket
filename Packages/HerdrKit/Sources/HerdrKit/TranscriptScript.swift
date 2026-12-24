@@ -189,7 +189,7 @@ for raw in data.split(b'\n'):
         for b in c if isinstance(c, list) else []:
             if not isinstance(b, dict): continue
             if b.get('type') == 'text' and (b.get('text') or '').strip():
-                emit(k='text', t=cut(b['text'], 20000), ts=ts)
+                emit(k='text', t=b['text'], ts=ts)
             elif b.get('type') == 'tool_use':
                 n = b.get('name') or 'Tool'; i = b.get('input') or {}
                 emit(k='tool', id=b.get('id') or '', name=n, sum=cut(summary(n, i), 200), detail=detail(n, i), ts=ts)
