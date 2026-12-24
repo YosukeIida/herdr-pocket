@@ -76,11 +76,18 @@ extension AppStore {
             ]),
             SpaceRef(id: hm, name: "", folder: "", tabs: []),
         ]
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_MOD_TABS"] == "1" {
+            func mods(_ id: String) -> TabRef {
+                TabRef(id: id, name: "Widgets", panes: [PaneRef(id: "p" + id, terminal: nil, mod: "usage", modProps: .null, rect: .whole)])
+            }
+            spaces[2].tabs.append(mods("tbmod1"))
+            spaces.append(SpaceRef(id: "spmods", name: "widgets", folder: "", tabs: [mods("tbmod2")]))
+        }
         hello = HelloInfo(coreID: "c0ffee42deadbeef", coreName: "my-box", version: "0.1.14", methods: [])
         home = "/home/dev"
         if machines.isEmpty { machines = [MachineConfig(label: "my-box", host: "my-box.local", user: "dev")] }
         activeMachineID = machines.first?.id
-        if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = [] }
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = []; selectedTabBySpace = [:]; lastPaneByTab = [:] }
         phase = .connected
         if let address = ProcessInfo.processInfo.environment["HERDR_DEBUG_ALERT"] {
             Task { @MainActor in

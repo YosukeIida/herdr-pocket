@@ -40,10 +40,10 @@ final class AgentSwitchTests: XCTestCase {
     }
 
     /// Share of pixels that differ in the middle of the screen, between the bars and clear of the keyboard's space.
-    private func difference(_ a: XCUIScreenshot, _ b: XCUIScreenshot) -> Double {
+    private func difference(_ a: XCUIScreenshot, _ b: XCUIScreenshot, height: Double = 0.5) -> Double {
         func pixels(_ s: XCUIScreenshot) -> [UInt8] {
             let image = s.image.cgImage!
-            let crop = image.cropping(to: CGRect(x: 0, y: image.height / 5, width: image.width, height: image.height / 2))!
+            let crop = image.cropping(to: CGRect(x: 0, y: image.height / 5, width: image.width, height: Int(Double(image.height) * height)))!
             var out = [UInt8](repeating: 0, count: 200 * 200)
             let ctx = CGContext(data: &out, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 200,
                                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
@@ -69,7 +69,8 @@ final class AgentSwitchTests: XCTestCase {
         XCTAssertEqual(composer(app).value as? String, "half a reply")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "keyboard came back by itself")
         XCTAssertFalse(app.staticTexts["Reading the conversation…"].exists)
-        XCTAssertLessThan(difference(before, after), 0.02, "the chat moved")
+        // The keyboard is up in the first shot only: compare what is above it.
+        XCTAssertLessThan(difference(before, after, height: 0.28), 0.02, "the chat moved")
     }
 
     func testSwitchingWithKeyboardUpKeepsPlace() throws {
@@ -159,7 +160,7 @@ final class AgentSwitchTests: XCTestCase {
         XCTAssertTrue(pane(app, 1).isSelected)
         XCTAssertEqual(pane(app, 2).label, "Explore, pane 2 of 3")
         XCTAssertEqual(pane(app, 3).label, "bash, pane 3 of 3")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'webapp › Global time slider'")).firstMatch.exists, "no space and tab in the bar")
+        XCTAssertTrue(tab(app, 1).isSelected, "no tab row")
         composer(app).tap()
         composer(app).typeText("for the lead")
         _ = shot("pane1")
@@ -207,34 +208,84 @@ final class AgentSwitchTests: XCTestCase {
         XCTAssertFalse(app.buttons["agentMore"].exists, "the alert opened a second page")
     }
 
-    func testBackShowsTheLastPanesCard() throws {
-        let app = launch("webapp", page: false)
-        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Global time slider for analytics dashboard'")).firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 20), "no card")
-        _ = shot("space-first")
-        first.tap()
-        XCTAssertTrue(pane(app, 2).waitForExistence(timeout: 5))
+    private func tab(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.buttons["tab\(n)"] }
+
+    private func openSpace(_ app: XCUIApplication, _ name: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'tab'", name)).firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.buttons["agentMore"].waitForExistence(timeout: 5), "the space didn't open on a pane")
+        sleep(1)
+    }
+
+    func testSpaceOpensThePaneLastLookedAt() throws {
+        var app = launch("webapp")
+        XCTAssertTrue(pane(app, 1).isSelected)
         pane(app, 2).tap(); sleep(1)
-        app.buttons["BackButton"].firstMatch.tap(); sleep(2)
-        _ = shot("space-back")
-        let explore = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Explore' AND NOT identifier BEGINSWITH 'pane'")).firstMatch
-        XCTAssertTrue(explore.exists && explore.isHittable, "the space doesn't show the last pane's card")
+        toTerminal(app)
+        _ = shot("space-explore-terminal")
+        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.buttons["agentMore"].exists, "Back didn't reach the list")
+        openSpace(app, "webapp")
+        XCTAssertTrue(pane(app, 2).isSelected, "the space forgot its pane")
+        XCTAssertTrue(app.buttons["Show chat"].exists, "the pane opened in Chat, not in the terminal it was left in")
+        app.terminate()
+        app = launch("webapp", ["HERDR_DEBUG_KEEP_VIEWS": "1"])
+        XCTAssertTrue(pane(app, 2).isSelected, "a relaunch forgot the pane")
+    }
+
+    func testMovingBetweenTabs() throws {
+        let app = launch("t21")
+        XCTAssertTrue(tab(app, 1).isSelected)
+        composer(app).tap()
+        composer(app).typeText("for explore")
+        tab(app, 2).tap(); sleep(1)
+        XCTAssertTrue(tab(app, 2).isSelected)
+        XCTAssertFalse(pane(app, 1).exists, "a tab with one pane has no strip")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        _ = shot("tab2")
+        tab(app, 1).tap(); sleep(1)
+        XCTAssertTrue(pane(app, 2).isSelected, "the tab forgot its pane")
+        XCTAssertEqual(composer(app).value as? String, "for explore")
+        app.buttons["agentMore"].tap()
+        _ = shot("more")
+        app.buttons["New agent in this space"].tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "no new-agent sheet")
+        app.buttons["Cancel"].tap(); sleep(1)
+        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.buttons["agentMore"].exists, "Back didn't reach the list")
+    }
+
+    /// An alert for another tab of the space moves the page instead of stacking a second one.
+    func testAlertForAnotherTabMovesInPlace() throws {
+        let app = launch("t14", ["HERDR_DEBUG_ALERT": "t16"])
+        let alert = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Demo alert'")).firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 30), "no alert")
+        alert.tap(); sleep(2)
+        XCTAssertTrue(tab(app, 2).isSelected, "the alert didn't move to its tab")
+        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
+        XCTAssertFalse(app.buttons["agentMore"].exists, "the alert opened a second page")
+    }
+
+    func testTabsAndSpacesWithoutATerminal() throws {
+        var app = launch("dotfiles", ["HERDR_DEBUG_MOD_TABS": "1"])
+        tab(app, 2).tap(); sleep(2)
+        _ = shot("mod-tab-sheet")
+        XCTAssertFalse(app.buttons["agentMore"].isHittable, "the mod tab opened nothing")
+        app.terminate()
+        app = launch("widgets", ["HERDR_DEBUG_MOD_TABS": "1"], page: false)
+        XCTAssertTrue(app.buttons["New agent in this space"].waitForExistence(timeout: 20), "no space page")
+        _ = shot("mod-space")
+        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
+        let empty = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '~'")).firstMatch
+        for _ in 0..<4 where !empty.isHittable { app.swipeUp() }
+        empty.tap()
+        XCTAssertTrue(app.staticTexts["No tabs"].waitForExistence(timeout: 5), "no page for a space without tabs")
     }
 
     func testSinglePaneHasNoStrip() throws {
         let app = launch("t18")
         XCTAssertFalse(pane(app, 1).exists)
         _ = shot("single")
-    }
-
-    func testCardPreviewMatchesTheChoice() throws {
-        let app = launch("t14")
-        toTerminal(app)
-        app.buttons["BackButton"].firstMatch.tap(); sleep(1)
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'webapp' AND NOT label CONTAINS 'Global'")).firstMatch
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
-        row.tap(); sleep(2)
-        _ = shot("card-terminal")
-        XCTAssertFalse(app.staticTexts["Yes, put it in the URL"].exists, "the card previews Chat for an agent that opens in the terminal")
     }
 }

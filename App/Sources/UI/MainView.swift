@@ -19,8 +19,6 @@ final class Navigator {
     var modSheet: ModInfo?
     /// The pane an open agent page moved to, by the terminal it was opened with.
     private var moved: [String: String] = [:]
-    /// The card a space shows, by tab: its pane's id.
-    var cards: [String: String] = [:]
 
     func terminal(shownBy opened: String) -> String { moved[opened] ?? opened }
     func show(_ terminal: String, in opened: String) { moved[opened] = terminal == opened ? nil : terminal }
@@ -47,6 +45,15 @@ final class Navigator {
             path = []
         } else {
             path.append(r)
+        }
+    }
+
+    /// A phone opens a space on the pane last looked at. iPad shows its panes side by side, as does a space without a terminal.
+    func openSpace(_ id: String, in store: AppStore) {
+        if !split, let space = store.spaces.first(where: { $0.id == id }), let terminal = store.lastViewed(in: space) {
+            open(.terminal(terminal))
+        } else {
+            open(.space(id))
         }
     }
 
@@ -93,7 +100,7 @@ struct MainView: View {
             store.pendingOpen = nil
             nav.showNewAgent = false; nav.showSettings = false; nav.modSheet = nil
             if let opened = nav.openedTerminal,
-               let tab = store.place(of: nav.terminal(shownBy: opened))?.tab, tab.panes.contains(where: { $0.terminal == a }) {
+               let space = store.place(of: nav.terminal(shownBy: opened))?.space, store.place(of: a)?.space.id == space.id {
                 nav.show(a, in: opened)
             } else if nav.openedTerminal.map(nav.terminal(shownBy:)) != a {
                 nav.open(.terminal(a))
@@ -117,7 +124,7 @@ struct MainView: View {
             if target == "settings" { nav.showSettings = true }
             else if target == "new" { nav.showNewAgent = true }
             else if store.terminals[target] != nil { nav.open(.terminal(target)) }
-            else if let s = store.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.open(.space(s.id)) }
+            else if let s = store.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.openSpace(s.id, in: store) }
         }
         if let m = env["HERDR_DEBUG_OPEN_MOD"], let mod = ModCatalog.all().first(where: { $0.name == m }) {
             nav.modSheet = mod
@@ -208,7 +215,7 @@ struct HomeView: View {
                 if !model.spaces.isEmpty {
                     SectionLabel(title: "Spaces", count: model.spaces.count)
                     CardList(items: model.spaces, insetSeparator: 46) { s in
-                        Button { nav.open(.space(s.id)) } label: { SpaceRowView(item: s) }
+                        Button { nav.openSpace(s.id, in: store) } label: { SpaceRowView(item: s) }
                             .buttonStyle(RowButtonStyle(selected: nav.selected == .space(s.id)))
                     }
                 }

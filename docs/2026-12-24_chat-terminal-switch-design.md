@@ -1,4 +1,4 @@
-# Switching between Chat and the terminal, and between a tab's panes
+# Switching between Chat and the terminal, and between a space's tabs and panes
 
 2026-12-24. Replaces the "Show terminal" / "Show chat" menu items and the app-wide choice of [2026-12-04](2026-12-04_chat-composer-and-session-meta-design.md).
 
@@ -6,9 +6,11 @@
 
 - One button at the top right switches between Chat and the terminal. A round trip is 2 taps (it was 4).
 - Both views stay in memory while the agent's page is open: draft, images, scroll place, open steps, zoom and "Fit to phone" survive a switch.
-- The choice is remembered per terminal, in `view.<machine id>`. An agent never switched opens in Chat. A space's card previews the view it opens.
-- The bar's second line reads "space › tab". The folder path is in the ••• menu.
-- A tab with two or more panes gets a strip under the bar: each pane's place in the desktop's split, name and status. One tap moves there; Back still leaves the page, and the space shows the card of the pane last looked at.
+- The choice is remembered per terminal, in `view.<machine id>`. An agent never switched opens in Chat. On iPad a space's card previews the view it opens.
+- On a phone a space opens straight on the pane last looked at, live, in the view it was left in. It has no page of its own unless it holds no terminal.
+- A space with two or more tabs gets a row of them under the bar, whichever list the page was opened from.
+- The bar's second line names the space, and the tab too when the space has only one. The folder path is in the ••• menu.
+- A tab with two or more panes gets a strip under the bar: each pane's place in the desktop's split, name and status. One tap moves there. Back leaves the page for the list. The last tab and pane are remembered in `view.<machine id>` too.
 
 ## How it works
 
@@ -19,13 +21,16 @@
 | Hidden chat | Stops polling the transcript, the question and the permission mode. A read cancelled midway is dropped, or its messages would show twice |
 | Keyboard | Closes on a switch. No view follows it down, so nothing that was being read moves |
 | Seen | Only the pane on screen is marked seen, never one that merely re-attached |
+| A tab without a terminal | Its mod opens in a sheet over the page |
+| iPad | A space still shows its panes side by side; an agent's page has the same rows as on a phone |
 | Pane places | Computed from the layout's weights. Pixel sizes are read against an assumed 1200 × 800 window, because the layout doesn't hold the window's size |
 | Pane names | Sub-agent name, telling title, terminal name, program; numbered from the second alike. Home and notifications keep their names |
-| Notifications | One about a pane of the tab on screen moves there in place |
+| Notifications | One about a pane of the space on screen moves there in place |
 
 ## Not used
 
 - A segmented control in the bar: at 390 pt the name and the second line no longer fit.
 - The terminal as a pushed page: Back would take two taps to reach the list.
+- Keeping the space's paged cards on a phone: a still preview, neither Chat nor the terminal, and one more tap before anything can be done.
 - A horizontal swipe: the terminal uses it to pan and select.
 - Moving the state out of the views: every open step and scroll place would need its own storage.
