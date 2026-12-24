@@ -1,10 +1,10 @@
 ---
 id: TASK-4
-title: TestFlightのbuild 110を実機で確認する
+title: TestFlightのbuild 111を実機で確認する
 status: To Do
 assignee: []
 created_date: '2026-12-23T19:29:01Z'
-updated_date: '2026-12-24T06:08:51Z'
+updated_date: '2026-12-24T06:09:27Z'
 labels:
   - check
 dependencies: []
