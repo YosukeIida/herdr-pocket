@@ -1,12 +1,11 @@
 import SwiftUI
 import HerdrKit
 
-/// One space: a glass chip bar of tabs, then the selected tab's panes.
-/// Phone: one pane at a time, paged. iPad: a grid of pane cards.
+/// One space: a glass chip bar of tabs, then a grid of the selected tab's panes.
+/// A phone comes here only for a space without a terminal; else it opens AgentScreen.
 struct SpaceView: View {
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
-    @Environment(\.horizontalSizeClass) private var hsc
     var spaceID: String
     @State private var showFiles = false
     @State private var showChanges = false
@@ -26,18 +25,6 @@ struct SpaceView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The folder of the terminal on screen (the page shown on a phone; on iPad, where every pane shows, the tab's first).
-    private func browseFolder(_ space: SpaceRef, _ tab: TabRef?) -> String {
-        if hsc != .regular, let tab, let addr = tab.panes.first(where: { $0.id == card(tab) })?.terminal,
-           let cwd = store.terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
-        return store.startFolder(for: space)
-    }
-
-    /// The card on screen: the pane last looked at, else the tab's first.
-    private func card(_ tab: TabRef) -> String? {
-        tab.panes.first { $0.id == nav.cards[tab.id] }?.id ?? tab.panes.first?.id
-    }
-
     private func selectedTab(_ space: SpaceRef) -> TabRef? {
         let id = store.selectedTabBySpace[space.id]
         return space.tabs.first { $0.id == id } ?? space.tabs.first
@@ -50,13 +37,12 @@ struct SpaceView: View {
             TabChipBar(space: space, selected: tab?.id) { id in
                 withAnimation(.smooth(duration: 0.25)) {
                     store.selectedTabBySpace[space.id] = id
-                    nav.cards[id] = nil
                 }
             }
             if let tab {
                 if tab.panes.isEmpty {
                     ContentUnavailableView("Empty tab", systemImage: "rectangle.dashed")
-                } else if hsc == .regular {
+                } else {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 14)], spacing: 14) {
                             ForEach(tab.panes) { pane in
@@ -65,19 +51,6 @@ struct SpaceView: View {
                         }
                         .padding(16)
                     }
-                } else {
-                    TabView(selection: Binding(get: { card(tab) }, set: { nav.cards[tab.id] = $0 })) {
-                        ForEach(tab.panes) { pane in
-                            PaneCard(pane: pane, spaceName: name)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 12)
-                                .padding(.bottom, tab.panes.count > 1 ? 44 : 16)
-                                .tag(Optional(pane.id))
-                        }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: tab.panes.count > 1 ? .always : .never))
-                    .indexViewStyle(.page(backgroundDisplayMode: .interactive))
-                    .id(tab.id)
                 }
             } else {
                 ContentUnavailableView {
@@ -110,8 +83,8 @@ struct SpaceView: View {
                     .accessibilityLabel("New agent in this space")
             }
         }
-        .sheet(isPresented: $showFiles) { FilesSheet(folder: browseFolder(space, tab)) }
-        .sheet(isPresented: $showChanges) { ChangesSheet(folder: browseFolder(space, tab)) }
+        .sheet(isPresented: $showFiles) { FilesSheet(folder: store.startFolder(for: space)) }
+        .sheet(isPresented: $showChanges) { ChangesSheet(folder: store.startFolder(for: space)) }
         .onAppear { store.selectedSpaceID = space.id }
     }
 }
@@ -133,10 +106,11 @@ struct TabChipBar: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 3)
                 }
             }
             .scrollIndicators(.hidden)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
             .onChange(of: selected) { _, s in withAnimation { proxy.scrollTo(s, anchor: .center) } }
         }
@@ -158,10 +132,13 @@ struct TabChipBar: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
+            .glassEffect(glass(att, selected: isSel), in: .rect(cornerRadius: HM.chipRadius))
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .contentShape(.rect(cornerRadius: HM.chipRadius))
-        .glassEffect(glass(att, selected: isSel), in: .rect(cornerRadius: HM.chipRadius))
+        .accessibilityAddTraits(isSel ? .isSelected : [])
+        .accessibilityIdentifier("tab\(index + 1)")
     }
 
     private func glass(_ a: Attention, selected: Bool) -> Glass {

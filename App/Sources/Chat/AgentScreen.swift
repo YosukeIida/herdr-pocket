@@ -1,7 +1,8 @@
 import SwiftUI
 import HerdrKit
 
-/// An agent's page. Its tab's other panes are one tap away in the strip under the bar.
+/// The page of a space on a phone, and of an agent everywhere: the space's other tabs and the tab's other
+/// panes are one tap away under the bar, whichever list it was opened from.
 /// What was shown is kept until the page is left, so moving about loses neither a draft nor the place.
 struct AgentScreen: View {
     /// The terminal the page was opened with; `current` is the one it shows.
@@ -34,9 +35,19 @@ struct AgentScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaBar(edge: .top, spacing: 0) {
-            if let tab = place?.tab, tab.panes.count > 1 {
-                PaneStrip(tab: tab, current: current) { pane in
-                    if let terminal = pane.terminal { leave { nav.show(terminal, in: address) } } else { modPane = pane }
+            VStack(spacing: 0) {
+                if let place, place.space.tabs.count > 1 {
+                    TabChipBar(space: place.space, selected: place.tab.id) { id in
+                        guard id != place.tab.id, let tab = place.space.tabs.first(where: { $0.id == id }) else { return }
+                        if let terminal = store.lastViewed(in: tab) { leave { nav.show(terminal, in: address) } }
+                        else if let pane = tab.panes.first { modPane = pane }
+                        else { store.toast("Empty tab") }
+                    }
+                }
+                if let tab = place?.tab, tab.panes.count > 1 {
+                    PaneStrip(tab: tab, current: current) { pane in
+                        if let terminal = pane.terminal { leave { nav.show(terminal, in: address) } } else { modPane = pane }
+                    }
                 }
             }
         }
@@ -61,7 +72,7 @@ struct AgentScreen: View {
         .onChange(of: current, initial: true) { _, now in
             if !pages.contains(where: { $0.address == now }) { pages.append(AgentPage(now)) }
         }
-        .onChange(of: place?.pane.id, initial: true) { _, _ in if let place { nav.cards[place.tab.id] = place.pane.id } }
+        .onChange(of: place?.pane.id, initial: true) { _, _ in store.noteViewed(current) }
         .onAppear { look() }
         .onChange(of: current) { _, _ in look() }
         // Not every change goes through `leave` (a notification moves the pane, an agent exits):
@@ -145,6 +156,7 @@ private struct AgentMore: View {
     /// Set while the terminal is on screen: its own actions join the menu.
     let terminal: TerminalController?
     @Environment(AppStore.self) private var store
+    @Environment(Navigator.self) private var nav
     @State private var confirmKill = false
     @State private var showFiles = false
     @State private var showChanges = false
@@ -153,6 +165,11 @@ private struct AgentMore: View {
         // The agent process's folder: its own shell commands run in child shells, so it stays where the agent started.
         let folder = store.terminals[address]?.cwd ?? ""
         Menu("More", systemImage: "ellipsis") {
+            if let space = store.place(of: address)?.space.id {
+                Section {
+                    Button("New agent in this space", systemImage: "plus") { nav.newAgentSpace = space; nav.showNewAgent = true }
+                }
+            }
             Section {
                 Button {
                     UIPasteboard.general.string = store.tildePath(folder)

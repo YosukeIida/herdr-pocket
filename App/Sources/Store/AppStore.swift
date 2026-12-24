@@ -55,6 +55,8 @@ final class AppStore {
     // MARK: Per-device view state
     var selectedSpaceID: String? { didSet { persistView() } }
     var selectedTabBySpace: [String: String] = [:] { didSet { persistView() } }
+    /// The pane last looked at in each tab.
+    var lastPaneByTab: [String: String] = [:] { didSet { persistView() } }
     /// Terminals whose page opens in the terminal view; every other agent opens in Chat.
     var terminalViews: Set<String> = [] { didSet { persistView() } }
     /// Terminal screen currently on screen (marks it seen).
@@ -354,6 +356,24 @@ final class AppStore {
             }
         }
         return nil
+    }
+
+    /// The terminal last looked at in a tab, else its first.
+    func lastViewed(in tab: TabRef) -> String? {
+        tab.panes.first { $0.id == lastPaneByTab[tab.id] }?.terminal ?? tab.panes.lazy.compactMap(\.terminal).first
+    }
+
+    /// The terminal a space opens on; nil when it holds none.
+    func lastViewed(in space: SpaceRef) -> String? {
+        space.tabs.first { $0.id == selectedTabBySpace[space.id] }.flatMap(lastViewed(in:))
+            ?? space.tabs.lazy.compactMap { self.lastViewed(in: $0) }.first
+    }
+
+    func noteViewed(_ address: String) {
+        guard let place = place(of: address) else { return }
+        selectedSpaceID = place.space.id
+        selectedTabBySpace[place.space.id] = place.tab.id
+        lastPaneByTab[place.tab.id] = place.pane.id
     }
 
     /// A terminal's name where the tab around it is known (its page, its card): one that tells the tab's panes apart.
@@ -909,6 +929,8 @@ final class AppStore {
         }
         fixed = fixed.filter { k, _ in spaces.contains { $0.id == k } }
         if fixed != selectedTabBySpace { selectedTabBySpace = fixed }
+        let tabs = Set(spaces.flatMap(\.tabs).map(\.id))
+        if lastPaneByTab.keys.contains(where: { !tabs.contains($0) }) { lastPaneByTab = lastPaneByTab.filter { tabs.contains($0.key) } }
     }
 
     /// address -> where its first pane is.
@@ -952,6 +974,7 @@ final class AppStore {
     private struct ViewState: Codable {
         var space: String?
         var tabs: [String: String]
+        var panes: [String: String]?
         var terminalViews: Set<String>?
     }
 
@@ -963,17 +986,19 @@ final class AppStore {
         if let d = defaults.data(forKey: "view." + id.uuidString), let v = try? JSONDecoder().decode(ViewState.self, from: d) {
             selectedSpaceID = v.space
             selectedTabBySpace = v.tabs
+            lastPaneByTab = v.panes ?? [:]
             terminalViews = v.terminalViews ?? []
         } else {
             selectedSpaceID = nil
             selectedTabBySpace = [:]
+            lastPaneByTab = [:]
             terminalViews = []
         }
     }
 
     private func persistView() {
         guard !restoringView, let id = activeMachineID,
-              let d = try? JSONEncoder().encode(ViewState(space: selectedSpaceID, tabs: selectedTabBySpace, terminalViews: terminalViews)) else { return }
+              let d = try? JSONEncoder().encode(ViewState(space: selectedSpaceID, tabs: selectedTabBySpace, panes: lastPaneByTab, terminalViews: terminalViews)) else { return }
         defaults.set(d, forKey: "view." + id.uuidString)
     }
 

@@ -50,7 +50,7 @@
 - **ペアリングを使わないログイン:** アプリは Ed25519の鍵を Keychain の中に生成する．その公開鍵をマシンの `~/.ssh/authorized_keys` に追加する．オンボーディングの画面に，コピーできる1行のコマンドが表示される．パスワードや，貼り付けた秘密鍵でもログインできる．
 - **host key:** 初回の接続では，アプリはログインの前に止まり，マシンの host key の fingerprint を表示する．user が承認すると，その host key を Keychain に pin する．ペアリングではこの手順を省く．コードが host key を持つためである．すでに pin された host key を，コードで置き換えることはない．
 - **ネットワーク:** マシンは iPhone から到達できる必要がある．たとえば Tailscale を経由する．
-- **Chat:** マシン上の Claude Code の transcript を，読み取り専用の短い `python3` スクリプトで読む．スクリプトは herdr-core の `machine.exec` を通して実行する．セッションは，terminal のプロセスツリーから `~/.claude/sessions` を介して特定する．transcript は末尾の16 MiB を読むが，iPhone へ送るのは最後の150件だけで，その後は新しく追加されたバイトだけを読む．「Show earlier messages」で，その前の150件を取得する．space のカードにも直近の turn を表示する． Codex では，terminal のプロセスが開いている rollout を読む．共有の app-server につながった Codex は rollout を開いていないので，terminal の title（thread の名前）とフォルダから，Codex の state のデータベースで thread を引く．起動したばかりの Codex は，最初のメッセージを送るまで rollout を持たない．
+- **Chat:** マシン上の Claude Code の transcript を，読み取り専用の短い `python3` スクリプトで読む．スクリプトは herdr-core の `machine.exec` を通して実行する．セッションは，terminal のプロセスツリーから `~/.claude/sessions` を介して特定する．transcript は末尾の16 MiB を読むが，iPhone へ送るのは最後の150件だけで，その後は新しく追加されたバイトだけを読む．「Show earlier messages」で，その前の150件を取得する．iPad では，space のカードにも直近の turn を表示する． Codex では，terminal のプロセスが開いている rollout を読む．共有の app-server につながった Codex は rollout を開いていないので，terminal の title（thread の名前）とフォルダから，Codex の state のデータベースで thread を引く．起動したばかりの Codex は，最初のメッセージを送るまで rollout を持たない．
 - **Chat を開くとき**は terminal に attach しない．そのため，デスクトップ側のサイズは何も変わらない．
 
 ## 通知
