@@ -9,7 +9,7 @@
 #   REBUNDLE=1 ...                           # run scripts/bundle-mods.sh first
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="$ROOT/build/mods-test"
+OUT="$ROOT/build.noindex/mods-test"
 mkdir -p "$OUT"
 [ "${REBUNDLE:-0}" = "1" ] && "$ROOT/scripts/bundle-mods.sh"
 
