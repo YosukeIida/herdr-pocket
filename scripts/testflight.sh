@@ -13,7 +13,7 @@ asc="${HERDR_POCKET_ASC:-$HOME/.config/herdr-pocket/asc/env}"
 . "$asc"
 auth="-allowProvisioningUpdates -authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
 
-out="build/testflight/$version-$build"
+out="build.noindex/testflight/$version-$build"
 xcodegen generate
 xcodebuild archive -project Herdr.xcodeproj -scheme Herdr -configuration Release \
   -destination generic/platform=iOS -archivePath "$out/Herdr.xcarchive" \

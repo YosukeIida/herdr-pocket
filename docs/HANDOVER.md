@@ -26,7 +26,7 @@ From the repo root, after `nix develop ./nix -c xcodegen generate`. `D` is the s
 (`xcrun simctl list devices`); `B` holds the shared flags.
 
 ```sh
-B=(-project Herdr.xcodeproj -scheme Herdr -destination "platform=iOS Simulator,id=$D" -derivedDataPath build/dd
+B=(-project Herdr.xcodeproj -scheme Herdr -destination "platform=iOS Simulator,id=$D" -derivedDataPath build.noindex/dd
    -skipPackagePluginValidation CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
 export TEST_RUNNER_HERDR_DEBUG_KEY_PATH=$PWD/docs/private/sim_key
 export TS_IP=...   # from docs/private/machine.md
@@ -34,7 +34,7 @@ xcodebuild test "${B[@]}" -only-testing:HerdrUITests/HerdrUITests/<test>
 ```
 
 Each test's doc comment in `UITests/HerdrUITests.swift` names the settings it needs; pass them with the
-`TEST_RUNNER_` prefix. Files needs `build/preview-fixtures/` (gitignored; recreate with textutil,
+`TEST_RUNNER_` prefix. Files needs `build.noindex/preview-fixtures/` (gitignored; recreate with textutil,
 cupsfilter, sips and openpyxl via uvx; the png must be opaque). Chat send and the blocked dialog need
 throwaway agents: `hc run --bg --name claude-chat-test claude --strict-mcp-config` or
 `hc run --bg --name codex-chat-test codex`, started in this repo. The per-test commands with the values
