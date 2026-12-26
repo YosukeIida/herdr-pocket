@@ -79,5 +79,25 @@ import Testing
         #expect(try Self.count(in: dir) == ChangeCount(files: 3, added: 4, removed: 1))
         #expect(try Self.count(in: dir.appendingPathComponent("sub")) == ChangeCount(files: 3, added: 4, removed: 1))
     }
+
+    @Test(arguments: ["core.fsmonitor", "filter.a=b.clean", "filter.a=b.process"])
+    func changesRunNoCommandFromTheRepositoryConfig(key: String) throws {
+        let dir = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("a.txt"), ran = dir.appendingPathComponent(".git/ran")
+        func git(_ args: String...) throws {
+            #expect(try Self.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"] + args, in: dir).code == 0)
+        }
+        try git("init", "-q")
+        try Data("1\n".utf8).write(to: file)
+        try git("add", "a.txt")
+        try git("commit", "-q", "-m", "a")
+        try Data("a.txt filter=a=b\n".utf8).write(to: dir.appendingPathComponent(".git/info/attributes"))
+        try git("config", key, "touch '\(ran.path)'; cat")
+        try git("config", "filter.a=b.required", "true")
+        try Data("1\n2\n".utf8).write(to: file)
+        #expect(try Self.count(in: dir) == ChangeCount(files: 1, added: 1, removed: 0))
+        #expect(!FileManager.default.fileExists(atPath: ran.path))
+    }
 }
 #endif

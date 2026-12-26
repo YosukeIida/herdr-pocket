@@ -173,7 +173,7 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - ファイルは20MB（20,000,000バイト）まで．`file.write` は8MiBまでで追記もできない．そのため，最初の4MBを `<path>.part` に書き，残りをPythonのスクリプトで `machine.exec` から追記し，最後に名前を変える．このMacのhcで計測すると，乱数の20,000,000バイトが0.9秒で変化なく届いた．携帯の回線では計測していない．
 - Codexには，写真は今までどおり1件ずつ別のメッセージで送る．ファイルのパスは本文のメッセージに入れる．
 - Ultracodeのスイッチは `/effort ultracode on` か `off` を送る（Claude Code 2.1.284以降が必要）．Claude Codeのdocsによると，セッションの間だけ効き，effortは変わらない．そのためagentのプロセスごとに覚える．端末で切り替えた場合は反映されない．
-- Changesのピルは，repo全体について，HEADからのcommitしていない行数と，追跡していないファイルの行数を数える．`.herdr-pocket/` は除く．agentが止まったときと，チャットが画面に戻ったときに読む．
+- Changesのピルは，repo全体について，HEADからのcommitしていない行数と，追跡していないファイルの行数を数える．`.herdr-pocket/` は除く．agentが止まったときと，チャットが画面に戻ったときに読む．操作なしに実行するので，repository自身の設定が指定するコマンド（`core.fsmonitor`と`filter.*`）は使わない．Git LFSをrepositoryの設定だけで有効にしていると，変更したLFSのファイルの数え方がずれることがある．submoduleの中は見ない．
 - 36ptのボタンは44ptの範囲でタップを受ける．採らなかった方法: `contentShape(.circle.inset(by: -4))`．端末の画面から戻ると `+` が反応しなくなった（5回の起動のうち5回，iOS 27.3）．
 
 ## 未決定の問い
