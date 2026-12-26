@@ -166,7 +166,9 @@ final class AgentSwitchTests: XCTestCase {
         _ = shot("pane1")
         pane(app, 2).tap(); sleep(1)
         XCTAssertTrue(pane(app, 2).isSelected)
-        XCTAssertEqual(composer(app).value as? String ?? "", "")
+        let explore = app.textViews["Message Explore"]
+        XCTAssertTrue(explore.isHittable)
+        XCTAssertEqual(explore.value as? String ?? "", "")
         _ = shot("pane2")
         pane(app, 3).tap(); sleep(1)
         XCTAssertFalse(app.buttons["agentSwitch"].exists, "a shell has no chat")

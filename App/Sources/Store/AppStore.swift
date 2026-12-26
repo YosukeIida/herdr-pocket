@@ -98,6 +98,7 @@ final class AppStore {
     @ObservationIgnored private var restoringView = false
     @ObservationIgnored private var cachedPublicKey: String?
     private let defaults = UserDefaults.standard
+    private var ultracodeAgents = UserDefaults.standard.stringArray(forKey: "ultracodeAgents") ?? []
 
     init() {
         loadMachines()
@@ -512,11 +513,21 @@ final class AppStore {
         #endif
         _ = try await connectedClient().call("terminal.send", ["terminal": .string(address), "text": .string(text)], timeout: 15)
     }
-    func writeFile(_ path: String, _ data: Data) async throws {
+    func writeFile(_ path: String, _ data: Data, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         #if DEBUG
-        if Self.isDemo { try await demoWriteFile(); return }
+        if Self.isDemo { try await demoWriteFile(progress); return }
         #endif
-        _ = try await connectedClient().call("file.write", ["path": .string(path), "data": .string(data.base64EncodedString())], timeout: 60)
+        try await connectedClient().upload(data, to: path) { await progress($0) }
+    }
+
+    private func agentProcess(_ address: String) -> String {
+        "\(activeMachineID?.uuidString ?? "")/\(address)/\(terminals[address]?.raw["pid"].int ?? 0)"
+    }
+    func ultracode(_ address: String) -> Bool { ultracodeAgents.contains(agentProcess(address)) }
+    func setUltracode(_ address: String, _ on: Bool) {
+        let agent = agentProcess(address)
+        ultracodeAgents = Array((ultracodeAgents.filter { $0 != agent } + (on ? [agent] : [])).suffix(100))
+        defaults.set(ultracodeAgents, forKey: "ultracodeAgents")
     }
     func keys(_ address: String, _ keys: [String]) async throws {
         #if DEBUG

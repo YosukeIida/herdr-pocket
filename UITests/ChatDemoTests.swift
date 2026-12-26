@@ -8,6 +8,7 @@ final class ChatDemoTests: XCTestCase {
 
     private func launchChat(_ address: String = "t18", draft: String? = nil, _ extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .photos)
         if let draft { app.launchEnvironment["HERDR_DEBUG_DRAFT"] = draft }
         for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launchEnvironment["HERDR_DEMO"] = "1"
@@ -126,11 +127,22 @@ final class ChatDemoTests: XCTestCase {
     }
 
     private func assertChoices(_ app: XCUIApplication, enabled: Bool) {
-        for choice in ["Opus", "Sonnet", "Haiku", "Low", "Medium", "High", "Xhigh", "Max"] {
-            let row = app.buttons[choice]
-            XCTAssertTrue(row.exists, "no \(choice) in the model menu")
-            XCTAssertEqual(row.isEnabled, enabled, "\(choice) enabled: \(row.isEnabled)")
+        func check(_ ids: [String]) {
+            for id in ids {
+                let row = app.buttons[id]
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "no \(id) in the model sheet")
+                XCTAssertEqual(row.isEnabled, enabled, "\(id) enabled: \(row.isEnabled)")
+            }
         }
+        check(["model-claude-opus-5-6", "model-claude-fable-5-2", "model-claude-sonnet-5-6", "model-claude-haiku-5-5"])
+        tap(app, "link-Effort")
+        check(["effort-low", "effort-medium", "effort-high", "effort-xhigh", "effort-max"])
+        XCTAssertTrue(app.buttons["effort-medium"].isSelected, "the current effort is not checked")
+        screen("Model-Effort")
+        app.navigationBars["Effort"].buttons.firstMatch.tap(); sleep(1)
+        tap(app, "link-More models")
+        check(["model-claude-opus-5-5", "model-claude-sonnet-5-5"])
+        app.navigationBars["More models"].buttons.firstMatch.tap(); sleep(1)
     }
 
     /// Cells that wrap make their row taller; they don't run into the row below or the next column.
@@ -149,8 +161,8 @@ final class ChatDemoTests: XCTestCase {
         }
     }
 
-    func testMockScreens() throws {
-        var app = launchChat()
+    func testMockChatAndModel() throws {
+        let app = launchChat()
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(2)
         let failedFold = app.buttons.matching(NSPredicate(format: "identifier == 'fold' AND label CONTAINS 'failed'")).firstMatch
@@ -167,13 +179,19 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["260,410 of 500,000 tokens"].waitForExistence(timeout: 5), "no token counts")
         screen("Chat-Context")
         dismiss(app)
+        composer(app).tap()
         tap(app, "modelChip")
         screen("Chat-ModelMenu")
         assertChoices(app, enabled: true)
-        app.buttons["Sonnet"].tap(); sleep(1)
+        app.buttons["model-claude-sonnet-5-6"].tap(); sleep(1)
         XCTAssertTrue(app.staticTexts["/model sonnet"].waitForExistence(timeout: 5), "no /model command in the chat")
         screen("Chat-Switched")
-        sleep(5)
+    }
+
+    func testMockMenusAndTerminal() throws {
+        let app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
         tap(app, "agentMore")
         screen("Chat-More")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copy folder path'")).firstMatch.tap(); sleep(1)
@@ -193,11 +211,14 @@ final class ChatDemoTests: XCTestCase {
         screen("Terminal-Menu")
         dismiss(app)
         app.buttons["Show chat"].tap(); sleep(2)
-        app.buttons["Attach images"].tap(); sleep(8)
+        app.buttons["Add photos and files"].tap()
+        answerPhotos("Allow Full Access")
+        sleep(2)
         screen("Chat-Attach")
-        app.terminate()
+    }
 
-        app = launchChat()
+    func testMockTyping() throws {
+        let app = launchChat()
         let field = composer(app)
         XCTAssertTrue(field.waitForExistence(timeout: 20), "no composer")
         field.tap()
@@ -208,10 +229,10 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "not working")
         sleep(1)
         screen("Chat-Working")
-        app.terminate()
+    }
 
-        let photos = ["HERDR_DEBUG_ATTACH": "A,B"]
-        app = launchChat(draft: "The chart overlaps here, see the photos", photos)
+    func testMockImagesSent() throws {
+        let app = launchChat(draft: "The chart overlaps here, see the photos", ["HERDR_DEBUG_ATTACH": "A,B"])
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "attachment").element(boundBy: 1).waitForExistence(timeout: 20), "no attachments")
         sleep(1)
         screen("Chat-Attached")
@@ -221,9 +242,10 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "not working after the upload")
         sleep(2)
         screen("Chat-WorkingImages")
-        app.terminate()
+    }
 
-        app = launchChat(draft: "The chart overlaps here, see the photos", photos.merging(["HERDR_DEBUG_UPLOAD_FAIL": "1"]) { $1 })
+    func testMockUploadFailed() throws {
+        let app = launchChat(draft: "The chart overlaps here, see the photos", ["HERDR_DEBUG_ATTACH": "A,B", "HERDR_DEBUG_UPLOAD_FAIL": "1"])
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(1)
         app.buttons["Send"].tap()
@@ -231,15 +253,17 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertEqual(composerValue(app), "The chart overlaps here, see the photos", "draft not kept after the failed upload")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "attachment").count, 2, "images not kept after the failed upload")
         screen("Chat-UploadFailed")
-        app.terminate()
+    }
 
-        app = launchChat("t14")
+    func testMockWorking() throws {
+        let app = launchChat("t14")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(2)
+        composer(app).tap()
         tap(app, "modelChip")
         screen("Chat-ModelMenuBusy")
         assertChoices(app, enabled: true)
-        dismiss(app)
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
         tap(app, "contextRing")
         if !app.staticTexts["281,200 of 500,000 tokens"].waitForExistence(timeout: 3) { tap(app, "contextRing") }
         XCTAssertTrue(app.staticTexts["281,200 of 500,000 tokens"].waitForExistence(timeout: 5), "no token counts while working")
@@ -248,9 +272,10 @@ final class ChatDemoTests: XCTestCase {
         tap(app, "agentMore")
         screen("Chat-MoreBusy")
         dismiss(app)
-        app.terminate()
+    }
 
-        app = launchChat("t15")
+    func testMockBlocked() throws {
+        let app = launchChat("t15")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(3)
         screen("Chat-Blocked")
@@ -341,7 +366,7 @@ final class ChatDemoTests: XCTestCase {
         let app = launchWithClipboard([png.merging(text("words")) { $1 }], "t14")
         pasteFromMenu(app)
         assertComposer(app, images: 1, text: "words")
-        XCTAssertTrue(app.buttons["Attach images"].isEnabled, "no attaching while working")
+        XCTAssertTrue(app.buttons["Add photos and files"].isEnabled, "no attaching while working")
         app.buttons["Send"].tap()
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "not sent while working")
         assertComposer(app, images: 0, text: "")
@@ -351,15 +376,174 @@ final class ChatDemoTests: XCTestCase {
         let app = launchChat("t14")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(2)
+        composer(app).tap()
         tap(app, "modelChip")
-        app.buttons["Sonnet"].tap()
+        app.buttons["model-claude-sonnet-5-6"].tap()
         XCTAssertTrue(app.staticTexts["/model sonnet"].waitForExistence(timeout: 10), "no /model command in the chat")
+    }
+
+    func testComposerOpensOnFocusAndClosesAfter() throws {
+        let app = launchChat()
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        let chip = app.descendants(matching: .any).matching(identifier: "modelChip").firstMatch
+        XCTAssertFalse(chip.exists, "model shown before the box is focused")
+        XCTAssertEqual(app.buttons["Add photos and files"].frame.midY, app.buttons["Send"].frame.midY, accuracy: 1)
+        XCTAssertEqual(field.frame.midY, app.buttons["Send"].frame.midY, accuracy: 2)
+        screen("Composer-Compact")
+        field.tap()
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "no model after focusing the box")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "focus lost while the box opened")
+        sleep(1)
+        screen("Composer-Focused")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        XCTAssertTrue(chip.waitForNonExistence(timeout: 5), "box still open without the keyboard")
+    }
+
+    private func answerPhotos(_ choice: String) {
+        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.buttons[choice].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "photo access not asked")
+        button.tap()
+    }
+
+    func testAddWithoutPhotoAccess() throws {
+        let app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        app.buttons["Add photos and files"].tap()
+        answerPhotos("Don\u{2019}t Allow")
+        XCTAssertTrue(app.buttons["All photos"].waitForExistence(timeout: 5) && app.buttons["Files"].exists, "no pickers")
+        XCTAssertFalse(app.buttons["Recent photo 1"].waitForExistence(timeout: 2), "photos shown without access")
+        screen("Add-NoAccess")
+        app.buttons["All photos"].tap()
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "label CONTAINS 'Photo'")).firstMatch.waitForExistence(timeout: 15), "picker needs access")
+    }
+
+    func testAddRecentPhotos() throws {
+        let app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        app.buttons["Add photos and files"].tap()
+        answerPhotos("Allow Full Access")
+        let first = app.buttons["Recent photo 1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "no recent photos")
+        XCTAssertTrue(app.buttons["All photos"].exists && app.buttons["Files"].exists, "no pickers")
+        sleep(1)
+        screen("Add")
+        first.tap()
+        app.buttons["Recent photo 2"].tap()
+        XCTAssertTrue(first.isSelected, "photo not checked")
+        XCTAssertTrue(app.buttons["Add 2 photos"].waitForExistence(timeout: 5), "no Add button")
+        screen("Add-Picked")
+        app.buttons["Recent photo 2"].tap()
+        app.buttons["Add 1 photo"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "attachment").firstMatch.waitForExistence(timeout: 20), "photo not added")
+        assertComposer(app, images: 1, text: "")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "photo not sent")
+    }
+
+    func testAddFromTheSystemPickers() throws {
+        let app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        app.buttons["Add photos and files"].tap()
+        answerPhotos("Allow Full Access")
+        app.buttons["Files"].tap()
+        sleep(3)
+        screen("Add-Files")
+        app.buttons["Cancel"].firstMatch.tap()
+        app.buttons["All photos"].tap()
+        sleep(3)
+        screen("Add-Photos")
+        app.images.matching(NSPredicate(format: "label CONTAINS 'Photo'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "attachment").firstMatch.waitForExistence(timeout: 20), "photo not added")
+        XCTAssertTrue(app.navigationBars["Add to message"].waitForNonExistence(timeout: 5), "sheet still open")
+    }
+
+    func testFilesUpTo20MB() throws {
+        var app = launchChat("t18", draft: "Read this", ["HERDR_DEBUG_FILE": "20000000"])
+        XCTAssertTrue(app.staticTexts["Report 2026.pdf"].waitForExistence(timeout: 20), "file not added")
+        sleep(1)
+        screen("Chat-File")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10), "file not sent")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '-Report-2026.pdf'")).firstMatch.waitForExistence(timeout: 5), "no file name in the message")
+        app.terminate()
+        app = launchChat("t18", draft: "Read this", ["HERDR_DEBUG_FILE": "20000001"])
+        XCTAssertTrue(app.staticTexts["Report 2026.pdf not added"].waitForExistence(timeout: 20), "no toast for a file that is too large")
+        screen("Chat-FileTooLarge")
+        assertComposer(app, images: 0, text: "Read this")
+    }
+
+    func testUltracodeSwitch() throws {
+        let app = launchChat()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        composer(app).tap()
+        tap(app, "modelChip")
+        let ultracode = app.switches["ultracode"].firstMatch
+        XCTAssertTrue(ultracode.waitForExistence(timeout: 5), "no Ultracode switch")
+        func flip(to value: String) {
+            ultracode.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: ultracode)], timeout: 10)
+        }
+        if ultracode.value as? String == "1" { flip(to: "0") }
+        flip(to: "1")
+        screen("Model-Ultracode")
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts["/effort ultracode on"].waitForExistence(timeout: 5), "command not sent")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        composer(app).tap()
+        tap(app, "modelChip")
+        XCTAssertEqual(ultracode.value as? String, "1", "forgotten after a relaunch")
+        flip(to: "0")
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(app.staticTexts["/effort ultracode off"].waitForExistence(timeout: 5), "command not sent")
+    }
+
+    func testChangesPill() throws {
+        var app = launchChat()
+        let pill = app.descendants(matching: .any).matching(identifier: "changesPill").firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 20), "no Changes pill")
+        XCTAssertEqual(pill.label, "Changes, 102 lines added, 13 removed")
+        sleep(1)
+        XCTAssertLessThan(pill.frame.maxY, composer(app).frame.minY, "pill under the message box")
+        screen("Chat-Changes")
+        pill.tap()
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'Changes'")).firstMatch.waitForExistence(timeout: 5), "Changes not opened")
+        app.terminate()
+        app = launchChat("t14")
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "changesPill").firstMatch.exists, "pill shown while working")
+        app.terminate()
+        app = launchChat("t18", draft: nil, ["HERDR_DEBUG_FRESH": "1"])
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        sleep(2)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "changesPill").firstMatch.exists, "pill shown without changes")
+    }
+
+    func testFreshSessionOffersModels() throws {
+        let app = launchChat("t18", draft: nil, ["HERDR_DEBUG_FRESH": "1"])
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        composer(app).tap()
+        let chip = app.descendants(matching: .any).matching(identifier: "modelChip").firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "no model chip before the first message")
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Model Opus 5.6, effort Medium'"), evaluatedWith: chip)], timeout: 10)
+        screen("Fresh-Focused")
+        tap(app, "modelChip")
+        assertChoices(app, enabled: true)
+        screen("Fresh-ModelMenu")
+        app.buttons["model-claude-fable-5-2"].tap()
+        XCTAssertTrue(app.staticTexts["Model set to Fable 5.2"].waitForExistence(timeout: 10), "Fable not sent")
     }
 
     func testCodexListsComeUpInASheet() throws {
         let app = launchChat("t16")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
         sleep(2)
+        composer(app).tap()
         tap(app, "modelChip")
         XCTAssertTrue(app.staticTexts["Select Model and Effort"].waitForExistence(timeout: 10), "no model list")
         sleep(1)
@@ -398,6 +582,8 @@ final class ChatDemoTests: XCTestCase {
 
     private func openModes(_ app: XCUIApplication, showing title: String) {
         let button = app.buttons["Switch permission mode"]
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
+        if !button.exists { composer(app).tap() }
         XCTAssertTrue(button.waitForExistence(timeout: 20), "no mode button")
         wait(for: [expectation(for: NSPredicate(format: "value == %@ AND isEnabled == true", title), evaluatedWith: button)], timeout: 10)
         button.tap()

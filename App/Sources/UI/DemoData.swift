@@ -122,8 +122,10 @@ extension AppStore {
         }
     }
 
-    func demoWriteFile() async throws {
-        try await Task.sleep(for: .milliseconds(800))
+    func demoWriteFile(_ progress: @MainActor (Double) -> Void) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        progress(0.6)
+        try await Task.sleep(for: .milliseconds(400))
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_UPLOAD_FAIL"] == "1" { throw DemoError() }
     }
 
@@ -140,7 +142,8 @@ extension AppStore {
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
         if let list = Self.demoPicker[address] { return Self.demoLists[list] + "\n\n  enter select · esc back" }
         let mode = Self.demoModes[address] ?? .acceptEdits
-        return "❯ \n  \(mode == .manual || mode == .plan ? "⏸" : "⏵⏵") \(mode.rawValue) on (shift+tab to cycle)"
+        let banner = ProcessInfo.processInfo.environment["HERDR_DEBUG_FRESH"] == "1" ? "▝▜██████▀  Opus 5.6 with medium effort · Claude Team\n\n" : ""
+        return banner + "❯ \n  \(mode == .manual || mode == .plan ? "⏸" : "⏵⏵") \(mode.rawValue) on (shift+tab to cycle)"
     }
 
     func demoKeys(_ address: String, _ keys: [String]) throws {

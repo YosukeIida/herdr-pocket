@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "design-diagrams": {
+      "version": "0.2.0",
+      "source": "local",
+      "manifest_hash": "sha256:1a0bfe02025aa323d66bd6603063791b40ef6d17f7b91f3725165e7193069144",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {
+        "claude": [
+          "speckit.plan",
+          "speckit.analyze"
+        ]
+      },
+      "registered_skills": {
+        "claude": [
+          "speckit-plan",
+          "speckit-analyze"
+        ]
+      },
+      "installed_at": "2026-12-25T00:04:40.651169+00:00"
+    }
+  }
+}

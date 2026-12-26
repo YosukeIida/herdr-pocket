@@ -50,7 +50,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocalNetworkUsageDescription: "Herdr Pocket connects to your machines over SSH on your network."
-        NSCameraUsageDescription: "Herdr Pocket scans the pairing code that scripts/pair.sh shows on your machine."
+        NSCameraUsageDescription: "Herdr Pocket scans the pairing code that scripts/pair.sh shows on your machine, and takes photos you add to a message."
+        NSPhotoLibraryUsageDescription: "Herdr Pocket shows your recent photos so you can add them to a message."
         UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf, Geist-Italic.ttf, Geist-SemiBoldItalic.ttf, JetBrainsMono-Variable.ttf, JetBrainsMono-Italic-Variable.ttf, SymbolsNerdFont-Regular.ttf]
         ITSAppUsesNonExemptEncryption: false
     preBuildScripts:

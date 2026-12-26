@@ -23,6 +23,15 @@ final class HerdrUITests: XCTestCase {
         return row.exists && row.isHittable
     }
 
+    private func choose(_ item: String, in app: XCUIApplication) {
+        let more = app.buttons["agentMore"], button = app.buttons[item]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "no menu button")
+        more.tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "no \(item) in the menu")
+        sleep(1)
+        button.tap()
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
@@ -95,9 +104,7 @@ final class HerdrUITests: XCTestCase {
     func testFilesPreviewInQuickLook() throws {
         let env = ProcessInfo.processInfo.environment
         let app = launch(["HERDR_DEBUG_OPEN": try XCTUnwrap(env["HERDR_TEST_SPACE"])])
-        let files = app.buttons["Files"]
-        XCTAssertTrue(files.waitForExistence(timeout: 30), "no Files button in the space")
-        files.tap()
+        choose("Files", in: app)
         for folder in (env["HERDR_TEST_FILES_PATH"] ?? "").split(separator: "/") {
             let row = app.buttons[String(folder)]
             XCTAssertTrue(reveal(row, in: app), "no folder \(folder)")
@@ -127,9 +134,7 @@ final class HerdrUITests: XCTestCase {
     func testChangesShowDiff() throws {
         let env = ProcessInfo.processInfo.environment
         let app = launch(["HERDR_DEBUG_OPEN": try XCTUnwrap(env["HERDR_TEST_SPACE"])])
-        let changes = app.buttons["Changes"]
-        XCTAssertTrue(changes.waitForExistence(timeout: 30), "no Changes button in the space")
-        changes.tap()
+        choose("Changes", in: app)
         let row = app.buttons[try XCTUnwrap(env["HERDR_TEST_CHANGES_FILE"])]
         XCTAssertTrue(reveal(row, in: app), "file not listed as changed")
         shot(app, "changes-list")
@@ -149,7 +154,7 @@ final class HerdrUITests: XCTestCase {
         let text = try XCTUnwrap(env["HERDR_TEST_SEND_TEXT"]), expect = try XCTUnwrap(env["HERDR_TEST_SEND_EXPECT"])
         XCTAssertFalse(text.contains(expect), "the expected reply is part of the prompt")
         let app = launch(["HERDR_DEBUG_OPEN": try XCTUnwrap(env["HERDR_TEST_SEND_TERMINAL"])])
-        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        let field = app.descendants(matching: .any)["composer"]
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no composer")
         field.tap()
         field.typeText(text)
@@ -185,7 +190,7 @@ final class HerdrUITests: XCTestCase {
     /// Chat reads a Claude agent's transcript ($HERDR_TEST_TERMINAL); folds open on tap. Never sends anything.
     func testChatRendersAndFolds() throws {
         let app = launch(["HERDR_DEBUG_OPEN": ProcessInfo.processInfo.environment["HERDR_TEST_TERMINAL"] ?? "t1"])
-        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        let field = app.descendants(matching: .any)["composer"]
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no composer")
         sleep(4)
         shot(app, "chat-bottom")
@@ -217,10 +222,9 @@ final class HerdrUITests: XCTestCase {
         shot(app, "chat-earlier")
         // The view stays at the top, which now holds the older messages.
         XCTAssertNotEqual(app.staticTexts.allElementsBoundByIndex.filter(\.isHittable).prefix(3).map(\.label), first, "nothing was added above")
-        app.buttons["agentMore"].tap()
-        app.buttons["Files"].tap()
+        choose("Files", in: app)
         let entry = app.buttons[try XCTUnwrap(env["HERDR_TEST_ROOT_ENTRY"])]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30), "project root not listed")
+        XCTAssertTrue(reveal(entry, in: app), "project root not listed")
         shot(app, "agent-files")
     }
 

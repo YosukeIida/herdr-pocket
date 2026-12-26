@@ -326,3 +326,21 @@ enum ProgramGuess {
         return b.split(separator: ".").first.map(String.init) ?? b
     }
 }
+
+// MARK: Sheets
+
+struct SheetCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View { VStack(spacing: 0) { content }.background(HC.popover, in: .rect(cornerRadius: 26)) }
+}
+
+struct SheetDivider: View {
+    var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
+}
+
+struct SheetClose: ToolbarContent {
+    @Environment(\.dismiss) private var dismiss
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
+    }
+}
