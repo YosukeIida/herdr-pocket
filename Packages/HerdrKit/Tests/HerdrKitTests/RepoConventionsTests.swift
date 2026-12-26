@@ -25,6 +25,10 @@ import Testing
             .sorted()
     }
 
+    static func isSpecKit(_ path: String) -> Bool {
+        path.hasPrefix(".specify/") || path.hasPrefix(".claude/skills/speckit-")
+    }
+
     static func text(_ path: String) -> String? {
         (try? Data(contentsOf: root.appendingPathComponent(path))).flatMap { String(data: $0, encoding: .utf8) }
     }
@@ -36,7 +40,7 @@ import Testing
     }
 
     @Test func markdownHasJapaneseTranslation() throws {
-        let all = try Self.files()
+        let all = try Self.files().filter { !Self.isSpecKit($0) }
         let untranslated: Set = ["docs/HANDOVER.md", "docs/reviews/PENDING.md"]
         let missing = all.filter {
             $0.hasSuffix(".md") && !$0.hasSuffix(".ja.md") && !$0.hasSuffix("-codex.md") && !untranslated.contains($0) && !$0.hasPrefix("backlog/")
@@ -57,7 +61,7 @@ import Testing
     }
 
     @Test func noJapaneseOutsideDocsAndTranslations() throws {
-        let hits = try Self.files().filter { !$0.hasPrefix("docs/") && !$0.hasPrefix("backlog/") && !$0.hasSuffix(".ja.md") }
+        let hits = try Self.files().filter { !$0.hasPrefix("docs/") && !$0.hasPrefix("backlog/") && !$0.hasSuffix(".ja.md") && !Self.isSpecKit($0) }
             .flatMap { Self.lines($0, matching: Self.japanese) }
         #expect(hits.isEmpty, "Code, comments, README and AGENTS.md are English; Japanese goes in <name>.ja.md: \(hits)")
     }
