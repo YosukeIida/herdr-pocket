@@ -4,7 +4,22 @@ import Testing
 @testable import HerdrKit
 
 @Suite struct TranscriptScriptTests {
-    struct Read { var session: String; var next: Int; var entries: [ChatEntry] }
+    struct Read { var session: String; var next: Int; var entries: [ChatEntry]; var models: [ModelOption] }
+
+    @Test func aFirstReadListsTheModelsClaudeCodeOffers() throws {
+        let box = try Box.claude()
+        #expect(try box.read().models == [])
+        let cache = box.home.appendingPathComponent(".claude/cache/model-catalog")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data(#"{"catalog":{"config":{"models":[{"id":"claude-opus-5-6","description":"For complex work","section":"main"},{"id":"claude-opus-5-5","section":"overflow"}]}}}"#.utf8)
+            .write(to: cache.appendingPathComponent("a-cc.json"))
+        let models = [ModelOption(id: "claude-opus-5-6", detail: "For complex work"), ModelOption(id: "claude-opus-5-5", isMain: false)]
+        #expect(try box.read().models == models)
+        try box.write([#"{"type":"user","message":{"content":"hi"}}"#])
+        let first = try box.read()
+        #expect(first.models == models)
+        #expect(try box.read(session: first.session, offset: first.next).models == [])
+    }
 
     struct Box {
         let home: URL
@@ -48,7 +63,8 @@ import Testing
                 .split(separator: UInt8(ascii: "\n"))
             let head = try JSONValue.parse(Data(lines.removeFirst()))
             return Read(session: head["session"].string ?? "", next: head["next"].int ?? -1,
-                        entries: lines.compactMap { (try? JSONValue.parse(Data($0))).flatMap(ChatEntry.init(line:)) })
+                        entries: lines.compactMap { (try? JSONValue.parse(Data($0))).flatMap(ChatEntry.init(line:)) },
+                        models: (head["models"].array ?? []).compactMap(ModelOption.init))
         }
 
         func inOneReadAndInTwo(_ records: [String], splitAt split: Int) throws -> (one: [Read], two: [Read]) {

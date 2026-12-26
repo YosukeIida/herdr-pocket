@@ -128,6 +128,43 @@ import Testing
     }
 }
 
+@Suite struct ModelOptionTests {
+    private let options = ["claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001"].map { ModelOption(id: $0) }
+
+    @Test func theNewestOfAFamilyIsSentByItsAlias() {
+        #expect(options.map { $0.command(in: options) } == ["/model opus", "/model claude-opus-5-5", "/model haiku", "/model claude-haiku-4-5-20251001"])
+        #expect(ModelOption.unversioned.map { $0.command(in: ModelOption.unversioned) } == ["/model opus", "/model fable", "/model sonnet", "/model haiku"])
+    }
+
+    @Test func theRunningModelIsMarked() {
+        #expect(options.map { $0.isCurrent(SessionMeta(model: "claude-opus-5-5[1m]")) } == [false, true, false, false])
+        #expect(ModelOption(id: "claude-opus").isCurrent(SessionMeta(model: "claude-opus-5-6")))
+        #expect(!ModelOption(id: "claude-opus-5").isCurrent(SessionMeta(model: "claude-opus-5-6")))
+    }
+}
+
+@Suite struct ScreenMetaTests {
+    private let banner = """
+     ▐▛███▛█   Claude Code v2.1.358
+    ▝▜██████▀  Opus 5.6 with medium effort · Claude Team
+     ▝▝   ▝▝   ~/webapp
+    """
+
+    @Test func readsTheModelBeforeTheFirstReply() {
+        #expect(SessionMeta(onScreen: banner) == SessionMeta(model: "Opus 5.6", effort: "medium"))
+        #expect(SessionMeta(onScreen: banner)?.modelName == "Opus 5.6")
+        #expect(SessionMeta(onScreen: "▝▜██████▀  Haiku 5.5 · Claude Team") == SessionMeta(model: "Haiku 5.5"))
+    }
+
+    @Test func aSwitchBelowTheBannerWins() {
+        #expect(SessionMeta(onScreen: banner + "\n  ⎿  Set model to Fable 5.2 and saved as your default for new sessions")?.model == "Fable 5.2")
+    }
+
+    @Test func aScreenWithoutEitherHasNoModel() {
+        #expect(SessionMeta(onScreen: "❯ use Opus 5.6 with medium effort") == nil)
+    }
+}
+
 @Suite struct PermissionModeTests {
     private let manual = "❯ \n  ⏸ manual mode on\n"
     private let edits = "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)\n"

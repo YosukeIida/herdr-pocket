@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 import HerdrKit
 
 /// An agent's conversation as native messages, read from its transcript.
@@ -15,9 +14,11 @@ struct ChatView: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var pinned = true
     @State private var landed = false
+    @State private var showChanges = false
 
     /// What changes the bottom of the chat.
-    private struct BottomKey: Equatable { var revision: Int; var working: Bool; var blocked: Bool }
+    private struct BottomKey: Equatable { var revision: Int; var working: Bool; var blocked: Bool; var changes: ChangeCount? }
+    private struct ChangesKey: Equatable { var reading: Bool; var lastTurn: Int?; var steps: Int? }
     static let turnPage = 30
 
     var body: some View {
@@ -28,7 +29,7 @@ struct ChatView: View {
             // rows when a send changes the composer and the last turn at once (the
             // chat went blank until scrolled). Eager rows can't; `shown` caps the cost.
             VStack(alignment: .leading, spacing: 18) {
-                content(working: att == .working)
+                content(working: att == .working, blocked: att == .blocked)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -49,7 +50,7 @@ struct ChatView: View {
             }
             pinned = atBottom
         }
-        .onChange(of: BottomKey(revision: model.revision, working: att == .working, blocked: att == .blocked)) { _, _ in
+        .onChange(of: BottomKey(revision: model.revision, working: att == .working, blocked: att == .blocked, changes: model.changes)) { _, _ in
             if pinned { position.scrollTo(edge: .bottom) }
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
@@ -60,11 +61,16 @@ struct ChatView: View {
                 if att == .blocked { BlockedCard(address: address, onScreen: onScreen) }
                 ChatComposer(address: address, working: att == .working, blocked: att == .blocked, model: model, onScreen: onScreen)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.bottom, 6)
             .background(alignment: .bottom) { HC.canvas.ignoresSafeArea(edges: .bottom).frame(height: 16) }
         }
         .onChange(of: onScreen, initial: true) { _, on in if on { model.start(store: store) } else { model.stop() } }
+        .task(id: ChangesKey(reading: onScreen && scenePhase == .active && store.phase == .connected && att != .working,
+                             lastTurn: model.turns.last?.id, steps: model.turns.last?.steps.count)) {
+            if onScreen, scenePhase == .active, store.phase == .connected, att != .working { await model.readChanges(store: store) }
+        }
+        .sheet(isPresented: $showChanges) { ChangesSheet(folder: rec?.cwd ?? "") }
         .onDisappear { model.stop() }
         .onChange(of: rec?.statusWord) { _, _ in model.nudge() }
         .onChange(of: rec?.turn) { _, _ in model.nudge() }
@@ -72,7 +78,7 @@ struct ChatView: View {
         .onChange(of: scenePhase) { _, p in if p == .active { model.nudge() } }
     }
 
-    @ViewBuilder private func content(working: Bool) -> some View {
+    @ViewBuilder private func content(working: Bool, blocked: Bool) -> some View {
         switch model.phase {
         case .loading where model.turns.isEmpty:
             HStack(spacing: 10) { ProgressView(); Text("Reading the conversation…").foregroundStyle(HC.muted) }
@@ -107,6 +113,7 @@ struct ChatView: View {
                 TurnView(turn: turn, isLast: turn.id == model.turns.last?.id, working: working)
             }
             if working { WorkingRow(since: model.turns.last?.startedAt) }
+            if !working, !blocked, let changes = model.changes, changes.files > 0 { ChangesPill(changes: changes) { showChanges = true } }
             if model.stale {
                 Label("Couldn't refresh. This may be out of date; retrying.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                     .font(HF.ui(12.5)).foregroundStyle(HC.dim).frame(maxWidth: .infinity)
@@ -256,6 +263,43 @@ private struct WorkingRow: View {
         }
         .foregroundStyle(HC.working)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private extension View {
+    // Why not contentShape(inset(by: -4)): after a trip to the terminal page, taps on such a button did nothing (iOS 27.3).
+    func reach44() -> some View { padding(4).contentShape(.rect).padding(-4) }
+}
+
+private struct ChangesPill: View {
+    let changes: ChangeCount
+    let open: () -> Void
+
+    var body: some View {
+        let files = "\(changes.files) file\(changes.files == 1 ? "" : "s")"
+        let counted = changes.added + changes.removed > 0
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Text("Changes").font(HF.ui(13.5, .semibold)).foregroundStyle(HC.fg)
+                HC.border.frame(width: 1, height: 18)
+                if counted {
+                    HStack(spacing: 6) {
+                        Text("+\(changes.added)").foregroundStyle(HC.connected)
+                        Text("\u{2212}\(changes.removed)").foregroundStyle(HC.blocked)
+                    }
+                } else {
+                    Text(files).foregroundStyle(HC.muted)
+                }
+            }
+            .font(HF.ui(13.5)).monospacedDigit().lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(HC.popover, in: .capsule)
+            .reach44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Changes, \(counted ? "\(changes.added) lines added, \(changes.removed) removed" : files)")
+        .accessibilityIdentifier("changesPill")
     }
 }
 
@@ -603,155 +647,194 @@ private struct ChatComposer: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
-    @State private var images: [Attachment] = []
-    @State private var picked: [PhotosPickerItem] = []
+    @State private var attachments: [Attachment] = []
+    @State private var reading = 0
     @State private var pending: Action?
+    @State private var focused = false
+    @State private var showAdd = false
     @State private var showPicker = false
     @State private var showModes = false
+    @State private var showModels = false
     @State private var mode: PermissionMode?
     @State private var sawBypass = false
 
     struct Attachment: Identifiable {
         let id = UUID()
-        let jpeg: Data
-        let preview: UIImage
+        let data: Data
+        let preview: UIImage?
+        var name: String?
         var path: String?
+        var sent = 0.0
         var failed = false
     }
 
     enum Action { case message, command }
 
     private var sending: Bool { pending == .message }
-    private var loading: Bool { !picked.isEmpty }
-    private var takesImages: Bool { pending == nil && !loading }
+    private var loading: Bool { reading > 0 }
+    private var takesAttachments: Bool { pending == nil && !loading }
 
     var body: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let claude = store.programKey(of: address) == "claude"
         let codex = store.programKey(of: address) == "codex"
+        let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
         VStack(alignment: .leading, spacing: 0) {
-            if !images.isEmpty {
+            if !attachments.isEmpty {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 10) { ForEach(images) { thumbnail($0) } }
+                    HStack(spacing: 10) { ForEach(attachments) { thumbnail($0) } }
                         .padding(.top, 7).padding(.horizontal, 7).padding(.bottom, 10)
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
             }
-            ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $draft,
-                          takesImages: takesImages, onScreen: onScreen) { $0.forEach(add) }
-                .padding(.top, 4).padding(.horizontal, 6).padding(.bottom, 10)
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, matching: .images) {
-                    Image(systemName: "plus").font(.system(size: 16, weight: .medium))
-                        .frame(width: 38, height: 38)
-                        .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(HC.fg)
-                .disabled(!takesImages)
-                .opacity(takesImages ? 1 : 0.4)
-                .accessibilityLabel("Attach images")
-                if claude {
-                    Button { showModes = true } label: {
-                        Group {
-                            if let mode { Image(systemName: mode.symbol).font(.system(size: 15, weight: .medium)) }
-                            else { Text("⇧⇥").font(HF.mono(14, .medium)) }
+                if !expanded { attachButton }
+                ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $draft, focused: $focused,
+                              takesImages: takesAttachments, onScreen: onScreen) { $0.forEach(add) }
+                    .padding(.top, expanded ? 4 : 0).padding(.horizontal, 4).padding(.bottom, expanded ? 20 : 0)
+                if !expanded { sendButton(empty: empty) }
+            }
+            if expanded {
+                HStack(spacing: 8) {
+                    attachButton
+                    if claude {
+                        Button { showModes = true } label: {
+                            Group {
+                                if let mode { Image(systemName: mode.symbol).font(.system(size: 15, weight: .medium)) }
+                                else { Text("⇧⇥").font(HF.mono(14, .medium)) }
+                            }
+                            .frame(width: 36, height: 36)
+                            .background(HC.fieldButton, in: .circle)
+                            .reach44()
                         }
-                        .frame(width: 38, height: 38)
-                        .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
-                        .contentShape(.circle)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(HC.fg)
+                        .disabled(blocked || pending != nil)
+                        .opacity(blocked ? 0.4 : 1)
+                        .accessibilityLabel("Switch permission mode")
+                        .accessibilityValue(mode?.title ?? "")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(HC.fg)
-                    .disabled(blocked || pending != nil)
-                    .opacity(blocked ? 0.4 : 1)
-                    .accessibilityLabel("Switch permission mode")
-                    .accessibilityValue(mode?.title ?? "")
-                    .sheet(isPresented: $showModes) { ModeSheet(mode: mode, refusal: refusal, choose: switchMode) }
-                }
-                if codex {
-                    Button { openPicker("/permissions") } label: {
-                        Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium))
-                            .frame(width: 38, height: 38)
-                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(HC.fg)
-                    .disabled(blocked || pending != nil)
-                    .opacity(blocked ? 0.4 : 1)
-                    .accessibilityLabel("Change permissions")
-                }
-                if let meta = model.meta, meta.modelName != nil {
-                    ModelChip(meta: meta, claude: claude, blocked: blocked, pending: pending != nil, choose: command) { openPicker("/model") }
-                }
-                Spacer(minLength: 0)
-                if working && empty {
-                    Button(action: stop) {
-                        RoundedRectangle(cornerRadius: 3).fill(HC.blocked).frame(width: 13, height: 13)
-                            .frame(width: 38, height: 38)
-                            .overlay(Circle().strokeBorder(HC.border, lineWidth: 1))
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Stop")
-                } else {
-                    Button(action: send) {
-                        Group {
-                            if sending { ProgressView().tint(HC.accentFg) }
-                            else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
+                    if codex {
+                        Button { openPicker("/permissions") } label: {
+                            Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium))
+                                .frame(width: 36, height: 36)
+                                .background(HC.fieldButton, in: .circle)
+                                .reach44()
                         }
-                        .frame(width: 38, height: 38)
-                        .background(HC.accent, in: .circle)
-                        .contentShape(.circle)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(HC.fg)
+                        .disabled(blocked || pending != nil)
+                        .opacity(blocked ? 0.4 : 1)
+                        .accessibilityLabel("Change permissions")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(HC.accentFg)
-                    .disabled(pending != nil || loading || empty)
-                    .opacity((empty || loading) && !sending ? 0.4 : 1)
-                    .accessibilityLabel("Send")
+                    if claude || codex {
+                        ModelChip(meta: model.meta ?? SessionMeta()) { if claude { showModels = true } else { openPicker("/model") } }
+                            .disabled(codex && (blocked || pending != nil))
+                    }
+                    Spacer(minLength: 0)
+                    sendButton(empty: empty)
                 }
             }
         }
         .padding(10)
-        .glassEffect(.regular.tint(HC.raised), in: .rect(cornerRadius: 29))
+        .background(HC.field, in: .rect(cornerRadius: 28))
+        .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+        .padding(.horizontal, expanded ? 0 : 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .animation(.smooth(duration: 0.2), value: expanded)
+        .sheet(isPresented: $showAdd) { AddSheet(onPhotos: addPhotos, onFiles: addFiles) }
+        .sheet(isPresented: $showModels) {
+            ModelSheet(meta: model.meta ?? SessionMeta(), models: model.models, ultracode: store.ultracode(address),
+                       blocked: blocked, pending: pending != nil, choose: command, setUltracode: setUltracode)
+        }
+        .sheet(isPresented: $showModes) { ModeSheet(mode: mode, refusal: refusal, choose: switchMode) }
         .task(id: claude && onScreen && scenePhase == .active) { if claude, onScreen, scenePhase == .active { await watchMode() } }
         .onChange(of: mode) { _, new in if new == .bypass { sawBypass = true } }
         .sheet(isPresented: $showPicker, onDismiss: closePicker) { PickerSheet(address: address) }
-        .onChange(of: picked) { _, items in
-            guard !items.isEmpty else { return }
-            Task {
-                for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { add(image) }
-                }
-                picked = []
-            }
-        }
         .onAppear {
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
             // UI tests: a ready draft, so Send can be tapped with no keyboard up.
             if let d = env["HERDR_DEBUG_DRAFT"], draft.isEmpty { draft = d }
-            if let codes = env["HERDR_DEBUG_ATTACH"], images.isEmpty {
+            if let codes = env["HERDR_DEBUG_ATTACH"], attachments.isEmpty {
                 codes.split(separator: ",").enumerated().forEach { add(Self.debugImage(String($1), $0)) }
+            }
+            if let bytes = env["HERDR_DEBUG_FILE"].flatMap(Int.init), attachments.isEmpty {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("Report 2026.pdf")
+                try? Data(count: bytes).write(to: url)
+                addFiles([url])
             }
             #endif
         }
     }
 
+    private var attachButton: some View {
+        Button { showAdd = true } label: {
+            Image(systemName: "plus").font(.system(size: 16, weight: .medium))
+                .frame(width: 36, height: 36)
+                .background(HC.fieldButton, in: .circle)
+                .reach44()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(HC.fg)
+        .disabled(!takesAttachments)
+        .opacity(takesAttachments ? 1 : 0.4)
+        .accessibilityLabel("Add photos and files")
+    }
+
+    @ViewBuilder private func sendButton(empty: Bool) -> some View {
+        if working && empty {
+            Button(action: stop) {
+                RoundedRectangle(cornerRadius: 3).fill(HC.blocked).frame(width: 13, height: 13)
+                    .frame(width: 36, height: 36)
+                    .background(HC.fieldButton, in: .circle)
+                    .reach44()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop")
+        } else {
+            Button(action: send) {
+                Group {
+                    if sending { ProgressView().tint(HC.accentFg) }
+                    else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
+                }
+                .frame(width: 36, height: 36)
+                .background(empty || loading ? HC.fieldButton : HC.accent, in: .circle)
+                .reach44()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(empty || loading ? HC.dim : HC.accentFg)
+            .disabled(pending != nil || loading || empty)
+            .accessibilityLabel("Send")
+        }
+    }
+
     private func thumbnail(_ a: Attachment) -> some View {
-        Image(uiImage: a.preview).resizable().scaledToFill()
-            .frame(width: 56, height: 56)
+        Group {
+            if let preview = a.preview {
+                Image(uiImage: preview).resizable().scaledToFill().frame(width: 56, height: 56)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc").font(.system(size: 18, weight: .medium)).foregroundStyle(HC.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.name ?? "File").font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg).truncationMode(.middle)
+                        Text(a.data.count.formatted(.byteCount(style: .file))).font(HF.ui(12)).foregroundStyle(HC.muted)
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(width: 184, height: 56, alignment: .leading)
+                .background(HC.fieldButton)
+            }
+        }
             .clipShape(.rect(cornerRadius: 12))
             .overlay(alignment: .bottom) {
                 if sending && !a.failed {
                     Capsule().fill(.black.opacity(0.4)).frame(height: 4)
-                        .overlay(alignment: .leading) { Capsule().fill(HC.fg).frame(width: a.path == nil ? 0 : 44, height: 4) }
+                        .overlay(alignment: .leading) { Capsule().fill(HC.fg).scaleEffect(x: a.sent, anchor: .leading) }
                         .padding(6)
-                        .animation(.smooth, value: a.path)
+                        .animation(.smooth, value: a.sent)
                 }
             }
             .overlay {
@@ -762,7 +845,7 @@ private struct ChatComposer: View {
             }
             .overlay(alignment: .topTrailing) {
                 if !sending {
-                    Button { images.removeAll { $0.id == a.id } } label: {
+                    Button { attachments.removeAll { $0.id == a.id } } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .heavy))
                             .foregroundStyle(HC.background)
                             .frame(width: 22, height: 22)
@@ -772,7 +855,7 @@ private struct ChatComposer: View {
                     }
                     .buttonStyle(.plain)
                     .offset(x: 17, y: -17)
-                    .accessibilityLabel("Remove image")
+                    .accessibilityLabel("Remove \(a.name ?? "image")")
                 }
             }
             .accessibilityElement(children: .contain)
@@ -790,45 +873,81 @@ private struct ChatComposer: View {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         guard let preview = UIImage(data: jpeg) else { return }
-        images.append(Attachment(jpeg: jpeg, preview: preview))
+        attachments.append(Attachment(data: jpeg, preview: preview))
+    }
+
+    private func addPhotos(_ photos: [AddSheet.Photo]) {
+        reading += 1
+        Task {
+            var missed = 0
+            for photo in photos { if let image = await photo() { add(image) } else { missed += 1 } }
+            reading -= 1
+            if missed > 0 { store.toast("\(missed == 1 ? "A photo" : "\(missed) photos") could not be loaded", level: "error") }
+        }
+    }
+
+    private func addFiles(_ urls: [URL]) {
+        reading += 1
+        Task {
+            for url in urls {
+                do {
+                    let data = try await Task.detached { try Self.contents(of: url) }.value
+                    attachments.append(Attachment(data: data, preview: nil, name: url.lastPathComponent))
+                } catch {
+                    store.toast("\(url.lastPathComponent) not added", body: error.localizedDescription, level: "error")
+                }
+            }
+            reading -= 1
+        }
+    }
+
+    private nonisolated static func contents(of url: URL) throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= FileUpload.maxBytes else {
+            throw HerdrError(kind: "too_large", message: "It is \(size.formatted(.byteCount(style: .file))). Files up to \(FileUpload.maxBytes.formatted(.byteCount(style: .file))) can be added")
+        }
+        return try Data(contentsOf: url)
     }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let batch = Set(images.map(\.id))
+        let batch = Set(attachments.map(\.id))
         guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading else { return }
         pending = .message
         Task {
             do {
-                if images.contains(where: { $0.path == nil }) {
+                if attachments.contains(where: { $0.path == nil }) {
                     guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty else { throw HerdrError(kind: "no_folder", message: "The agent's folder is not known yet") }
                     let folder = (cwd.hasSuffix("/") ? String(cwd.dropLast()) : cwd) + "/.herdr-pocket/attachments"
-                    for i in images.indices where images[i].path == nil {
-                        let path = "\(folder)/\(UUID().uuidString.prefix(8).lowercased()).jpg"
-                        images[i].failed = false
-                        do { try await store.writeFile(path, images[i].jpeg) } catch { images[i].failed = true; throw error }
-                        images[i].path = path
+                    for i in attachments.indices where attachments[i].path == nil {
+                        let id = UUID().uuidString.prefix(8).lowercased()
+                        let path = "\(folder)/\(attachments[i].name.map { FileUpload.name($0, id: id) } ?? "\(id).jpg")"
+                        attachments[i].failed = false
+                        do { try await store.writeFile(path, attachments[i].data) { attachments[i].sent = $0 } }
+                        catch { attachments[i].failed = true; attachments[i].sent = 0; throw error }
+                        attachments[i].sent = 1
+                        attachments[i].path = path
                     }
                 }
                 if store.programKey(of: address) == "codex" {
                     // Codex takes a path as an image only when it is all that is pasted, and quoted if the folder has a space.
-                    for image in images where batch.contains(image.id) {
+                    for image in attachments where batch.contains(image.id) && image.name == nil {
                         guard let path = image.path else { continue }
                         try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'")
-                        images.removeAll { $0.id == image.id }
+                        attachments.removeAll { $0.id == image.id }
                     }
-                    if !text.isEmpty { try await store.send(address, text: text) }
-                } else {
-                    let paths = images.filter { batch.contains($0.id) }.compactMap(\.path)
-                    try await store.send(address, text: (paths + (text.isEmpty ? [] : [text])).joined(separator: "\n"))
                 }
+                let message = attachments.filter { batch.contains($0.id) }.compactMap(\.path) + (text.isEmpty ? [] : [text])
+                if !message.isEmpty { try await store.send(address, text: message.joined(separator: "\n")) }
                 if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
-                images.removeAll { batch.contains($0.id) }
+                attachments.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
-                if images.contains(where: \.failed) {
-                    store.toast("Not sent", body: "An image could not be written to \(store.machineTitle). Your text and images are still in the box.", level: "error")
+                if attachments.contains(where: \.failed) {
+                    store.toast("Not sent", body: "An attachment could not be written to \(store.machineTitle). Your text and attachments are still in the box.", level: "error")
                 } else {
                     store.toast("Not sent", body: "\(error.localizedDescription). Your text is still in the box.", level: "error")
                 }
@@ -848,6 +967,21 @@ private struct ChatComposer: View {
                 model.assume(assumed)
                 store.toast(title, body: "New Claude Code sessions start with it too.")
             } catch {
+                store.toast("Not sent", body: error.localizedDescription, level: "error")
+            }
+            pending = nil
+        }
+    }
+
+    private func setUltracode(_ on: Bool) {
+        guard pending == nil, answered() else { return }
+        pending = .command
+        Task {
+            do {
+                try await store.send(address, text: "/effort ultracode \(on ? "on" : "off")")
+                store.setUltracode(address, on)
+            } catch {
+                showModels = false
                 store.toast("Not sent", body: error.localizedDescription, level: "error")
             }
             pending = nil
@@ -901,7 +1035,10 @@ private struct ChatComposer: View {
         while !Task.isCancelled {
             if pending == nil {
                 let screen = try? await store.read(address, lines: 0)
-                if pending == nil, !Task.isCancelled { mode = screen.flatMap(PermissionMode.init(onScreen:)) }
+                if pending == nil, !Task.isCancelled {
+                    mode = screen.flatMap(PermissionMode.init(onScreen:))
+                    if model.meta?.model == nil, let shown = screen.flatMap(SessionMeta.init(onScreen:)) { model.assume(shown.merged(model.meta ?? SessionMeta())) }
+                }
             }
             try? await Task.sleep(for: .seconds(3))
         }
@@ -1036,18 +1173,25 @@ private struct ModeSheet: View {
     let choose: (PermissionMode) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var modes: [PermissionMode] { [.manual, .acceptEdits, .plan, .auto] + (mode == .bypass ? [.bypass] : []) }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach([.manual, .acceptEdits, .plan, .auto] + (mode == .bypass ? [.bypass] : []), id: \.self, content: row)
+                SheetCard {
+                    ForEach(modes, id: \.self) { m in
+                        if m != .manual { SheetDivider() }
+                        row(m)
+                    }
                 }
-                .padding(.horizontal, 16)
+                .padding(16)
             }
             .background(HC.canvas)
             .navigationTitle("Mode")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetClose() }
         }
+        .tint(HC.fg)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -1058,16 +1202,16 @@ private struct ModeSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: m.symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(m.title).font(HF.ui(15.5, .medium))
-                    Text(refused?.reason ?? m.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
+                    Text(m.title).font(HF.ui(17, .medium))
+                    Text(refused?.reason ?? m.detail).font(HF.ui(14)).foregroundStyle(HC.muted)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if m == mode { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)) }
+                if m == mode { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
             }
             .foregroundStyle(HC.fg)
-            .padding(.vertical, 10)
-            .frame(minHeight: 60)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: 72)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -1155,70 +1299,149 @@ private struct PickerSheet: View {
 
 private struct ModelChip: View {
     let meta: SessionMeta
-    let claude: Bool
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                Text(meta.modelName ?? "Model").font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
+                if let e = meta.effort { Text(effortName(e)).font(HF.ui(13.5)).foregroundStyle(HC.muted) }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(HC.fieldButton, in: .capsule)
+            .reach44()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Model \(meta.modelName ?? "unknown")\(meta.effort.map { ", effort \(effortName($0))" } ?? "")")
+        .accessibilityIdentifier("modelChip")
+    }
+}
+
+private func effortName(_ e: String) -> String { e.capitalized }
+
+private struct ModelSheet: View {
+    let meta: SessionMeta
+    let models: [ModelOption]
+    let ultracode: Bool
     let blocked: Bool
     let pending: Bool
     let choose: (String, SessionMeta, String) -> Void
-    let pick: () -> Void
+    let setUltracode: (Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
 
-    static let models = ["Opus", "Sonnet", "Haiku"]
-    static let efforts = ["low", "medium", "high", "xhigh", "max"]
+    private static let efforts = ["low", "medium", "high", "xhigh", "max"]
+
+    private enum Page: Hashable { case effort, more }
 
     var body: some View {
-        let name = meta.modelName ?? ""
-        Group {
-            if claude { menu(name) } else {
-                Button(action: pick) { chip(name) }.buttonStyle(.plain).disabled(blocked || pending)
-            }
-        }
-        .accessibilityLabel("Model \(name)\(meta.effort.map { ", effort \(Self.effortName($0))" } ?? "")")
-        .accessibilityIdentifier("modelChip")
-    }
-
-    private func menu(_ name: String) -> some View {
-        Menu {
-            Section("Model") {
-                ForEach(Self.models, id: \.self) { m in
-                    row(m, on: name.hasPrefix(m)) { choose("/model \(m.lowercased())", SessionMeta(model: m), "Model set to \(m)") }
-                }
-            }
-            Section("Effort") {
-                ForEach(Self.efforts, id: \.self) { e in
-                    row(Self.effortName(e), on: meta.effort == e) { choose("/effort \(e)", SessionMeta(effort: e), "Effort set to \(Self.effortName(e))") }
-                }
-            }
-            Section {
-                if blocked {
-                    Text("Available after you answer the agent.")
-                } else {
-                    Button {} label: {
-                        Text("Sends /model or /effort to the agent.")
-                        Text("Claude Code also keeps it as the default for new sessions.")
+        let older = models.filter { !$0.isMain }
+        NavigationStack {
+            page("Model", note: blocked ? "Available after you answer the agent."
+                : "Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions.") {
+                SheetCard { rows(models.filter(\.isMain)) }
+                SheetCard { link("Effort", value: meta.effort.map(effortName), to: .effort) }
+                VStack(alignment: .leading, spacing: 8) {
+                    SheetCard {
+                        Toggle("Ultracode", isOn: Binding(get: { ultracode }, set: setUltracode))
+                            .font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                            .tint(HC.accent)
+                            .padding(.horizontal, 20).padding(.vertical, 12)
+                            .frame(minHeight: 52)
+                            .disabled(blocked || pending)
+                            .opacity(blocked || pending ? 0.5 : 1)
+                            .accessibilityIdentifier("ultracode")
                     }
-                    .disabled(true)
+                    caption("For large tasks, in this session only. Not available on older models. Shows what this app last set.")
+                }
+                if !older.isEmpty { SheetCard { link("More models", value: nil, to: .more) } }
+            }
+            .toolbar { SheetClose() }
+            .navigationDestination(for: Page.self) { target in
+                switch target {
+                case .effort:
+                    page("Effort", note: "Higher effort gives more thorough responses, but takes longer and uses your limits faster.") {
+                        SheetCard {
+                            ForEach(Self.efforts, id: \.self) { e in
+                                if e != Self.efforts.first { SheetDivider() }
+                                row(effortName(e), detail: "", on: meta.effort == e, id: "effort-\(e)") {
+                                    choose("/effort \(e)", SessionMeta(effort: e), "Effort set to \(effortName(e))")
+                                }
+                            }
+                        }
+                    }
+                case .more:
+                    page("More models", note: nil) { SheetCard { rows(older) } }
                 }
             }
-        } label: { chip(name) }
-        .menuOrder(.fixed)
-    }
-
-    private func chip(_ name: String) -> some View {
-        HStack(spacing: 5) {
-            Text(name).font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
-            if let e = meta.effort { Text("· \(Self.effortName(e))").font(HF.ui(13.5)).foregroundStyle(HC.muted) }
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(HC.muted)
         }
-        .lineLimit(1)
-        .padding(.horizontal, 12)
-        .frame(height: 36)
-        .overlay(Capsule().strokeBorder(HC.border, lineWidth: 1))
-        .contentShape(.capsule)
+        .tint(HC.fg)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
-    private func row(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Toggle(title, isOn: Binding(get: { on }, set: { _ in if !on { action() } }))
-            .disabled(blocked || pending)
+    private func page(_ title: String, note: String?, @ViewBuilder _ content: () -> some View) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                content()
+                if let note { caption(note) }
+            }
+            .padding(16)
+        }
+        .background(HC.canvas)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    static func effortName(_ e: String) -> String { e.capitalized }
+    private func caption(_ text: String) -> some View {
+        Text(text).font(HF.ui(13.5)).foregroundStyle(HC.muted).padding(.horizontal, 20)
+    }
+
+    private func rows(_ options: [ModelOption]) -> some View {
+        ForEach(options) { m in
+            if m.id != options.first?.id { SheetDivider() }
+            row(m.name, detail: m.detail, on: m.isCurrent(meta), id: "model-\(m.id)") {
+                choose(m.command(in: models), SessionMeta(model: m.id), "Model set to \(m.name)")
+            }
+        }
+    }
+
+    private func row(_ title: String, detail: String, on: Bool, id: String, _ action: @escaping () -> Void) -> some View {
+        Button { dismiss(); if !on { action() } } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                    if !detail.isEmpty { Text(detail).font(HF.ui(14)).foregroundStyle(HC.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if on { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: detail.isEmpty ? 52 : 72)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(blocked || pending)
+        .opacity(blocked || pending ? 0.5 : 1)
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func link(_ title: String, value: String?, to target: Page) -> some View {
+        NavigationLink(value: target) {
+            HStack(spacing: 12) {
+                Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                Spacer(minLength: 0)
+                if let value { Text(value).font(HF.ui(16)).foregroundStyle(HC.muted) }
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: 52)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("link-\(title)")
+    }
 }

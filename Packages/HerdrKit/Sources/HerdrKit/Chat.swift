@@ -143,6 +143,33 @@ public enum PermissionMode: String, CaseIterable, Sendable {
     }
 }
 
+public struct ModelOption: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let detail: String
+    public let isMain: Bool
+    public var name: String { SessionMeta(model: id).modelName ?? id }
+    private var family: Substring { id.split(separator: "-").dropFirst().first ?? id[...] }
+
+    public init(id: String, detail: String = "", isMain: Bool = true) { self.id = id; self.detail = detail; self.isMain = isMain }
+
+    public init?(_ v: JSONValue) {
+        guard let id = v["id"].string, id.hasPrefix("claude-") else { return nil }
+        self.init(id: id, detail: v["detail"].string ?? "", isMain: v["main"].bool ?? false)
+    }
+
+    public static let unversioned = ["opus", "fable", "sonnet", "haiku"].map { ModelOption(id: "claude-\($0)") }
+
+    /// The alias keeps the user's default on the newest version; only an older model needs its full id.
+    public func command(in options: [ModelOption]) -> String {
+        "/model \(options.first { $0.family == family }?.id == id ? String(family) : id)"
+    }
+
+    public func isCurrent(_ meta: SessionMeta) -> Bool {
+        guard let current = meta.modelName else { return false }
+        return current == name || current.hasPrefix(name + " ")
+    }
+}
+
 public struct SessionMeta: Equatable, Sendable {
     public var model: String?
     public var effort: String?
@@ -151,6 +178,13 @@ public struct SessionMeta: Equatable, Sendable {
     public var peak: Int?
     public init(model: String? = nil, effort: String? = nil, used: Int? = nil, window: Int? = nil, peak: Int? = nil) {
         self.model = model; self.effort = effort; self.used = used; self.window = window; self.peak = peak
+    }
+
+    private static let shown = try! Regex<(Substring, Substring, Substring?)>(#"(?:▜\S*|Set model to)\s+([A-Z][a-z]+ \d[\d.]*)(?:.* with ([a-z]+) effort)?"#)
+
+    public init?(onScreen screen: String) {
+        guard let last = screen.matches(of: Self.shown).last else { return nil }
+        self.init(model: String(last.output.1), effort: last.output.2.map(String.init))
     }
 
     public func merged(_ newer: SessionMeta) -> SessionMeta {

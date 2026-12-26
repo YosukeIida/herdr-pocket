@@ -17,6 +17,11 @@ Third-party material bundled in the app:
 - JetBrains Mono, SIL Open Font License 1.1 (App/Resources/Fonts/OFL-JetBrainsMono.txt).
 - Symbols Nerd Font, MIT License (App/Resources/Fonts/LICENSE-SymbolsNerdFont.txt).
 
+Development files in this repository, not part of the app:
+
+- Spec Kit (https://github.com/github/spec-kit), MIT License: .specify/ and
+  .claude/skills/speckit-* (.specify/LICENSE-spec-kit).
+
 Swift packages (fetched at build time, not vendored):
 
 - Citadel (https://github.com/orlandos-nl/Citadel), MIT License.

@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 struct ComposerField: UIViewRepresentable {
     let placeholder: String
     @Binding var text: String
+    @Binding var focused: Bool
     let takesImages: Bool
     let onScreen: Bool
     let onImages: ([UIImage]) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text, focused: $focused) }
 
     func makeUIView(context: Context) -> ComposerTextView {
         let view = ComposerTextView()
@@ -18,12 +19,13 @@ struct ComposerField: UIViewRepresentable {
 
     func updateUIView(_ view: ComposerTextView, context: Context) {
         context.coordinator.text = $text
+        context.coordinator.focused = $focused
         view.isHidden = !onScreen
         view.takesImages = takesImages
         view.onImages = onImages
         view.placeholder = placeholder
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(context.environment.dynamicTypeSize))
-        let base = UIFont(name: HF.uiName, size: 15.5) ?? .systemFont(ofSize: 15.5)
+        let base = UIFont(name: HF.uiName, size: 17) ?? .systemFont(ofSize: 17)
         let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base, compatibleWith: traits)
         if view.font != font { view.font = font }
         if view.text != text { view.replaceText(text) }
@@ -37,7 +39,10 @@ struct ComposerField: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var text: Binding<String>
-        init(text: Binding<String>) { self.text = text }
+        var focused: Binding<Bool>
+        init(text: Binding<String>, focused: Binding<Bool>) { self.text = text; self.focused = focused }
+        func textViewDidBeginEditing(_ view: UITextView) { focused.wrappedValue = true }
+        func textViewDidEndEditing(_ view: UITextView) { focused.wrappedValue = false }
         func textViewDidChange(_ view: UITextView) {
             text.wrappedValue = view.text
             view.setNeedsLayout()
@@ -63,7 +68,7 @@ final class ComposerTextView: UITextView {
         textContainerInset = .zero
         textContainer.lineFragmentPadding = 0
         accessibilityIdentifier = "composer"
-        placeholderLabel.textColor = .placeholderText
+        placeholderLabel.textColor = .herdr("muted")
         placeholderLabel.isAccessibilityElement = false
         addSubview(placeholderLabel)
     }

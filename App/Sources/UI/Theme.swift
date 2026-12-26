@@ -23,7 +23,7 @@ enum HerdrTheme {
             "dim": "#696a6d", "ring": "#aeaeb0", "terminal_foreground": "#d2d4d9", "cursor": "#d2d4d9",
             "selection": "#394454", "accent": "#96b2d7", "accent_foreground": "#17191d",
             "working": "#e5c07b", "blocked": "#f0705f", "done": "#76a8ff", "idle": "#696a6d", "unknown": "#696a6d",
-            "solid": "#eeeeef", "solid_foreground": "#111215",
+            "field": "#0a0a0a", "field_button": "#1d1d1d", "solid": "#eeeeef", "solid_foreground": "#111215",
         ]
         for (i, c) in graphiteAnsi.enumerated() { t["ansi\(i)"] = c }
         return t
@@ -37,7 +37,7 @@ enum HerdrTheme {
             "dim": "#969698", "ring": "#5f5f62", "terminal_foreground": "#25272c", "cursor": "#25272c",
             "selection": "#cfdcf5", "accent": "#1f62d0", "accent_foreground": "#ffffff",
             "working": "#9a6700", "blocked": "#c93c2c", "done": "#2f6fe4", "idle": "#a8a8aa", "unknown": "#a8a8aa",
-            "solid": "#1b1b1e", "solid_foreground": "#ffffff",
+            "field": "#ffffff", "field_button": "#f1f1ee", "solid": "#1b1b1e", "solid_foreground": "#ffffff",
         ]
         for (i, c) in paperAnsi.enumerated() { t["ansi\(i)"] = c }
         return t
@@ -91,6 +91,8 @@ enum HC {
     static let chrome = Color(uiColor: .herdr("chrome"))
     static let popover = Color(uiColor: .herdr("popover"))
     static let raised = Color(uiColor: .herdr("raised"))
+    static let field = Color(uiColor: .herdr("field"))
+    static let fieldButton = Color(uiColor: .herdr("field_button"))
     static let hover = Color(uiColor: .herdr("hover"))
     static let selected = Color(uiColor: .herdr("selected"))
     static let border = Color(uiColor: .herdr("border"))
