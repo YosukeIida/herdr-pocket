@@ -12,7 +12,8 @@ public struct ChangeCount: Equatable, Sendable {
     // shortcut: lines of untracked files past the first 50 MB are not counted, upgrade if a project keeps more than that untracked
     public static let script = """
     import json, os, subprocess, sys
-    config = [(b"core.fsmonitor", b"false"), (b"safe.bareRepository", b"explicit")]
+    probe = os.urandom(16).hex().encode()
+    config = [(b"herdr.probe", probe), (b"core.fsmonitor", b"false"), (b"safe.bareRepository", b"explicit")]
     def git(*a):
         env = {**os.environb, b"GIT_NO_LAZY_FETCH": b"1", b"GIT_ALLOW_PROTOCOL": b""}
         env[b"GIT_CONFIG_COUNT"] = b"%d" % len(config)
@@ -21,7 +22,7 @@ public struct ChangeCount: Equatable, Sendable {
             env[b"GIT_CONFIG_VALUE_%d" % i] = value
         return subprocess.run(["git", "--no-optional-locks", "-C", root, *a], capture_output=True, env=env)
     root = sys.argv[1]
-    if git("config", "--get", "core.fsmonitor").stdout.strip() != b"false": sys.exit("git is too old")
+    if git("config", "--get", "herdr.probe").stdout.strip() != probe: sys.exit("git is too old")
     top = git("rev-parse", "--show-toplevel")
     files = added = removed = 0
     if top.returncode == 0:

@@ -80,7 +80,7 @@ import Testing
         #expect(try Self.count(in: dir.appendingPathComponent("sub")) == ChangeCount(files: 3, added: 4, removed: 1))
     }
 
-    enum Trap: CaseIterable { case fsmonitor, clean, process, globalFilter, lazyFetch, gitWithoutOverrides }
+    enum Trap: CaseIterable { case fsmonitor, clean, process, globalFilter, lazyFetch, gitWithoutOverrides, forgedOverride }
 
     @Test(arguments: Trap.allCases)
     func changesRunNoCommandFromTheRepositoryConfig(trap: Trap) throws {
@@ -114,8 +114,9 @@ import Testing
             try git("config", "remote.origin.promisor", "true")
             try git("config", "remote.origin.url", "ext::touch \(ran.path)")
             try git("config", "protocol.ext.allow", "always")
-        case .gitWithoutOverrides:
-            try git("config", "core.fsmonitor", command)
+        case .gitWithoutOverrides, .forgedOverride:
+            try git("config", "core.fsmonitor", trap == .forgedOverride ? "false" : command)
+            try git("config", "filter.a=b.clean", command)
             let real = String(decoding: try Self.run(["sh", "-c", "command -v git"], in: dir).out, as: UTF8.self).trimmingCharacters(in: .newlines)
             let old = home.appendingPathComponent("git")
             try Data("#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec '\(real)' \"$@\"\n".utf8).write(to: old)
@@ -124,7 +125,7 @@ import Testing
         }
         try Data("1\n2\n".utf8).write(to: file)
         let out = try Self.run(env + ["python3", "-c", ChangeCount.script, dir.path], in: dir).out
-        let counts = trap != .lazyFetch && trap != .gitWithoutOverrides
+        let counts = ![.lazyFetch, .gitWithoutOverrides, .forgedOverride].contains(trap)
         #expect(ChangeCount(json: out) == (counts ? ChangeCount(files: 1, added: 1, removed: 0) : nil))
         #expect(!FileManager.default.fileExists(atPath: ran.path))
     }
