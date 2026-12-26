@@ -1,0 +1,45 @@
+import Foundation
+
+public struct ChangeCount: Equatable, Sendable {
+    public var files: Int, added: Int, removed: Int
+    public init(files: Int, added: Int, removed: Int) { self.files = files; self.added = added; self.removed = removed }
+
+    public init?(json: Data) {
+        guard let v = try? JSONValue.parse(json), let files = v["files"].int, let added = v["added"].int, let removed = v["removed"].int else { return nil }
+        self.init(files: files, added: added, removed: removed)
+    }
+
+    // shortcut: lines of untracked files past the first 50 MB are not counted, upgrade if a project keeps more than that untracked
+    public static let script = """
+    import json, os, subprocess, sys
+    def git(*a):
+        return subprocess.run(["git", "--no-optional-locks", "-C", root, *a], capture_output=True)
+    root = sys.argv[1]
+    top = git("rev-parse", "--show-toplevel")
+    files = added = removed = 0
+    if top.returncode == 0:
+        root = os.fsdecode(top.stdout.rstrip(b"\\n"))
+        spec = ["--", ":/", ":(top,exclude).herdr-pocket"]
+        head = git("rev-parse", "--verify", "-q", "HEAD").returncode == 0
+        diff = git("diff", "--numstat", "--no-ext-diff", "-M", "HEAD" if head else "--cached", *spec)
+        new = git("ls-files", "--others", "--exclude-standard", "-z", *spec)
+        if diff.returncode or new.returncode: sys.exit("git failed")
+        for line in diff.stdout.splitlines():
+            a, r = line.split(b"\\t")[:2]
+            files += 1
+            if a != b"-": added += int(a); removed += int(r)
+        left = 50_000_000
+        for name in filter(None, new.stdout.split(b"\\0")):
+            files += 1
+            path = os.path.join(os.fsencode(root), name)
+            try:
+                if os.path.islink(path): added += 1; continue
+                size = os.path.getsize(path)
+                if not os.path.isfile(path) or size > left: continue
+                left -= size
+                with open(path, "rb") as f: data = f.read()
+            except OSError: continue
+            if data and b"\\0" not in data[:8000]: added += data.count(b"\\n") + (not data.endswith(b"\\n"))
+    print(json.dumps({"files": files, "added": added, "removed": removed}))
+    """
+}

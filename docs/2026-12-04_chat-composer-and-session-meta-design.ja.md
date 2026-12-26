@@ -81,7 +81,7 @@
 2つのtranscriptのスクリプトに，エントリの種類 `meta` を1つ足す．値が変わったときに，エントリの後に出す:
 `{"k":"meta","model":"claude-opus-5-5","effort":"medium","used":104922,"window":null,"peak":104922}`．アプリは知らない種類を既に読み捨てる（HerdrKitの `Chat.swift` にある `ChatEntry(line:)` の `default: return nil`）ので，スクリプトとアプリは1回の変更で変えられる．
 
-- Claude Code（`TranscriptScript`）: `isSidechain` がfalseで，実在のモデルの（`<synthetic>` とusageがすべて0のものを除く）最後のassistantのレコードから，`message.model`，`effort`，`used = input_tokens + cache_creation_input_tokens + cache_read_input_tokens` を取る．`peak` は，その読み取りの中の同じモデルのレコードで最大の `used` である．`message.model` が `[1m]` で終わることは無い．スクリプトは，レコードの `requestedModel` が `[1m]` で終わるときに `[1m]` を付ける．transcriptにはコンテキストの上限が無い．アプリは，`/context` がそのモデルについて出した上限（Opusは500,000，ほかのClaudeのモデルは400,000）を使い，モデルのidが `[1m]` で終わるとき，または `used` か `peak` がモデルの上限を超えたときは1,000,000とする（それより大きい使用量は，上限がそれより大きいことを示す）．円は100で止める．アプリはセッションとモデルごとに最大の `peak` を持ち続けるので，`/compact` の前に1,000,000と推定した上限は，1回で読んでも複数回に分けて読んでも，`/compact` の後に変わらない．セッションかモデルが替わると推定をやり直す．`/compact` の後は，次のassistantのレコードで小さい値になり，それまでは前の値を出す．assistantのレコードがまだ無いセッションでは，表示も円も出さない．
+- Claude Code（`TranscriptScript`）: `isSidechain` がfalseで，実在のモデルの（`<synthetic>` とusageがすべて0のものを除く）最後のassistantのレコードから，`message.model`，`effort`，`used = input_tokens + cache_creation_input_tokens + cache_read_input_tokens` を取る．`peak` は，その読み取りの中の同じモデルのレコードで最大の `used` である．`message.model` が `[1m]` で終わることは無い．スクリプトは，レコードの `requestedModel` が `[1m]` で終わるときに `[1m]` を付ける．transcriptにはコンテキストの上限が無い．アプリは，`/context` がそのモデルについて出した上限（Opusは500,000，ほかのClaudeのモデルは400,000）を使い，モデルのidが `[1m]` で終わるとき，または `used` か `peak` がモデルの上限を超えたときは1,000,000とする（それより大きい使用量は，上限がそれより大きいことを示す）．円は100で止める．アプリはセッションとモデルごとに最大の `peak` を持ち続けるので，`/compact` の前に1,000,000と推定した上限は，1回で読んでも複数回に分けて読んでも，`/compact` の後に変わらない．セッションかモデルが替わると推定をやり直す．`/compact` の後は，次のassistantのレコードで小さい値になり，それまでは前の値を出す．assistantのレコードがまだ無いセッションでは，円を出さない．モデルの表示は「入力欄はフォーカスするまで1行にする」に書く．
 - Codex（`CodexTranscriptScript`）: `turn_context.payload.model` と `.effort`．最後の `token_count` のイベントから，`used = info.last_token_usage.total_tokens`，`window = info.model_context_window`．このMacの直近3本のrollout（315件のイベント）では `info` がnullのものは無かった．それでもスクリプトはnullを読み飛ばす．1回の読み取りで `turn_context` の無い `token_count` を読むことがあり，`effort` の無い `turn_context` もあるので，スクリプトは項目ごとに，値を持つ最後のレコードの値を残し，その項目だけを出す．アプリは項目ごとに前の値と合わせるので，1回で読んでも複数回に分けて読んでも同じmetaになる．
 - 「Show earlier messages」で読む前の範囲では `meta` を出さない．古い値が新しい値を上書きしないためである．セッションが替わると，transcriptのファイルがまだ無いときも含めて，metaと読み込んだtranscriptを消す．端末のセッションが見つからないときも同じである．
 
@@ -112,7 +112,7 @@
 - `App/Sources/Chat/AgentScreen.swift`: 円を `•••` の前のtoolbarの項目として置く．切り替えボタンを外し，上記の `•••` のメニューにする．
 - `App/Sources/UI/TerminalScreen.swift`: `TerminalTitle`（フォルダだけ，フォルダ単位で省略），`TerminalMenu` に「Show chat」を足す．
 - `App/Sources/UI/DemoData.swift`: デモの書き込みとスラッシュコマンド．デモのmetaとチャットは `ChatModel.loadDemo` にある．デバッグ用の設定: `HERDR_DEBUG_ATTACH`（コンマ区切りの符号．符号ごとに画像を1枚作り，写真の選択と同じ縮小と書き込みを通す）と `HERDR_DEBUG_UPLOAD_FAIL=1`（デモの書き込みを失敗させる）．
-- `UITests/HerdrUITests.swift`（`'Worked'` で探す条件が変わる．`testChatSendGetsReply` は `HERDR_DEBUG_ATTACH` を渡すので，`TEST_RUNNER_HERDR_DEBUG_ATTACH=<符号>` で質問に画像を1枚付けて送る．返答の後に円とモデルの表示を確かめる），`UITests/ChatDemoTests.swift`（identifierの `composer` と `HERDR_DEBUG_DRAFT` は残す．`testMockScreens` はデモのデータで行けるモックの画面を順に開き，`TEST_RUNNER_SHOTS_DIR=<dir>` を付けると，画面ごとにモックの画面名でPNGを保存する），`docs/screenshots/chat-*.png`（撮り直していない．ここでiOS 27.1を動かせるシミュレータはiPhone Duoだけで，横のレールがほかのスクリーンショットと合わないためである）．
+- `UITests/HerdrUITests.swift`（`'Worked'` で探す条件が変わる．`testChatSendGetsReply` は `HERDR_DEBUG_ATTACH` を渡すので，`TEST_RUNNER_HERDR_DEBUG_ATTACH=<符号>` で質問に画像を1枚付けて送る．返答の後に円とモデルの表示を確かめる），`UITests/ChatDemoTests.swift`（identifierの `composer` と `HERDR_DEBUG_DRAFT` は残す．`testMock…` の各テスト はデモのデータで行けるモックの画面を順に開き，`TEST_RUNNER_SHOTS_DIR=<dir>` を付けると，画面ごとにモックの画面名でPNGを保存する），`docs/screenshots/chat-*.png`（撮り直していない．ここでiOS 27.1を動かせるシミュレータはiPhone Duoだけで，横のレールがほかのスクリーンショットと合わないためである）．
 
 ## 作業の順
 
@@ -149,6 +149,32 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - 「Full Access」はシートに出さない．Claude CodeのBypass permissionsと同じ扱いである．
 - Claude Codeのmodeは，途中でAutoを通る切り替えを，作業中は今までどおり断る．一瞬でもAutoになると，確認なしでコマンドが実行されうるためである．
 - シートに出るのは，Codexの画面に見えている選択肢だけである．modelの一覧は9件目からスクロールが必要になる．
+
+## 入力欄はフォーカスするまで1行にする（2026-12-25）
+
+- フォーカスが無いとき，入力欄は `+`，本文，送信（または停止）の1行にする．フォーカス，書きかけの本文，画像のどれかがあると，mode，model，effortの行を出す．Claudeのアプリと同じく会話の表示範囲を広くしたい，というownerの要望による．
+- 最初の返答より前はtranscriptにモデルの記録が無く，モデルの表示が出なかった．Claude CodeとCodexでは常に出すようにした．Claude Codeでは，起動時のバナー（「Opus 5.6 with medium effort」，2.1.358）か，その後の「Set model to …」の行を画面から読み取る．どちらも画面に無いときと，Codexの最初の記録より前は「Model」と表示し，その状態でも一覧を開ける．
+- 最初のメッセージより前に `/model` を送ると，transcriptが作られる．以前はその時点で，選んだモデルの表示を破棄していた．今はセッションが変わったときだけ破棄する．
+- 寸法とダークモードの色は，ownerが2026-12-25に撮ったClaudeアプリの画面から計測した．1行のとき高さ56pt・左右の余白16pt，開いたとき約102pt・8pt，ボタンは枠線なしの塗りで36pt，入力欄は会話の背景より暗い．マイクは置かない（ownerの判断）．modeのボタンは，Claudeアプリの入力欄には無いが残した．公開されている再現（SuperDuperUIのFigma，`bryanrg22/claude-ios-ui`）は11月の刷新より前のものなので使わなかった．
+
+## モデルのシート（2026-12-25）
+
+- モデルの表示をタップすると，Claudeアプリと同じ配置のシートを開く．説明付きのモデルの一覧があり，EffortとMore modelsは次のページに出る．Claude Codeのメニューはこれに置き換えた．Codexは自身の一覧のままにする．
+- モデルの一覧は，機体側の `~/.claude/cache/model-catalog/*-cc.json` のうち最新のものから取得する．Claude Codeが自身の `/model` の一覧のために保存しているファイルで，`section` が `main` か `overflow` である．transcriptのスクリプトが最初の読み取りで送る．このファイルの仕様は公開されていない．ファイルが無いか形式が変わったときは，Opus，Fable，Sonnet，Haikuをバージョン無しで出す．機体に複数のアカウントがあると，最新のファイルが別のアカウントのものである場合がある．
+- 各系列の先頭のモデルは別名（`/model opus`）で送る．Claude Codeは選択を既定として保存するので，完全なidで送ると既定が1つのバージョンに固定されるためである．古いモデルは完全なidで送る．
+- 採らなかった方法: Codexと同じく `/model` の画面から一覧を読み取る．端末の画面を占有し，閉じると会話に「Kept model as …」の行が残る．
+- Ultracodeは，有効かどうかがtranscriptに記録されないため，最初はシートに出さなかった．下の「写真とファイル，Ultracode，Changes」を参照．
+
+## 写真とファイル，Ultracode，Changes（2026-12-25）
+
+デザインは `specs/001-chat-design-base/` にあり，ownerの4件の決定はそのspecにある．
+
+- `+` で，カメラ，最近の写真，すべての写真，ファイルを選ぶシートを開く．写真は今までどおり2048pxのJPEGにする．ファイルは元のまま送り，名前は `<id>-<名前>` とする．文字，数字，`.`，`_`，`-` 以外は置き換える．
+- ファイルは20MB（20,000,000バイト）まで．`file.write` は8MiBまでで追記もできない．そのため，最初の4MBを `<path>.part` に書き，残りをPythonのスクリプトで `machine.exec` から追記し，最後に名前を変える．このMacのhcで計測すると，乱数の20,000,000バイトが0.9秒で変化なく届いた．携帯の回線では計測していない．
+- Codexには，写真は今までどおり1件ずつ別のメッセージで送る．ファイルのパスは本文のメッセージに入れる．
+- Ultracodeのスイッチは `/effort ultracode on` か `off` を送る（Claude Code 2.1.284以降が必要）．Claude Codeのdocsによると，セッションの間だけ効き，effortは変わらない．そのためagentのプロセスごとに覚える．端末で切り替えた場合は反映されない．
+- Changesのピルは，repo全体について，HEADからのcommitしていない行数と，追跡していないファイルの行数を数える．`.herdr-pocket/` は除く．agentが止まったときと，チャットが画面に戻ったときに読む．
+- 36ptのボタンは44ptの範囲でタップを受ける．採らなかった方法: `contentShape(.circle.inset(by: -4))`．端末の画面から戻ると `+` が反応しなくなった（5回の起動のうち5回，iOS 27.3）．
 
 ## 未決定の問い
 

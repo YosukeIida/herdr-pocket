@@ -7,7 +7,7 @@ import Foundation
 ///
 /// argv: <terminal pid> <terminal argv JSON> <known session id or ""> <offset, -1 = tail> [<before>]
 /// With <before>, reads the window that ends there instead (the part above what the phone has).
-/// First line: {"k":"head","session","path","size","next","start","earlier","more"}; then entries:
+/// First line: {"k":"head","session","path","size","next","start","earlier","more"}, with "models" [{id, detail, main}] on a first read; then entries:
 ///   user {t, ts} · note {t} · cmd {t} · compact · text {t} · tool {id, name, sum, detail}
 ///   result {id, err, out} · dur {ms} · meta {model, effort, used, window, peak}
 public enum TranscriptScript {
@@ -52,6 +52,14 @@ def alive(p):
     except Exception:
         return False
 
+def models():
+    try:
+        newest = max(glob.glob(home + '/.claude/cache/model-catalog/*-cc.json'), key=os.path.getmtime)
+        listed = json.load(open(newest))['catalog']['config']['models']
+        return [{'id': m['id'], 'detail': m.get('description') or '', 'main': m.get('section') == 'main'} for m in listed]
+    except Exception:
+        return []
+
 def under(p, root):
     n = 0
     while p > 1 and n < 64:
@@ -59,6 +67,7 @@ def under(p, root):
         p = ppid(p); n += 1
     return False
 
+listed = models() if off < 0 and len(sys.argv) < 6 else []
 sid = ''
 if pid:
     best = None
@@ -73,11 +82,11 @@ if not sid:
     m = re.search(r'(?:--resume|--session-id|-r)[ =]([0-9a-f]{8}-[0-9a-f-]{27})', ' '.join(str(a) for a in targv))
     if m: sid = m.group(1)
 if not sid:
-    print(json.dumps({'k': 'head', 'session': '', 'why': 'no-session'})); sys.exit(0)
+    print(json.dumps({'k': 'head', 'session': '', 'why': 'no-session', 'models': listed})); sys.exit(0)
 
 files = glob.glob(home + '/.claude/projects/*/' + sid + '.jsonl')
 if not files:
-    print(json.dumps({'k': 'head', 'session': sid, 'why': 'no-file'})); sys.exit(0)
+    print(json.dumps({'k': 'head', 'session': sid, 'why': 'no-file', 'models': listed})); sys.exit(0)
 path = max(files, key=lambda f: os.path.getmtime(f))
 size = os.path.getsize(path)
 fresh = sid != known or off < 0 or off > size
@@ -207,7 +216,7 @@ if fresh:
     if i:
         start = out[i][0]
         out = [o for o in out if o[0] >= start]
-print(json.dumps({'k': 'head', 'session': sid, 'path': short(path), 'size': size, 'next': nxt, 'start': start, 'fresh': fresh, 'earlier': before >= 0, 'more': nxt < size}))
+print(json.dumps({'k': 'head', 'session': sid, 'path': short(path), 'size': size, 'next': nxt, 'start': start, 'fresh': fresh, 'earlier': before >= 0, 'more': nxt < size, 'models': listed}))
 print('\n'.join(e for _, e in out))
 if meta and before < 0: print(json.dumps(meta))
 """#

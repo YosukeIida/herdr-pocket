@@ -20,6 +20,8 @@ final class ChatModel {
     /// The last read failed after turns were shown: they may be out of date.
     private(set) var stale = false
     private(set) var meta: SessionMeta?
+    private(set) var models = ModelOption.unversioned
+    private(set) var changes: ChangeCount?
 
     private var entries: [ChatEntry] = []
     private var session = ""
@@ -113,6 +115,16 @@ final class ChatModel {
         rebuild()
     }
 
+    func readChanges(store: AppStore) async {
+        #if DEBUG
+        if AppStore.isDemo { changes = turns.isEmpty ? nil : ChangeCount(files: 3, added: 102, removed: 13); return }
+        #endif
+        guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty,
+              let r = try? await store.exec(argv: ["python3", "-c", ChangeCount.script, cwd], cwd: nil, on: nil, timeout: 20, input: nil),
+              !Task.isCancelled else { return }
+        changes = r.code == 0 ? ChangeCount(json: r.stdout) : nil
+    }
+
     private func load() async {
         guard let store, store.phase == .connected, let call = invocation(store) else { return }
         for _ in 0..<4 {   // follow "more" a few times on a big backlog
@@ -143,6 +155,9 @@ final class ChatModel {
         guard !lines.isEmpty, let head = try? JSONValue.parse(Data(lines.removeFirst())) else { return false }
         let headSession = head["session"].string ?? ""
         let fresh = head["fresh"].bool ?? false || headSession != session
+        if headSession != session { meta = nil }
+        let listed = (head["models"].array ?? []).compactMap(ModelOption.init)
+        if !listed.isEmpty { models = listed }
         if fresh {
             entries = []
             firstSeq = 0
@@ -150,7 +165,6 @@ final class ChatModel {
             offset = -1
             start = Int64(head["start"].double ?? 0)
             hasEarlier = start > 0
-            meta = nil
         }
         if let why = head["why"].string {
             if fresh { rebuild() }
@@ -220,6 +234,7 @@ enum ToolStyle {
 // A canned conversation for screenshots (HERDR_DEMO=1).
 extension ChatModel {
     fileprivate func loadDemo() {
+        let untouched = ProcessInfo.processInfo.environment["HERDR_DEBUG_FRESH"] == "1"
         let now = Date()
         // Older turns first, so the chat is several screens tall like a real one.
         let older: [ChatEntry] = (1...12).flatMap { i -> [ChatEntry] in [
@@ -269,11 +284,20 @@ extension ChatModel {
         if let reply = ProcessInfo.processInfo.environment["HERDR_DEBUG_REPLY"] {
             entries += [.user("Show me the result", now.addingTimeInterval(-60)), .text(reply), .duration(ms: 20_000)]
         }
+        if untouched { entries = [] }
         rebuild()
-        meta = store?.programKey(of: address) == "codex"
+        models = [
+            ModelOption(id: "claude-opus-5-6", detail: "For complex work and everyday tasks"),
+            ModelOption(id: "claude-fable-5-2", detail: "For your toughest challenges"),
+            ModelOption(id: "claude-sonnet-5-6", detail: "Most efficient for simpler tasks"),
+            ModelOption(id: "claude-haiku-5-5", detail: "Fastest for quick answers"),
+            ModelOption(id: "claude-opus-5-5", isMain: false),
+            ModelOption(id: "claude-sonnet-5-5", isMain: false),
+        ]
+        meta = untouched ? nil : store?.programKey(of: address) == "codex"
             ? SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
             : SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
-        phase = .ready
+        phase = untouched ? .unavailable("Claude Code is ready in dotfiles. Send a message to start.") : .ready
         demoObserver = NotificationCenter.default.addObserver(forName: Self.demoNote, object: nil, queue: .main) { [weak self] n in
             guard let add = n.userInfo?["entries"] as? [ChatEntry], n.userInfo?["address"] as? String == self?.address else { return }
             MainActor.assumeIsolated {
