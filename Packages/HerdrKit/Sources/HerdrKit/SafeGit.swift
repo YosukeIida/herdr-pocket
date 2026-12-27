@@ -16,11 +16,13 @@ public enum SafeGit {
             return e
         def read(*a): return subprocess.run(["git", "-C", root, "config", *a], capture_output=True, env=env(), timeout=10)
         if read("--get", "herdr.probe").stdout.strip() != probe: raise OSError("This needs git 2.31 or later on the box.")
-        found = read("--name-only", "-z", "--get-regexp", "^(filter|hook)[.].*[.]")
-        if found.returncode not in (0, 1): raise OSError("The repository's git config could not be read.")
-        for key in filter(None, found.stdout.split(b"\\0")):
-            if key.startswith(b"hook."): config.append((key.rpartition(b".")[0] + b".enabled", b"false"))
-            else: config.append((key, b"false" if key.endswith(b".required") else b""))
+        found = read("--name-only", "-z", "--list")
+        if found.returncode: raise OSError("The repository's git config could not be read.")
+        for key in found.stdout.split(b"\\0"):
+            section, _, name = key.partition(b".")
+            if b"." not in name: continue
+            if section == b"hook": config.append((key.rpartition(b".")[0] + b".enabled", b"false"))
+            if section == b"filter": config.append((key, b"false" if key.endswith(b".required") else b""))
         return env()
     """
 

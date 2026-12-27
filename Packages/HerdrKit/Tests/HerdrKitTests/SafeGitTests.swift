@@ -5,7 +5,8 @@ import Testing
 
 @Suite struct SafeGitTests {
     enum Trap: CaseIterable {
-        case fsmonitor, clean, process, globalFilter, textconv, lazyFetch, submoduleFilter, submoduleTextconv, hook, configHook, otherWorktree, gitWithoutOverrides, forgedOverride
+        case fsmonitor, clean, process, globalFilter, textconv, lazyFetch, submoduleFilter, submoduleTextconv, hook, configHook, invalidFilterName, invalidHookName, otherWorktree, gitWithoutOverrides, forgedOverride
+        var touchesFile: Bool { [.hook, .configHook, .invalidHookName].contains(self) }
         var hidesOverrides: Bool { self == .gitWithoutOverrides || self == .forgedOverride }
     }
     enum Reader: CaseIterable { case pill, status, diff, newFileDiff, search }
@@ -23,13 +24,17 @@ import Testing
         func write(_ text: String, _ path: String, at folder: URL? = nil) throws {
             try Data(text.utf8).write(to: (folder ?? dir).appendingPathComponent(path))
         }
+        func append(_ before: String, _ after: String) throws {
+            let config = dir.appendingPathComponent(".git/config")
+            try (Data(contentsOf: config) + Data(before.utf8) + [0xff] + Data(after.utf8)).write(to: config)
+        }
         try git("init", "-q")
         try write("1\n", "a.txt")
         try git("add", "a.txt")
         try git("commit", "-q", "-m", "a")
         try Data().write(to: global)
         let command = "touch '\(ran.path)'; cat"
-        var env = ["GIT_CONFIG_GLOBAL=\(global.path)"]
+        var env = ["GIT_CONFIG_GLOBAL=\(global.path)", "LC_ALL=en_US.UTF-8"]
         switch trap {
         case .fsmonitor: try git("config", "core.fsmonitor", command)
         case .clean, .process:
@@ -60,8 +65,12 @@ import Testing
                 try write("*.txt diff=x\n", ".git/modules/sub/info/attributes")
                 try git("config", "diff.x.textconv", command, at: sub)
             }
-        case .hook, .configHook:
-            if trap == .configHook {
+        case .invalidFilterName:
+            try append("[filter \"", "\"]\n\tclean = \"\(command)\"\n")
+        case .hook, .configHook, .invalidHookName:
+            if trap == .invalidHookName {
+                try append("[hook \"", "\"]\n\tevent = post-index-change\n\tcommand = \"touch '\(ran.path)'; :\"\n")
+            } else if trap == .configHook {
                 try git("config", "hook.a=b.c.event", "post-index-change")
                 try git("config", "hook.a=b.c.command", "touch '\(ran.path)'; :")
             } else {
@@ -87,7 +96,8 @@ import Testing
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: old.path)
             env.append("PATH=\(home.path):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")")
         }
-        try write("*.txt filter=a=b diff=x\n", ".git/info/attributes")
+        let driver = trap == .invalidFilterName ? Data([0xff]) : Data("a=b".utf8)
+        try (Data("*.txt diff=x filter=".utf8) + driver + Data("\n".utf8)).write(to: dir.appendingPathComponent(".git/info/attributes"))
         try write("2\n", "a.txt")
         try write("n\n", "new.txt")
         try? FileManager.default.removeItem(at: ran)
@@ -99,7 +109,7 @@ import Testing
             argv = ["python3", "-c", ChangeCount.script, trap == .otherWorktree ? outer.path : dir.path]
             shown = submoduleMoved ? #"{"files": 3, "added": 3, "removed": 2}"# : #"{"files": 2, "added": 2, "removed": 1}"#
         case .status: (argv, shown) = (SafeGit.status(in: dir.path), " M a.txt\0")
-        case .diff: (argv, shown) = (SafeGit.diff(in: dir.path, base: "HEAD", paths: ["a.txt"] + (submoduleMoved ? ["sub"] : [.hook, .configHook].contains(trap) ? ["same.txt"] : [])), "\n+2\n")
+        case .diff: (argv, shown) = (SafeGit.diff(in: dir.path, base: "HEAD", paths: ["a.txt"] + (submoduleMoved ? ["sub"] : trap.touchesFile ? ["same.txt"] : [])), "\n+2\n")
         case .newFileDiff: (argv, shown) = (SafeGit.diff(in: dir.path, base: nil, paths: ["new.txt"]), "\n+n\n")
         case .search: (argv, shown) = (["python3", "-c", FileSearch.script, dir.path, "new", "names"], #"["new.txt", false, 2, null]"#)
         }
