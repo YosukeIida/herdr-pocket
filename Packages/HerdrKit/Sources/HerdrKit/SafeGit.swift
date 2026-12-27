@@ -6,7 +6,7 @@ public enum SafeGit {
     import os, subprocess, sys
     def safe_env(root):
         probe = os.urandom(16).hex().encode()
-        config = [(b"herdr.probe", probe), (b"core.fsmonitor", b"false"), (b"safe.bareRepository", b"explicit")]
+        config = [(b"herdr.probe", probe), (b"core.fsmonitor", b"false"), (b"safe.bareRepository", b"explicit"), (b"core.hooksPath", b"/dev/null")]
         def env():
             e = {**os.environb, b"GIT_OPTIONAL_LOCKS": b"0", b"GIT_NO_LAZY_FETCH": b"1", b"GIT_ALLOW_PROTOCOL": b""}
             e[b"GIT_CONFIG_COUNT"] = b"%d" % len(config)

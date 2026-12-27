@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct SafeGitTests {
     enum Trap: CaseIterable {
-        case fsmonitor, clean, process, globalFilter, textconv, lazyFetch, submoduleFilter, submoduleTextconv, gitWithoutOverrides, forgedOverride
+        case fsmonitor, clean, process, globalFilter, textconv, lazyFetch, submoduleFilter, submoduleTextconv, hook, otherWorktree, gitWithoutOverrides, forgedOverride
         var hidesOverrides: Bool { self == .gitWithoutOverrides || self == .forgedOverride }
     }
     enum Reader: CaseIterable { case pill, status, diff, newFileDiff, search }
@@ -14,7 +14,7 @@ import Testing
     func runsNoCommandFromTheRepositoryConfig(trap: Trap, reader: Reader) throws {
         let dir = try FileUploadTests.folder(), home = try FileUploadTests.folder()
         defer { for url in [dir, home] { try? FileManager.default.removeItem(at: url) } }
-        let ran = home.appendingPathComponent("ran"), global = home.appendingPathComponent("config")
+        let outer = home.appendingPathComponent("outer"), ran = home.appendingPathComponent("ran"), global = home.appendingPathComponent("config")
         @discardableResult func git(_ args: String..., at folder: URL? = nil) throws -> String {
             let r = try FileUploadTests.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"] + args, in: folder ?? dir)
             #expect(r.code == 0)
@@ -60,6 +60,19 @@ import Testing
                 try write("*.txt diff=x\n", ".git/modules/sub/info/attributes")
                 try git("config", "diff.x.textconv", command, at: sub)
             }
+        case .hook:
+            let hook = dir.appendingPathComponent(".git/hooks/post-index-change")
+            try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("#!/bin/sh\n\(command) </dev/null\n".utf8).write(to: hook)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+            try write("same\n", "same.txt")
+            try git("add", "same.txt")
+            try git("commit", "-q", "-m", "same")
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: dir.appendingPathComponent("same.txt").path)
+        case .otherWorktree:
+            try git("init", "-q", outer.path)
+            try git("config", "core.worktree", dir.path, at: outer)
+            try git("config", "filter.a=b.clean", command)
         case .gitWithoutOverrides, .forgedOverride:
             try git("config", "core.fsmonitor", trap == .forgedOverride ? "false" : command)
             try git("config", "filter.a=b.clean", command)
@@ -78,10 +91,10 @@ import Testing
         let argv: [String], shown: String
         switch reader {
         case .pill:
-            argv = ["python3", "-c", ChangeCount.script, dir.path]
+            argv = ["python3", "-c", ChangeCount.script, trap == .otherWorktree ? outer.path : dir.path]
             shown = submoduleMoved ? #"{"files": 3, "added": 3, "removed": 2}"# : #"{"files": 2, "added": 2, "removed": 1}"#
         case .status: (argv, shown) = (SafeGit.status(in: dir.path), " M a.txt\0")
-        case .diff: (argv, shown) = (SafeGit.diff(in: dir.path, base: "HEAD", paths: submoduleMoved ? ["a.txt", "sub"] : ["a.txt"]), "\n+2\n")
+        case .diff: (argv, shown) = (SafeGit.diff(in: dir.path, base: "HEAD", paths: ["a.txt"] + (submoduleMoved ? ["sub"] : trap == .hook ? ["same.txt"] : [])), "\n+2\n")
         case .newFileDiff: (argv, shown) = (SafeGit.diff(in: dir.path, base: nil, paths: ["new.txt"]), "\n+n\n")
         case .search: (argv, shown) = (["python3", "-c", FileSearch.script, dir.path, "new", "names"], #"["new.txt", false, 2, null]"#)
         }

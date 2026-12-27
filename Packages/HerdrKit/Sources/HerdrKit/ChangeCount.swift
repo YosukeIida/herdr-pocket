@@ -20,6 +20,7 @@ public struct ChangeCount: Equatable, Sendable {
     files = added = removed = 0
     if top.returncode == 0:
         root = os.fsdecode(top.stdout.rstrip(b"\\n"))
+        env = safe_env(root)
         spec = ["--", ":/", ":(top,exclude).herdr-pocket"]
         head = git("rev-parse", "--verify", "-q", "HEAD").returncode == 0
         diff = git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "-M", "HEAD" if head else "--cached", *spec)
