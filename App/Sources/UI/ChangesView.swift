@@ -2,7 +2,7 @@ import SwiftUI
 import HerdrKit
 
 /// A space's uncommitted git changes on the box: the changed files, then one file's diff.
-/// Runs the box's git through machine.exec, read-only.
+/// Runs the box's git through machine.exec, read-only and without the commands the repository's config names (SafeGit).
 struct ChangesSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -56,8 +56,7 @@ struct ChangesSheet: View {
             guard top.code == 0 else { error = DiffView.failure(top, "\(title) is not in a git repository."); return }
             let dir = String(decoding: top.stdout, as: UTF8.self).trimmingCharacters(in: .newlines)
             let head = try await store.exec(argv: ["git", "-C", dir, "rev-parse", "--verify", "-q", "HEAD"], cwd: nil, on: nil, timeout: 20, input: nil)
-            let r = try await store.exec(argv: ["git", "-C", dir, "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-                                         cwd: nil, on: nil, timeout: 20, input: nil)
+            let r = try await store.exec(argv: SafeGit.status(in: dir), cwd: nil, on: nil, timeout: 20, input: nil)
             guard r.code == 0 else { error = DiffView.failure(r, "Couldn't read git status in \(dir)"); return }
             guard !r.truncated else { error = "Too many changes to list here."; return }
             root = dir
@@ -130,12 +129,10 @@ struct DiffView: View {
     }
 
     private func load() async {
-        let git = ["git", "-C", root, "--literal-pathspecs", "--no-pager", "diff", "--no-color", "--no-ext-diff", "-M"]
-        // --no-index exits 1 when the files differ, which for an untracked file is always.
         // Before the first commit there is no HEAD; the index holds what that commit will contain.
         let argv = change.untracked
-            ? git + ["--no-index", "--", "/dev/null", change.path]
-            : git + [hasHead ? "HEAD" : "--cached", "--"] + [change.from, change.path].compactMap { $0 }
+            ? SafeGit.diff(in: root, base: nil, paths: [change.path])
+            : SafeGit.diff(in: root, base: hasHead ? "HEAD" : "--cached", paths: [change.from, change.path].compactMap { $0 })
         do {
             let r = try await store.exec(argv: argv, cwd: nil, on: nil, timeout: 30, input: nil)
             guard r.code == 0 || (change.untracked && r.code == 1) else { error = Self.failure(r, "Couldn't diff \(change.path)"); return }
@@ -169,6 +166,6 @@ struct DiffView: View {
 
     /// herdr-core answers a missing program with kind "spawn_failed" (checked against 0.1.15).
     static func message(_ error: Error) -> String {
-        (error as? HerdrError)?.kind == "spawn_failed" ? "Changes needs git on the box." : error.localizedDescription
+        (error as? HerdrError)?.kind == "spawn_failed" ? "Changes needs git and python3 on the box." : error.localizedDescription
     }
 }
