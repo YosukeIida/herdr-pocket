@@ -129,6 +129,22 @@ final class HerdrUITests: XCTestCase {
         }
     }
 
+    /// Files: from a space ($HERDR_TEST_SPACE) a name search finds $HERDR_TEST_CHANGES_FILE
+    /// (a path relative to the space folder).
+    func testFilesSearchFindsAName() throws {
+        let env = ProcessInfo.processInfo.environment
+        let app = launch(["HERDR_DEBUG_OPEN": try XCTUnwrap(env["HERDR_TEST_SPACE"])])
+        let path = try XCTUnwrap(env["HERDR_TEST_CHANGES_FILE"])
+        choose("Files", in: app)
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "no search field")
+        field.tap()
+        field.typeText((path as NSString).lastPathComponent)
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", path)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 20), "not found")
+        shot(app, "files-search")
+    }
+
     /// Changes: from a space ($HERDR_TEST_SPACE) open the uncommitted changes, tap
     /// $HERDR_TEST_CHANGES_FILE (a path relative to the space folder) and wait for its diff.
     func testChangesShowDiff() throws {

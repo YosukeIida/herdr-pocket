@@ -174,6 +174,7 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - Codexには，写真は今までどおり1件ずつ別のメッセージで送る．ファイルのパスは本文のメッセージに入れる．
 - Ultracodeのスイッチは `/effort ultracode on` か `off` を送る（Claude Code 2.1.284以降が必要）．Claude Codeのdocsによると，セッションの間だけ効き，effortは変わらない．そのためagentのプロセスごとに覚える．端末で切り替えた場合は反映されない．
 - Changesのピルは，repo全体について，HEADからのcommitしていない行数と，追跡していないファイルの行数を数える．`.herdr-pocket/` は除く．agentが止まったときと，チャットが画面に戻ったときに読む．操作なしに実行するので，repositoryの設定から届くコマンドは実行しない．`core.fsmonitor`とすべてのfilterを無効にし，足りないobjectのfetchも禁止する．そのため，変更したGit LFSのファイルの数え方がずれることがある．gitが2.31より古いときと，集計に要るobjectがcloneに無いときは，ピルを出さない．submoduleの中は見ない．
+- 変更一覧の画面，そのdiff，ファイルの検索も，同じ制限で`git`を実行する（`SafeGit.swift`）．画面を開くか検索するだけで`git`が動くためである．加えて，diffは`textconv`を使わず，submoduleはcommitが変わったときだけ一覧に出る．変更一覧にはMacのpython3とgit 2.31以上が要り，無ければその旨を表示する．gitが古いとき，検索は`git`を使わずフォルダをたどる．
 - 36ptのボタンは44ptの範囲でタップを受ける．採らなかった方法: `contentShape(.circle.inset(by: -4))`．端末の画面から戻ると `+` が反応しなくなった（5回の起動のうち5回，iOS 27.3）．
 
 ## 未決定の問い

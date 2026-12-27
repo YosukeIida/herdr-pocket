@@ -11,26 +11,15 @@ public struct ChangeCount: Equatable, Sendable {
 
     // shortcut: lines of untracked files past the first 50 MB are not counted, upgrade if a project keeps more than that untracked
     public static let script = """
-    import json, os, subprocess, sys
-    probe = os.urandom(16).hex().encode()
-    config = [(b"herdr.probe", probe), (b"core.fsmonitor", b"false"), (b"safe.bareRepository", b"explicit")]
-    def git(*a):
-        env = {**os.environb, b"GIT_NO_LAZY_FETCH": b"1", b"GIT_ALLOW_PROTOCOL": b""}
-        env[b"GIT_CONFIG_COUNT"] = b"%d" % len(config)
-        for i, (key, value) in enumerate(config):
-            env[b"GIT_CONFIG_KEY_%d" % i] = key
-            env[b"GIT_CONFIG_VALUE_%d" % i] = value
-        return subprocess.run(["git", "--no-optional-locks", "-C", root, *a], capture_output=True, env=env)
+    \(SafeGit.environment)
+    import json
     root = sys.argv[1]
-    if git("config", "--get", "herdr.probe").stdout.strip() != probe: sys.exit("git is too old")
+    env = safe_env(root)
+    def git(*a): return subprocess.run(["git", "-C", root, *a], capture_output=True, env=env)
     top = git("rev-parse", "--show-toplevel")
     files = added = removed = 0
     if top.returncode == 0:
         root = os.fsdecode(top.stdout.rstrip(b"\\n"))
-        found = git("config", "--name-only", "-z", "--get-regexp", "^filter[.]")
-        if found.returncode not in (0, 1): sys.exit("git failed")
-        for key in filter(None, found.stdout.split(b"\\0")):
-            config.append((key, b"false" if key.endswith(b".required") else b""))
         spec = ["--", ":/", ":(top,exclude).herdr-pocket"]
         head = git("rev-parse", "--verify", "-q", "HEAD").returncode == 0
         diff = git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "-M", "HEAD" if head else "--cached", *spec)

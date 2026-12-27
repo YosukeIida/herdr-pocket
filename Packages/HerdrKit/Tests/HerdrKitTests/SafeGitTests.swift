@@ -1,0 +1,95 @@
+#if os(macOS)
+import Foundation
+import Testing
+@testable import HerdrKit
+
+@Suite struct SafeGitTests {
+    enum Trap: CaseIterable {
+        case fsmonitor, clean, process, globalFilter, textconv, lazyFetch, submoduleFilter, submoduleTextconv, gitWithoutOverrides, forgedOverride
+        var hidesOverrides: Bool { self == .gitWithoutOverrides || self == .forgedOverride }
+    }
+    enum Reader: CaseIterable { case pill, status, diff, newFileDiff, search }
+
+    @Test(arguments: Trap.allCases, Reader.allCases)
+    func runsNoCommandFromTheRepositoryConfig(trap: Trap, reader: Reader) throws {
+        let dir = try FileUploadTests.folder(), home = try FileUploadTests.folder()
+        defer { for url in [dir, home] { try? FileManager.default.removeItem(at: url) } }
+        let ran = home.appendingPathComponent("ran"), global = home.appendingPathComponent("config")
+        @discardableResult func git(_ args: String..., at folder: URL? = nil) throws -> String {
+            let r = try FileUploadTests.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"] + args, in: folder ?? dir)
+            #expect(r.code == 0)
+            return String(decoding: r.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func write(_ text: String, _ path: String, at folder: URL? = nil) throws {
+            try Data(text.utf8).write(to: (folder ?? dir).appendingPathComponent(path))
+        }
+        try git("init", "-q")
+        try write("1\n", "a.txt")
+        try git("add", "a.txt")
+        try git("commit", "-q", "-m", "a")
+        try Data().write(to: global)
+        let command = "touch '\(ran.path)'; cat"
+        var env = ["GIT_CONFIG_GLOBAL=\(global.path)"]
+        switch trap {
+        case .fsmonitor: try git("config", "core.fsmonitor", command)
+        case .clean, .process:
+            try git("config", trap == .clean ? "filter.a=b.clean" : "filter.a=b.process", command)
+            try git("config", "filter.a=b.required", "true")
+        case .globalFilter: try git("config", "--file", global.path, "filter.a=b.clean", command)
+        case .textconv: try git("config", "diff.x.textconv", command)
+        case .lazyFetch:
+            let blob = try git("rev-parse", "HEAD:a.txt")
+            try FileManager.default.removeItem(at: dir.appendingPathComponent(".git/objects/\(blob.prefix(2))/\(blob.dropFirst(2))"))
+            try git("config", "core.repositoryFormatVersion", "1")
+            try git("config", "extensions.partialClone", "origin")
+            try git("config", "remote.origin.promisor", "true")
+            try git("config", "remote.origin.url", "ext::touch \(ran.path)")
+            try git("config", "protocol.ext.allow", "always")
+        case .submoduleFilter, .submoduleTextconv:
+            let sub = dir.appendingPathComponent("sub")
+            try git("clone", "-q", dir.path, home.appendingPathComponent("origin").path)
+            try git("submodule", "add", "-q", home.appendingPathComponent("origin").path, "sub")
+            try git("commit", "-q", "-m", "sub")
+            try write("2\n", "a.txt", at: sub)
+            if trap == .submoduleFilter {
+                try write("*.txt filter=x\n", ".git/modules/sub/info/attributes")
+                try git("config", "filter.x.clean", command, at: sub)
+            } else {
+                try git("commit", "-q", "-a", "-m", "b", at: sub)
+                try git("config", "diff.submodule", "diff")
+                try write("*.txt diff=x\n", ".git/modules/sub/info/attributes")
+                try git("config", "diff.x.textconv", command, at: sub)
+            }
+        case .gitWithoutOverrides, .forgedOverride:
+            try git("config", "core.fsmonitor", trap == .forgedOverride ? "false" : command)
+            try git("config", "filter.a=b.clean", command)
+            let real = String(decoding: try FileUploadTests.run(["sh", "-c", "command -v git"], in: dir).out, as: UTF8.self).trimmingCharacters(in: .newlines)
+            let old = home.appendingPathComponent("git")
+            try Data("#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec '\(real)' \"$@\"\n".utf8).write(to: old)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: old.path)
+            env.append("PATH=\(home.path):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")")
+        }
+        try write("*.txt filter=a=b diff=x\n", ".git/info/attributes")
+        try write("2\n", "a.txt")
+        try write("n\n", "new.txt")
+        try? FileManager.default.removeItem(at: ran)
+
+        let submoduleMoved = trap == .submoduleTextconv
+        let argv: [String], shown: String
+        switch reader {
+        case .pill:
+            argv = ["python3", "-c", ChangeCount.script, dir.path]
+            shown = submoduleMoved ? #"{"files": 3, "added": 3, "removed": 2}"# : #"{"files": 2, "added": 2, "removed": 1}"#
+        case .status: (argv, shown) = (SafeGit.status(in: dir.path), " M a.txt\0")
+        case .diff: (argv, shown) = (SafeGit.diff(in: dir.path, base: "HEAD", paths: submoduleMoved ? ["a.txt", "sub"] : ["a.txt"]), "\n+2\n")
+        case .newFileDiff: (argv, shown) = (SafeGit.diff(in: dir.path, base: nil, paths: ["new.txt"]), "\n+n\n")
+        case .search: (argv, shown) = (["python3", "-c", FileSearch.script, dir.path, "new", "names"], #"["new.txt", false, 2, null]"#)
+        }
+        let r = try FileUploadTests.run(env + argv, in: dir)
+        #expect(!FileManager.default.fileExists(atPath: ran.path))
+        let refused = trap.hidesOverrides ? reader != .search : trap == .lazyFetch && (reader == .pill || reader == .diff)
+        #expect(String(decoding: r.out, as: UTF8.self).contains(shown) != refused)
+        if refused { #expect(r.code > (reader == .newFileDiff ? 1 : 0)) } else { #expect(r.code == (reader == .newFileDiff ? 1 : 0)) }
+    }
+}
+#endif
