@@ -54,30 +54,51 @@ struct TerminalTitle: View {
     var body: some View {
         let att = store.attention(of: address)
         let rec = store.terminals[address]
-        VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                ProgramIcon(program: store.programKey(of: address), size: 16)
-                Text(store.paneName(of: address))
-                    .font(HF.ui(15.5, .semibold))
-                    .foregroundStyle(HC.fg)
-                    .lineLimit(1)
-                StatusMark(attention: att, compact: true)
-            }
-            if let place = store.place(of: address) {
-                let space = store.spaceName(place.space)
-                let tab = place.space.tabs.count > 1 ? "" : " › " + store.tabName(place.tab, index: place.tabIndex)
-                Text((space.isEmpty ? "~" : space) + tab)
-                    .lineLimit(1)
-                    .font(HF.ui(12)).foregroundStyle(HC.muted)
-                    .accessibilityIdentifier("agentPlace")
-            } else if let rec {
-                ViewThatFits(in: .horizontal) {
-                    ForEach(Names.shortenedPaths(store.tildePath(rec.cwd)), id: \.self) { Text($0).lineLimit(1) }
+        BarTitleLayout {
+            VStack(spacing: 0) {
+                HStack(spacing: 7) {
+                    ProgramIcon(program: store.programKey(of: address), size: 16)
+                    Text(store.paneName(of: address))
+                        .font(HF.ui(15.5, .semibold))
+                        .foregroundStyle(HC.fg)
+                        .lineLimit(1)
+                    StatusMark(attention: att, compact: true)
                 }
-                .font(HF.ui(12)).foregroundStyle(HC.muted)
+                if let place = store.place(of: address) {
+                    let space = store.spaceName(place.space)
+                    let tab = place.space.tabs.count > 1 ? "" : " › " + store.tabName(place.tab, index: place.tabIndex)
+                    Text((space.isEmpty ? "~" : space) + tab)
+                        .lineLimit(1)
+                        .font(HF.ui(12)).foregroundStyle(HC.muted)
+                        .accessibilityIdentifier("agentPlace")
+                } else if let rec {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Names.shortenedPaths(store.tildePath(rec.cwd)), id: \.self) { Text($0).lineLimit(1) }
+                    }
+                    .font(HF.ui(12)).foregroundStyle(HC.muted)
+                }
             }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct BarTitleLayout: SwiftUI.Layout {
+    func makeCache(subviews: Subviews) -> CGFloat? { nil }
+
+    func updateCache(_ truncatedWidth: inout CGFloat?, subviews: Subviews) {}
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache truncatedWidth: inout CGFloat?) -> CGSize {
+        let title = subviews[0]
+        guard let width = proposal.width else {
+            return title.sizeThatFits(ProposedViewSize(width: truncatedWidth, height: proposal.height))
+        }
+        if width > 0 { truncatedWidth = width < title.sizeThatFits(.unspecified).width ? width : nil }
+        return title.sizeThatFits(proposal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout CGFloat?) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
