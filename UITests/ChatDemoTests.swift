@@ -619,6 +619,40 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertEqual(composerValue(app), "/architecture-deliberation x")
     }
 
+    func testOmpChatSendsAndPicksSkill() {
+        let app = launchChat("t24", ["HERDR_DEBUG_OMP": "1"])
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        screen("Omp-Chat")
+        field.tap()
+        field.typeText("Run the checks")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Run the checks"].waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("/")
+        let skill = app.buttons["command-skill:style-guide"]
+        XCTAssertTrue(skill.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["command-new"].exists)
+        screen("Omp-Commands")
+        XCTAssertFalse(app.buttons["Change permissions"].exists)
+        XCTAssertFalse(app.buttons["Switch permission mode"].exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model '")).firstMatch.exists)
+        skill.tap()
+        XCTAssertTrue(skill.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(composerValue(app), "/skill:style-guide ")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["/skill:style-guide"].waitForExistence(timeout: 5))
+    }
+
+    func testOmpInNewAgentSheet() {
+        let app = launchChat("new", ["HERDR_DEBUG_OMP": "1"])
+        let more = app.buttons["More agents"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        more.tap()
+        XCTAssertTrue(more.waitForNonExistence(timeout: 5))
+        screen("Omp-NewAgent")
+    }
+
     func testPickCodexSkill() {
         let app = launchChat("t16")
         let field = composer(app)

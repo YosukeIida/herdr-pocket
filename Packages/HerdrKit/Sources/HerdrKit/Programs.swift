@@ -12,6 +12,8 @@ public enum Programs {
         public var tint: Bool
     }
 
+    public static func iconKey(_ key: String) -> String { key == "omp" ? "agent" : key }
+
     public struct Program: Sendable, Hashable {
         /// Table key ("claude", "shell", "program", ...); also the icon name (`icons/<key>.svg`).
         public var key: String
@@ -23,7 +25,7 @@ public enum Programs {
         public var isShell: Bool
         /// It reports status (an agent).
         public var isAgent: Bool
-        public var icon: String { "\(key == "R" ? "r" : key).svg" }
+        public var icon: String { "\(key == "R" ? "r" : Programs.iconKey(key)).svg" }
     }
 
     private static let byKey: [String: Entry] = Dictionary(table.map { ($0.key.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })

@@ -1,11 +1,23 @@
 import SwiftUI
 import HerdrKit
 
-// ChatEntry, ChatTurn and the fold live in HerdrKit (Chat.swift), unit-tested there.
+enum ChatAgent: String {
+    case claude, codex, omp
 
-/// Reads an agent's Claude Code or Codex transcript from the box and folds it into
-/// turns. Polls quickly while the agent works, slowly otherwise; never
-/// attaches to (or resizes) the terminal.
+    func readers(_ terminal: TerminalRecord) -> (script: String, context: JSONValue, argv: [String], input: Data?, parse: (Data) -> [SlashCommand]?) {
+        switch self {
+        case .claude:
+            (TranscriptScript.source, terminal.raw["argv"], SlashCommand.argv, SlashCommand.input, SlashCommand.parse)
+        case .codex:
+            (CodexTranscriptScript.source, ["title": .string(terminal.title), "cwd": .string(terminal.cwd)],
+             ["python3", "-I", "-c", SlashCommand.codexScript, terminal.cwd], nil, SlashCommand.parseCodex)
+        case .omp:
+            (OmpTranscriptScript.source, terminal.raw["argv"], SlashCommand.ompArgv(pid: terminal.raw["pid"].int ?? 0),
+             SlashCommand.ompInput, SlashCommand.parseOmp)
+        }
+    }
+}
+
 @MainActor @Observable
 final class ChatModel {
     enum Phase: Equatable { case loading, ready, unavailable(String), failed(String) }
@@ -91,11 +103,10 @@ final class ChatModel {
 
     /// The transcript script and its leading arguments for this terminal.
     private func invocation(_ store: AppStore) -> [String]? {
-        guard let rec = store.terminals[address] else { return nil }
-        let codex = store.programKey(of: address) == "codex"
-        let context: JSONValue = codex ? ["title": .string(rec.title), "cwd": .string(rec.cwd)] : rec.raw["argv"]
-        return ["python3", "-c", codex ? CodexTranscriptScript.source : TranscriptScript.source,
-                rec.raw["pid"].int.map(String.init) ?? "0", String(decoding: context.encoded(), as: UTF8.self)]
+        guard let rec = store.terminals[address], let agent = store.chatAgent(address) else { return nil }
+        let reader = agent.readers(rec)
+        return ["python3", "-c", reader.script,
+                rec.raw["pid"].int.map(String.init) ?? "0", String(decoding: reader.context.encoded(), as: UTF8.self)]
     }
 
     /// Reads the window above what is loaded and puts it in front.
@@ -119,7 +130,7 @@ final class ChatModel {
 
     func readCommands(store: AppStore) async {
         if case .ready = commands { return }
-        let codex = store.programKey(of: address) == "codex"
+        guard let agent = store.chatAgent(address) else { return }
         let id = UUID()
         commands = .reading(id)
         #if DEBUG
@@ -129,30 +140,40 @@ final class ChatModel {
             case "failed": commands = .failed; return
             default: break
             }
-            commands = .ready(codex ? [
-                .init(name: "style-guide", detail: "Apply the writing style guide", codex: true),
-                .init(name: "skill-creator", detail: "Create a skill", codex: true),
-            ] : [
-                .init(name: "clear", detail: "Clear conversation history"),
-                .init(name: "artifacts", detail: "Create interactive artifacts"),
-                .init(name: "architecture-deliberation", detail: "Compare architecture options"),
-                .init(name: "anthropic-skills:deep-research", detail: "Research a topic in depth"),
-                .init(name: "compact", detail: "Summarize the conversation"),
-                .init(name: "style-guide", detail: "\u{6587}\u{7ae0}\u{306e}\u{8868}\u{8a18}\u{3068}\u{6587}\u{4f53}\u{3092}\u{7d71}\u{4e00}\u{3059}\u{308b}"),
-                .init(name: "help", detail: "Show available commands"),
-                .init(name: "model", detail: "Select a model"),
-                .init(name: "review", detail: "Review code changes"),
-            ])
+            switch agent {
+            case .omp:
+                commands = .ready([
+                    .init(name: "new", detail: "Start a new session"),
+                    .init(name: "skill:style-guide", detail: "Apply the writing style guide"),
+                ])
+            case .codex:
+                commands = .ready([
+                    .init(name: "style-guide", detail: "Apply the writing style guide", prefix: "$"),
+                    .init(name: "skill-creator", detail: "Create a skill", prefix: "$"),
+                ])
+            case .claude:
+                commands = .ready([
+                    .init(name: "clear", detail: "Clear conversation history"),
+                    .init(name: "artifacts", detail: "Create interactive artifacts"),
+                    .init(name: "architecture-deliberation", detail: "Compare architecture options"),
+                    .init(name: "anthropic-skills:deep-research", detail: "Research a topic in depth"),
+                    .init(name: "compact", detail: "Summarize the conversation"),
+                    .init(name: "style-guide", detail: "\u{6587}\u{7ae0}\u{306e}\u{8868}\u{8a18}\u{3068}\u{6587}\u{4f53}\u{3092}\u{7d71}\u{4e00}\u{3059}\u{308b}"),
+                    .init(name: "help", detail: "Show available commands"),
+                    .init(name: "model", detail: "Select a model"),
+                    .init(name: "review", detail: "Review code changes"),
+                ])
+            }
             return
         }
         #endif
-        guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty else { commands = .failed; return }
-        let argv = codex ? ["python3", "-I", "-c", SlashCommand.codexScript, cwd] : SlashCommand.argv
-        let result = try? await store.exec(argv: argv, cwd: cwd, on: nil, timeout: 20, input: codex ? nil : SlashCommand.input)
+        guard let rec = store.terminals[address], !rec.cwd.isEmpty else { commands = .failed; return }
+        let reader = agent.readers(rec)
+        let result = try? await store.exec(argv: reader.argv, cwd: rec.cwd, on: nil, timeout: 20, input: reader.input)
         guard case .reading(let current) = commands, current == id else { return }
         guard !Task.isCancelled else { commands = .unread; return }
         guard let result, result.code == 0, !result.truncated, !result.timedOut,
-              let list = codex ? SlashCommand.parseCodex(result.stdout) : SlashCommand.parse(result.stdout) else { commands = .failed; return }
+              let list = reader.parse(result.stdout) else { commands = .failed; return }
         commands = .ready(list)
     }
 
@@ -209,7 +230,7 @@ final class ChatModel {
         }
         if let why = head["why"].string {
             if fresh { rebuild() }
-            let agent = store?.programKey(of: address) == "codex" ? "Codex" : "Claude Code"
+            let agent = ProgramCatalog.info(store?.programKey(of: address))?.name ?? "Agent"
             phase = .unavailable(why == "no-session"
                 ? "No \(agent) conversation found for this terminal yet."
                 : "\(agent) is ready in \(Names.folderName(store?.terminals[address]?.cwd ?? "")). Send a message to start.")
@@ -335,10 +356,13 @@ extension ChatModel {
             ModelOption(id: "claude-opus-5-5", isMain: false),
             ModelOption(id: "claude-sonnet-5-5", isMain: false),
         ]
-        meta = untouched ? nil : store?.programKey(of: address) == "codex"
-            ? SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
-            : SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
-        phase = untouched ? .unavailable("Claude Code is ready in dotfiles. Send a message to start.") : .ready
+        switch untouched ? nil : store?.chatAgent(address) {
+        case .codex: meta = SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
+        case .claude: meta = SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
+        case .omp, nil: meta = nil
+        }
+        let agent = ProgramCatalog.info(store?.programKey(of: address))?.name ?? "Agent"
+        phase = untouched ? .unavailable("\(agent) is ready in dotfiles. Send a message to start.") : .ready
         demoObserver = NotificationCenter.default.addObserver(forName: Self.demoNote, object: nil, queue: .main) { [weak self] n in
             guard let add = n.userInfo?["entries"] as? [ChatEntry], n.userInfo?["address"] as? String == self?.address else { return }
             MainActor.assumeIsolated {

@@ -224,3 +224,103 @@ if meta and before < 0: print(json.dumps(meta))
         .replacingOccurrences(of: "KEEP", with: String(TranscriptScript.keepEntries))
         .replacingOccurrences(of: "MAXREAD", with: String(maxRead))
 }
+
+extension TranscriptScript {
+    static let processFiles = #"""
+import sys, os, json, re, subprocess
+pid = int(sys.argv[1] or 0)
+home = os.path.expanduser('~')
+
+def tree(root):
+    kids = {}
+    try:
+        for line in subprocess.run(['ps', '-axo', 'pid=,ppid='], capture_output=True, text=True).stdout.splitlines():
+            a = line.split()
+            if len(a) == 2: kids.setdefault(int(a[1]), []).append(int(a[0]))
+    except Exception:
+        pass
+    out, todo = [], [root]
+    while todo and len(out) < 256:
+        p = todo.pop(); out.append(p); todo.extend(kids.get(p, []))
+    return out
+
+def open_paths(pids):
+    paths = []
+    for p in pids:
+        try: paths += [(p, os.readlink('/proc/%d/fd/%s' % (p, fd))) for fd in os.listdir('/proc/%d/fd' % p)]
+        except Exception: pass
+    if paths or not pids: return paths
+    try:
+        r = subprocess.run(['lsof', '-Fn', '-p', ','.join(str(p) for p in pids)], capture_output=True, text=True)
+        for line in r.stdout.splitlines():
+            if line.startswith('p'): owner = int(line[1:])
+            if line.startswith('n'): paths.append((owner, line[1:]))
+        return paths
+    except Exception:
+        return []
+"""#
+
+    static let window = #"""
+known = sys.argv[3]
+off = int(sys.argv[4])
+size = os.path.getsize(path)
+fresh = sid != known or off < 0 or off > size
+end = size
+before = int(sys.argv[5]) if len(sys.argv) > 5 else -1
+if before >= 0:
+    if sid != known or before > size:
+        print(json.dumps({'k': 'head', 'session': sid, 'why': 'moved'})); sys.exit(0)
+    end, off, fresh = before, max(0, before - \#(initialTail)), True
+elif fresh:
+    off = max(0, size - \#(initialTail))
+
+out = []
+at = [0]
+def emit(**e): out.append((at[0], json.dumps(e, ensure_ascii=False)))
+def cut(s, n): s = str(s or ''); return s if len(s) <= n else s[:n] + '…'
+def short(p):
+    p = str(p or '')
+    return p.replace(home, '~', 1) if p.startswith(home) else p
+def texts(c):
+    if isinstance(c, str): return c
+    return '\n'.join(b.get('text') or '' for b in c or [] if isinstance(b, dict))
+"""#
+
+    static let records = #"""
+with open(path, 'rb') as f:
+    f.seek(off)
+    data = f.read(min(end - off, \#(maxRead)))
+if fresh and off > 0:
+    nl = data.find(b'\n')
+    data = data[nl + 1:] if nl >= 0 else b''
+    off += nl + 1 if nl >= 0 else 0
+start = off if fresh else -1
+end = data.rfind(b'\n')
+read = len(data)
+data = data[:end + 1] if end >= 0 else b''
+nxt = off + (read if end < 0 and read >= \#(maxRead) else len(data))
+
+pos = off
+meta = {}
+def keep(**fields): meta.update((k, v) for k, v in fields.items() if v is not None)
+for raw in data.split(b'\n'):
+    at[0] = pos; pos += len(raw) + 1
+"""#
+
+    static let output = #"""
+if fresh and len(out) > \#(keepEntries):
+    start = out[-\#(keepEntries)][0]
+    out = [o for o in out if o[0] >= start]
+if fresh:
+    sizes = [len(e.encode('utf-8')) + 1 for _, e in out]
+    total, i = sum(sizes), 0
+    while i < len(out) - 1 and total > 4000000:
+        total -= sizes[i]; i += 1
+    if i:
+        start = out[i][0]
+        out = [o for o in out if o[0] >= start]
+print(json.dumps({'k': 'head', 'session': sid, 'path': short(path), 'size': size, 'next': nxt, 'start': start, 'fresh': fresh, 'earlier': before >= 0, 'more': nxt < size}))
+print('\n'.join(e for _, e in out))
+if meta and before < 0: print(json.dumps(dict(meta, k='meta')))
+"""#
+}

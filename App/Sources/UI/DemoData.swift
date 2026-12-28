@@ -56,6 +56,9 @@ extension AppStore {
             rec("t22", title: "docker compose logs -f", cwd: "\(h)/webapp", space: nil, tab: nil, status: nil, app: nil, argv: ["docker", "compose", "logs", "-f"]),
         ]
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_OMP"] == "1" {
+            terminals["t24"] = rec("t24", title: "Run tests", cwd: "\(h)/webapp", space: nil, tab: nil, status: "idle", app: "omp", argv: ["omp"])
+        }
 
         func pane(_ t: String, _ rect: PaneRect = .whole) -> PaneRef { PaneRef(id: "p" + t, terminal: t, mod: nil, modProps: .null, rect: rect) }
         spaces = [

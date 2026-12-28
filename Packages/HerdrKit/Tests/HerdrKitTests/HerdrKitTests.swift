@@ -353,6 +353,10 @@ final class NamesTests: XCTestCase {
     }
 
     func testPrograms() {
+        XCTAssertEqual(Programs.identify(app: nil, argv: ["/bin/omp"]).key, "omp")
+        XCTAssertTrue(Programs.identify(app: "omp", argv: []).isAgent)
+        XCTAssertEqual(Programs.agentKey("omp"), "omp")
+        XCTAssertEqual(Programs.identify(app: "omp", argv: []).icon, "agent.svg")
         XCTAssertEqual(Programs.identify(app: "claude-code", argv: []).key, "claude")
         XCTAssertTrue(Programs.identify(app: "claude-code", argv: []).isAgent)
         XCTAssertEqual(Programs.identify(app: "mystery", argv: []).name, "mystery")

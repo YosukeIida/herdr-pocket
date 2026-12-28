@@ -388,8 +388,8 @@ final class AppStore {
         terminals[address].map { Programs.identify($0).key }
     }
 
-    /// Chat is offered for Claude Code and Codex, whose transcripts the box can read.
-    func hasChat(_ address: String) -> Bool { ["claude", "codex"].contains(programKey(of: address)) }
+    func chatAgent(_ address: String) -> ChatAgent? { programKey(of: address).flatMap(ChatAgent.init(rawValue:)) }
+    func hasChat(_ address: String) -> Bool { chatAgent(address) != nil }
 
     /// What the agent's page and its card show: Chat unless this terminal was last left in the terminal view.
     func opensChat(_ address: String) -> Bool { hasChat(address) && !terminalViews.contains(address) }
