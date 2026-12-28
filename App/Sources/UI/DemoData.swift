@@ -22,6 +22,7 @@ extension AppStore {
 
     func loadDemo() {
         let now = Date().timeIntervalSince1970 * 1000
+        let longTitle = ProcessInfo.processInfo.environment["HERDR_DEBUG_TITLE"]
         func rec(_ addr: String, title: String, cwd: String, space: String?, tab: String?, status: String?,
                  app: String? = "claude-code", argv: [String] = ["claude"], parent: String? = nil,
                  cols: Int = 133, rows: Int = 33, turn: Int = 3, agoMin: Double = 2, name: String? = nil) -> TerminalRecord {
@@ -29,7 +30,7 @@ extension AppStore {
             if let space { labels["herdr.space"] = .string(space) }
             if let tab { labels["herdr.tab"] = .string(tab) }
             var o: [String: JSONValue] = [
-                "address": .string(addr), "state": "live", "title": .string(title), "cwd": .string(cwd),
+                "address": .string(addr), "state": "live", "title": .string(status == nil ? title : longTitle ?? title), "cwd": .string(cwd),
                 "argv": .array(argv.map(JSONValue.string)), "labels": .object(labels),
                 "foreground": .object(["cwd": .string(cwd), "argv": .array(argv.map(JSONValue.string))]),
                 "cols": .number(Double(cols)), "rows": .number(Double(rows)), "turn": .number(Double(turn)),
@@ -72,7 +73,7 @@ extension AppStore {
                 TabRef(id: "tb4d5e6f708192a3b4c5d6e7f809102132", name: "", panes: [pane("t17")]),
             ]),
             SpaceRef(id: df, name: "dotfiles", folder: "/home/dev/dotfiles", tabs: [
-                TabRef(id: "tb3c4d5e6f708192a3b4c5d6e7f8091021", name: "nvim", panes: [pane("t18")]),
+                TabRef(id: "tb3c4d5e6f708192a3b4c5d6e7f8091021", name: longTitle == nil ? "nvim" : "", panes: [pane("t18")]),
             ]),
             SpaceRef(id: hm, name: "", folder: "", tabs: []),
         ]

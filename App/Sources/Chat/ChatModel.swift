@@ -335,9 +335,12 @@ extension ChatModel {
             ModelOption(id: "claude-opus-5-5", isMain: false),
             ModelOption(id: "claude-sonnet-5-5", isMain: false),
         ]
-        meta = untouched ? nil : store?.programKey(of: address) == "codex"
+        let known = untouched ? nil : store?.programKey(of: address) == "codex"
             ? SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
             : SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
+        if let seconds = ProcessInfo.processInfo.environment["HERDR_DEBUG_LATE_META"].flatMap(Double.init) {
+            Task { try? await Task.sleep(for: .seconds(seconds)); meta = known }
+        } else { meta = known }
         phase = untouched ? .unavailable("Claude Code is ready in dotfiles. Send a message to start.") : .ready
         demoObserver = NotificationCenter.default.addObserver(forName: Self.demoNote, object: nil, queue: .main) { [weak self] n in
             guard let add = n.userInfo?["entries"] as? [ChatEntry], n.userInfo?["address"] as? String == self?.address else { return }
