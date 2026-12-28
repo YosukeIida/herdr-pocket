@@ -539,6 +539,35 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Model set to Fable 5.2"].waitForExistence(timeout: 10), "Fable not sent")
     }
 
+    func testSendWithCodexConfirmationOpen() {
+        checkOpenCodexConfirmation("Send")
+    }
+
+    func testPermissionsWithCodexConfirmationOpen() {
+        checkOpenCodexConfirmation("Change permissions")
+    }
+
+    private func checkOpenCodexConfirmation(_ button: String) {
+        let draft = "Check the failing test"
+        let app = launchChat("t16", draft: draft, ["HERDR_DEBUG_CODEX_CONFIRM": "1"])
+        XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 20))
+        app.buttons[button].tap()
+        XCTAssertTrue(app.navigationBars["Enable full access?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["pick1"].label.contains("Yes, continue anyway"))
+        XCTAssertTrue(app.buttons["pick2"].label.contains("Cancel"))
+        app.buttons["pick2"].tap()
+        XCTAssertTrue(app.buttons["pick3"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["pick3"].isSelected)
+        XCTAssertTrue(app.buttons["pick2"].isSelected)
+        app.buttons["Close"].firstMatch.tap()
+        let send = app.buttons["Send"]
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)], timeout: 10)
+        XCTAssertEqual(composerValue(app), draft)
+        XCTAssertFalse(app.staticTexts[draft].exists)
+        send.tap()
+        XCTAssertTrue(app.staticTexts[draft].waitForExistence(timeout: 10))
+    }
+
     func testCodexListsComeUpInASheet() throws {
         let app = launchChat("t16")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
@@ -547,15 +576,51 @@ final class ChatDemoTests: XCTestCase {
         tap(app, "modelChip")
         XCTAssertTrue(app.staticTexts["Select Model and Effort"].waitForExistence(timeout: 10), "no model list")
         sleep(1)
+        XCTAssertTrue(app.buttons["pick2"].isSelected)
+        XCTAssertFalse(app.buttons["pick2"].label.contains("(current)"))
         screen("Codex-Models")
         app.buttons["pick1"].tap()
         XCTAssertTrue(app.staticTexts["Select Reasoning Level"].waitForExistence(timeout: 10), "no reasoning levels")
+        XCTAssertTrue(app.buttons["pick2"].isSelected)
+        screen("Codex-Reasoning")
         app.buttons["pick2"].tap()
         XCTAssertTrue(app.staticTexts["Set in Codex"].waitForExistence(timeout: 10), "not confirmed")
-        app.buttons["Change permissions"].tap()
-        XCTAssertTrue(app.buttons["pick4"].waitForExistence(timeout: 10), "no permissions list")
-        XCTAssertFalse(app.buttons["pick3"].exists, "Full Access offered")
+        let permissions = app.buttons["Change permissions"]
+        let full = app.buttons["pick3"]
+        let warning = app.staticTexts.matching(NSPredicate(format: "label == %@",
+            "Codex can edit any file on your computer and run commands with network access, without your approval. This significantly increases the risk of data loss, leaks, or unexpected behavior. It applies to this session only.")).firstMatch
+        func openPermissions() {
+            wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: permissions)], timeout: 10)
+            permissions.tap()
+            XCTAssertTrue(app.buttons["pick4"].waitForExistence(timeout: 10), "no permissions list")
+            XCTAssertTrue(full.label.contains("Full Access"))
+        }
+        func showWarning() {
+            XCTAssertTrue(app.buttons["pick2"].isSelected)
+            XCTAssertFalse(full.isSelected)
+            full.tap()
+            XCTAssertTrue(warning.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.navigationBars["Enable full access?"].exists)
+            XCTAssertTrue(app.buttons["pick1"].label.contains("Yes, continue anyway"))
+            XCTAssertTrue(app.buttons["pick2"].label.contains("Cancel"))
+        }
+        openPermissions()
         screen("Codex-Permissions")
+        showWarning()
+        screen("Codex-FullAccess")
+        app.buttons["pick2"].tap()
+        XCTAssertTrue(full.waitForExistence(timeout: 10))
+        showWarning()
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+        openPermissions()
+        showWarning()
+        app.buttons["pick1"].tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 10))
+        openPermissions()
+        XCTAssertTrue(full.isSelected)
+        XCTAssertFalse(app.buttons["pick2"].isSelected)
+        screen("Codex-FullAccess-Selected")
     }
 
     func testComposerGrowsToSixLines() throws {

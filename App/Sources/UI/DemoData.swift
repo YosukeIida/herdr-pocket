@@ -113,8 +113,9 @@ extension AppStore {
     func demoSend(_ address: String, text: String) async throws {
         try await Task.sleep(for: .milliseconds(300))
         if text.contains("fail-send") { throw DemoError() }
+        if Self.demoPicker[address] == .fullAccess { try demoKeys(address, ["1"]); return }
         let now = Date()
-        if programKey(of: address) == "codex", text == "/model" || text == "/permissions" { Self.demoPicker[address] = text == "/model" ? 0 : 2; return }
+        if programKey(of: address) == "codex", text == "/model" || text == "/permissions" { Self.demoPicker[address] = text == "/model" ? .model : .permissions; return }
         if text.contains(/^\/[a-z]+( |$)/) { ChatModel.demoPost(address, [.command(text)]); return }
         ChatModel.demoPost(address, [.user(text, now)])
         setDemoStatus(address, "working")
@@ -140,12 +141,9 @@ extension AppStore {
 
     private static var demoModes: [String: PermissionMode] = [:]
     private static var demoFooterReads: [String: Int] = [:]
-    private static var demoPicker: [String: Int] = [:]
-    private static let demoLists = [
-        "  Select Model and Effort\n\n› 1. GPT-6.3 Astra            Our most capable and intuitive model.\n  2. GPT-6.2 Sol (current)    Fast, go-to model for coding and everyday work.",
-        "  Select Reasoning Level\n\n  1. Low               Fast responses with lighter reasoning\n› 2. Medium (current)  Balances speed and reasoning depth for everyday tasks\n  3. High              Greater reasoning depth for complex problems",
-        "  Update Model Permissions\n\n  1. Ask for approval          Read and edit workspace files and run commands\n› 2. Approve for me (current)  Only ask for actions detected as potentially unsafe\n  3. Full Access               Use with caution\n  4. Read Only                 Read workspace files",
-    ]
+    private enum DemoPicker { case model, effort, permissions, fullAccess }
+    private static var demoPicker: [String: DemoPicker] = ProcessInfo.processInfo.environment["HERDR_DEBUG_CODEX_CONFIRM"] == "1" ? ["t16": .fullAccess] : [:]
+    private static var demoPermission: [String: String] = [:]
     private static var demoBypass: Bool { ProcessInfo.processInfo.environment["HERDR_DEBUG_BYPASS"] == "1" }
 
     func demoRead(_ address: String, lines: Int) throws -> String {
@@ -167,7 +165,36 @@ extension AppStore {
             """
         }
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
-        if let list = Self.demoPicker[address] { return Self.demoLists[list] + "\n\n  enter select · esc back" }
+        if let list = Self.demoPicker[address] {
+            let screen: String
+            switch list {
+            case .model:
+                screen = "  Select Model and Effort\n\n› 1. GPT-6.3 Astra            Our most capable and intuitive model.\n  2. GPT-6.2 Sol (current)    Fast, go-to model for coding and everyday work."
+            case .effort:
+                screen = "  Select Reasoning Level\n\n  1. Low               Fast responses with lighter reasoning\n› 2. Medium (current)  Balances speed and reasoning depth for everyday tasks\n  3. High              Greater reasoning depth for complex problems"
+            case .permissions:
+                let current = Self.demoPermission[address] ?? "2"
+                let rows = [("1", "Ask for approval", "Read and edit workspace files and run commands"),
+                            ("2", "Approve for me", "Only ask for actions detected as potentially unsafe"),
+                            ("3", "Full Access", "Use with caution"),
+                            ("4", "Read Only", "Read workspace files")]
+                screen = "  Update Model Permissions\n\n" + rows.map { key, title, detail in
+                    "\(key == current ? "›" : " ") \(key). \(title)\(key == current ? " (current)" : "")  \(detail)"
+                }.joined(separator: "\n")
+            case .fullAccess:
+                screen = """
+                  Enable full access?
+                  When Codex runs with full access, it can edit any file on your
+                  computer and run commands with network, without your approval.
+                  Exercise caution when enabling full access. This significantly
+                  increases the risk of data loss, leaks, or unexpected behavior.
+
+                › 1. Yes, continue anyway  Apply full access for this session
+                  2. Cancel                Go back without enabling full access
+                """
+            }
+            return screen + "\n\n  enter select · esc back"
+        }
         let mode = Self.demoModes[address] ?? .acceptEdits
         let banner = ProcessInfo.processInfo.environment["HERDR_DEBUG_FRESH"] == "1" ? "▝▜██████▀  Opus 5.6 with medium effort · Claude Team\n\n" : ""
         if let limit = ProcessInfo.processInfo.environment["HERDR_DEBUG_MODE_READS"].flatMap(Int.init) {
@@ -183,7 +210,20 @@ extension AppStore {
             terminals[address]?.raw["status"] = ["app": "codex", "state": "idle"]
             return
         }
-        if let list = Self.demoPicker[address] { Self.demoPicker[address] = keys == ["esc"] ? (list == 1 ? 0 : nil) : list == 0 ? 1 : nil; return }
+        if let list = Self.demoPicker[address] {
+            switch list {
+            case .model: Self.demoPicker[address] = keys == ["esc"] ? nil : .effort
+            case .effort: Self.demoPicker[address] = keys == ["esc"] ? .model : nil
+            case .permissions:
+                if keys == ["3"] { Self.demoPicker[address] = .fullAccess; return }
+                if keys != ["esc"] { Self.demoPermission[address] = keys.first }
+                Self.demoPicker[address] = nil
+            case .fullAccess:
+                if keys == ["1"] { Self.demoPermission[address] = "3" }
+                Self.demoPicker[address] = keys == ["1"] ? nil : .permissions
+            }
+            return
+        }
         guard keys == ["shift+tab"] else { throw DemoError() }
         var cycle: [PermissionMode] = [.manual, .acceptEdits, .plan]
         if Self.demoBypass { cycle.append(.bypass) }

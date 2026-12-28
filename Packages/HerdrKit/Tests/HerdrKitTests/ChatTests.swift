@@ -113,7 +113,35 @@ import Testing
         #expect(p?.confirmsModelSwitch == false)
     }
 
+    @Test(arguments: [
+        (0, "  When Codex runs with full access, it can edit any file on your\n  computer and run commands with network, without your approval.\n  Exercise caution when enabling full access. This significantly\n  increases the risk of data loss, leaks, or unexpected behavior."),
+        (32, "  Ask Codex to do anything        When Codex runs with full access"),
+        (32, "  GPT-6.3 · ~/\u{958B}\u{767A}                Exercise caution when enabling full access."),
+        (0, "  When Codex runs with full access, it can\n  edit any file on your computer and   ⢀\n  run commands with network, without your\n  approval. Exercise caution when     /\n  enabling full access.")
+    ])
+    func fullAccessConfirmation(column: Int, warning: String) throws {
+        let pad = String(repeating: " ", count: column)
+        let screen = """
+        \(pad)  Enable full access?
+        \(warning)
+
+        \(pad)› 1. Yes, continue anyway  Apply full access for this session
+        \(pad)  2. Cancel                Go back without enabling full access
+
+        \(pad)  enter select · esc back
+        """
+        let dialog = try #require(AgentDialog.picker(screen))
+        #expect(dialog.question == "Enable full access?")
+        #expect(dialog.confirmsFullAccess)
+        #expect(dialog.options.map(\.key) == ["1", "2"])
+        #expect(dialog.options.map(\.label) == ["Yes, continue anyway  Apply full access for this session", "Cancel                Go back without enabling full access"])
+        #expect(AgentDialog.parse(screen) == nil)
+        #expect(AgentDialog.picker(screen.replacingOccurrences(of: "Enable full access?", with: "")) == nil)
+        #expect(AgentDialog.picker("Proceed?\n› 1. Yes, continue anyway\n  2. Cancel\nEnable full access?\nesc back") == nil)
+    }
+
     @Test func aQuestionIsNotAPicker() {
+        #expect(AgentDialog.parse("Proceed?\n› 1. Yes, continue anyway\n  2. Cancel")?.question == "Proceed?")
         #expect(AgentDialog.picker(effort.replacingOccurrences(of: "esc back", with: "esc to cancel")) == nil)
         #expect(AgentDialog.picker(effort + "› Ask Codex to do anything\n") == nil)
     }
