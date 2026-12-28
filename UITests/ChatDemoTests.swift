@@ -580,6 +580,93 @@ final class ChatDemoTests: XCTestCase {
         screen("Composer-OneLine")
     }
 
+    private func assertAboveComposer(_ element: XCUIElement, in app: XCUIApplication) {
+        let box = app.otherElements["composer-box"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(element.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+        XCTAssertLessThanOrEqual(element.frame.maxY, box.frame.minY)
+    }
+
+    func testPickSlashCommand() {
+        let app = launchChat()
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("/")
+        let list = app.scrollViews["command-list"]
+        assertAboveComposer(list, in: app)
+        screen("Commands-All")
+        list.swipeUp()
+        let last = app.buttons["command-review"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertTrue(last.isHittable)
+        app.typeText("ar")
+        let prefix = app.buttons["command-architecture-deliberation"]
+        let substring = app.buttons["command-clear"]
+        XCTAssertTrue(prefix.waitForExistence(timeout: 5))
+        XCTAssertTrue(substring.waitForExistence(timeout: 5))
+        assertAboveComposer(list, in: app)
+        XCTAssertLessThan(prefix.frame.minY, substring.frame.minY)
+        screen("Commands-Filtered")
+        prefix.tap()
+        XCTAssertTrue(prefix.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(substring.exists)
+        XCTAssertEqual(composerValue(app), "/architecture-deliberation ")
+        XCTAssertFalse(visibleChatTexts(app).contains { $0.contains("/architecture-deliberation") })
+        screen("Commands-Picked")
+        app.typeText("x")
+        XCTAssertEqual(composerValue(app), "/architecture-deliberation x")
+    }
+
+    func testPickCodexSkill() {
+        let app = launchChat("t16")
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("/st")
+        let skill = app.buttons["command-style-guide"]
+        XCTAssertTrue(skill.waitForExistence(timeout: 5))
+        XCTAssertTrue(skill.label.contains("$style-guide"))
+        screen("Commands-Codex")
+        skill.tap()
+        XCTAssertTrue(skill.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(composerValue(app), "$style-guide ")
+        screen("Commands-CodexPicked")
+    }
+
+    func testCommandStatusRows() {
+        for (state, message) in [("reading", "Reading commands…"), ("failed", "Couldn’t read commands. You can still type a command.")] {
+            let app = launchChat("t18", ["HERDR_DEBUG_COMMANDS": state])
+            let field = composer(app)
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText("/")
+            assertAboveComposer(app.staticTexts[message], in: app)
+            screen("Commands-\(state)")
+            app.terminate()
+        }
+    }
+
+    func testUnknownModeWithoutFooter() {
+        let app = launchChat("t18", draft: "Hello", ["HERDR_DEBUG_MODE_READS": "0"])
+        let button = app.buttons["Switch permission mode"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        XCTAssertEqual(button.value as? String, "Unknown")
+        XCTAssertTrue(button.isHittable)
+        screen("Mode-Unknown")
+    }
+
+    func testModeSurvivesMissingFooters() {
+        let app = launchChat("t18", draft: "Hello", ["HERDR_DEBUG_MODE_READS": "1"])
+        let button = app.buttons["Switch permission mode"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        wait(for: [expectation(for: NSPredicate(format: "value == 'Accept edits'"), evaluatedWith: button)], timeout: 10)
+        sleep(7)
+        XCTAssertEqual(button.value as? String, "Accept edits")
+        screen("Mode-LastKnown")
+    }
+
     private func openModes(_ app: XCUIApplication, showing title: String) {
         let button = app.buttons["Switch permission mode"]
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")

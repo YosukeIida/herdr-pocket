@@ -130,6 +130,7 @@ extension AppStore {
     }
 
     private static var demoModes: [String: PermissionMode] = [:]
+    private static var demoFooterReads: [String: Int] = [:]
     private static var demoPicker: [String: Int] = [:]
     private static let demoLists = [
         "  Select Model and Effort\n\n› 1. GPT-6.3 Astra            Our most capable and intuitive model.\n  2. GPT-6.2 Sol (current)    Fast, go-to model for coding and everyday work.",
@@ -143,6 +144,10 @@ extension AppStore {
         if let list = Self.demoPicker[address] { return Self.demoLists[list] + "\n\n  enter select · esc back" }
         let mode = Self.demoModes[address] ?? .acceptEdits
         let banner = ProcessInfo.processInfo.environment["HERDR_DEBUG_FRESH"] == "1" ? "▝▜██████▀  Opus 5.6 with medium effort · Claude Team\n\n" : ""
+        if let limit = ProcessInfo.processInfo.environment["HERDR_DEBUG_MODE_READS"].flatMap(Int.init) {
+            guard Self.demoFooterReads[address, default: 0] < limit else { return banner + "❯ " }
+            Self.demoFooterReads[address, default: 0] += 1
+        }
         return banner + "❯ \n  \(mode == .manual || mode == .plan ? "⏸" : "⏵⏵") \(mode.rawValue) on (shift+tab to cycle)"
     }
 
