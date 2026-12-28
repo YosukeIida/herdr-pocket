@@ -647,6 +647,7 @@ private struct ChatComposer: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var attachments: [Attachment] = []
     @State private var reading = 0
     @State private var pending: Action?
@@ -679,6 +680,8 @@ private struct ChatComposer: View {
         let claude = store.programKey(of: address) == "claude"
         let codex = store.programKey(of: address) == "codex"
         let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
+        let showCommands = (claude || codex) && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
+        let query = showCommands ? SlashCommand.query(draft) : nil
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty {
                 ScrollView(.horizontal) {
@@ -700,20 +703,18 @@ private struct ChatComposer: View {
                     attachButton
                     if claude {
                         Button { showModes = true } label: {
-                            Group {
-                                if let mode { Image(systemName: mode.symbol).font(.system(size: 15, weight: .medium)) }
-                                else { Text("⇧⇥").font(HF.mono(14, .medium)) }
-                            }
-                            .frame(width: 36, height: 36)
-                            .background(HC.fieldButton, in: .circle)
-                            .reach44()
+                            Image(systemName: mode?.symbol ?? "slider.horizontal.3")
+                                .font(.system(size: 15, weight: .medium))
+                                .frame(width: 36, height: 36)
+                                .background(HC.fieldButton, in: .circle)
+                                .reach44()
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(HC.fg)
+                        .foregroundStyle(mode == nil ? HC.dim : HC.fg)
                         .disabled(blocked || pending != nil)
                         .opacity(blocked ? 0.4 : 1)
                         .accessibilityLabel("Switch permission mode")
-                        .accessibilityValue(mode?.title ?? "")
+                        .accessibilityValue(mode?.title ?? "Unknown")
                     }
                     if codex {
                         Button { openPicker("/permissions") } label: {
@@ -740,6 +741,21 @@ private struct ChatComposer: View {
         .padding(10)
         .background(HC.field, in: .rect(cornerRadius: 28))
         .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("composer-box")
+        .overlay(alignment: .top) {
+            ZStack {
+                if let query {
+                    commandList(query)
+                        .frame(maxWidth: .infinity)
+                        .background(HC.field)
+                        .clipShape(.rect(cornerRadius: 28))
+                        .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+                }
+            }
+            .alignmentGuide(.top) { $0.height + 8 }
+        }
+        .task(id: query != nil) { if query != nil { await model.readCommands(store: store) } }
         .padding(.horizontal, expanded ? 0 : 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(.smooth(duration: 0.2), value: expanded)
@@ -766,6 +782,45 @@ private struct ChatComposer: View {
                 addFiles([url])
             }
             #endif
+        }
+    }
+
+    @ViewBuilder private func commandList(_ query: String) -> some View {
+        switch model.commands {
+        case .unread, .reading:
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Reading commands…").font(HF.ui(13)).foregroundStyle(HC.muted)
+            }
+            .frame(height: 52)
+        case .failed:
+            Text("Couldn’t read commands. You can still type a command.")
+                .font(HF.ui(13)).foregroundStyle(HC.muted).padding(.horizontal, 18).frame(minHeight: 52)
+        case .ready(let commands):
+            let matches = SlashCommand.matching(commands, query: query)
+            if !matches.isEmpty {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(matches) { command in
+                            Button { draft = command.text + " " } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(command.text).font(HF.mono(14, .semibold)).foregroundStyle(HC.accent)
+                                    Text(command.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
+                                }
+                                .lineLimit(1).padding(.horizontal, 18)
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("command-\(command.name)")
+                        }
+                    }
+                }
+                .scrollDismissesKeyboard(.never)
+                .frame(height: min(264, CGFloat(matches.count) * 52))
+                .accessibilityIdentifier("command-list")
+                .id(query)
+            }
         }
     }
 
@@ -1036,7 +1091,7 @@ private struct ChatComposer: View {
             if pending == nil {
                 let screen = try? await store.read(address, lines: 0)
                 if pending == nil, !Task.isCancelled {
-                    mode = screen.flatMap(PermissionMode.init(onScreen:))
+                    if let screen, let shown = PermissionMode(onScreen: screen) { mode = shown }
                     if model.meta?.model == nil, let shown = screen.flatMap(SessionMeta.init(onScreen:)) { model.assume(shown.merged(model.meta ?? SessionMeta())) }
                 }
             }

@@ -84,11 +84,8 @@ final class ComposerTextView: UITextView {
     }
 
     func replaceText(_ new: String) {
-        let caret = selectedRange.location
-        let atEnd = caret >= textStorage.length
         text = new
-        let end = textStorage.length
-        selectedRange = NSRange(location: atEnd ? end : min(caret, end), length: 0)
+        selectedRange = NSRange(location: textStorage.length, length: 0)
         setNeedsLayout()
     }
 

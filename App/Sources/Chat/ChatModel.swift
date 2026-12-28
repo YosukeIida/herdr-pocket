@@ -9,6 +9,7 @@ import HerdrKit
 @MainActor @Observable
 final class ChatModel {
     enum Phase: Equatable { case loading, ready, unavailable(String), failed(String) }
+    enum Commands { case unread, reading(UUID), ready([SlashCommand]), failed }
 
     let address: String
     private(set) var phase: Phase = .loading
@@ -22,6 +23,7 @@ final class ChatModel {
     private(set) var meta: SessionMeta?
     private(set) var models = ModelOption.unversioned
     private(set) var changes: ChangeCount?
+    private(set) var commands: Commands = .unread
 
     private var entries: [ChatEntry] = []
     private var session = ""
@@ -113,6 +115,45 @@ final class ChatModel {
         start = Int64(head["start"].double ?? 0)
         hasEarlier = start > 0
         rebuild()
+    }
+
+    func readCommands(store: AppStore) async {
+        if case .ready = commands { return }
+        let codex = store.programKey(of: address) == "codex"
+        let id = UUID()
+        commands = .reading(id)
+        #if DEBUG
+        if AppStore.isDemo {
+            switch ProcessInfo.processInfo.environment["HERDR_DEBUG_COMMANDS"] {
+            case "reading": return
+            case "failed": commands = .failed; return
+            default: break
+            }
+            commands = .ready(codex ? [
+                .init(name: "style-guide", detail: "Apply the writing style guide", codex: true),
+                .init(name: "skill-creator", detail: "Create a skill", codex: true),
+            ] : [
+                .init(name: "clear", detail: "Clear conversation history"),
+                .init(name: "artifacts", detail: "Create interactive artifacts"),
+                .init(name: "architecture-deliberation", detail: "Compare architecture options"),
+                .init(name: "anthropic-skills:deep-research", detail: "Research a topic in depth"),
+                .init(name: "compact", detail: "Summarize the conversation"),
+                .init(name: "style-guide", detail: "\u{6587}\u{7ae0}\u{306e}\u{8868}\u{8a18}\u{3068}\u{6587}\u{4f53}\u{3092}\u{7d71}\u{4e00}\u{3059}\u{308b}"),
+                .init(name: "help", detail: "Show available commands"),
+                .init(name: "model", detail: "Select a model"),
+                .init(name: "review", detail: "Review code changes"),
+            ])
+            return
+        }
+        #endif
+        guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty else { commands = .failed; return }
+        let argv = codex ? ["python3", "-I", "-c", SlashCommand.codexScript, cwd] : SlashCommand.argv
+        let result = try? await store.exec(argv: argv, cwd: cwd, on: nil, timeout: 20, input: codex ? nil : SlashCommand.input)
+        guard case .reading(let current) = commands, current == id else { return }
+        guard !Task.isCancelled else { commands = .unread; return }
+        guard let result, result.code == 0, !result.truncated, !result.timedOut,
+              let list = codex ? SlashCommand.parseCodex(result.stdout) : SlashCommand.parse(result.stdout) else { commands = .failed; return }
+        commands = .ready(list)
     }
 
     func readChanges(store: AppStore) async {
