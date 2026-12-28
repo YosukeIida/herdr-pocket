@@ -684,6 +684,33 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertEqual(composerValue(app), "/architecture-deliberation x")
     }
 
+    func testOpencodeChatSendsAndPicksCommandAndSkill() {
+        let app = launchChat("t25", ["HERDR_DEBUG_OPENCODE": "1"])
+        let field = composer(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        screen("OpenCode-Chat")
+        field.tap()
+        field.typeText("Run the checks")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Run the checks"].waitForExistence(timeout: 5))
+        for (name, text) in [("check", "/check "), ("new", "/new"), ("style-guide", "$style-guide")] {
+            field.tap()
+            field.typeText("/")
+            let item = app.buttons["command-\(name)"]
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Change permissions"].exists)
+            XCTAssertFalse(app.buttons["Switch permission mode"].exists)
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model '")).firstMatch.exists)
+            if name == "check" { screen("OpenCode-Commands") }
+            item.tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(composerValue(app), text)
+            screen("OpenCode-\(name)")
+            app.buttons["Send"].tap()
+            XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5))
+        }
+    }
+
     func testOmpChatSendsAndPicksSkill() {
         let app = launchChat("t24", ["HERDR_DEBUG_OMP": "1"])
         let field = composer(app)

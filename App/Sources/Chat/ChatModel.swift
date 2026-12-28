@@ -2,7 +2,7 @@ import SwiftUI
 import HerdrKit
 
 enum ChatAgent: String {
-    case claude, codex, omp
+    case claude, codex, omp, opencode
 
     func readers(_ terminal: TerminalRecord) -> (script: String, context: JSONValue, argv: [String], input: Data?, parse: (Data) -> [SlashCommand]?) {
         switch self {
@@ -11,6 +11,9 @@ enum ChatAgent: String {
         case .codex:
             (CodexTranscriptScript.source, ["title": .string(terminal.title), "cwd": .string(terminal.cwd)],
              ["python3", "-I", "-c", SlashCommand.codexScript, terminal.cwd], nil, SlashCommand.parseCodex)
+        case .opencode:
+            (OpencodeTranscriptScript.source, ["title": .string(terminal.title), "cwd": .string(terminal.cwd)],
+             ["python3", "-I", "-c", SlashCommand.opencodeScript, terminal.cwd], nil, SlashCommand.parseOpencode)
         case .omp:
             (OmpTranscriptScript.source, terminal.raw["argv"], SlashCommand.ompArgv(pid: terminal.raw["pid"].int ?? 0),
              SlashCommand.ompInput, SlashCommand.parseOmp)
@@ -141,6 +144,12 @@ final class ChatModel {
             default: break
             }
             switch agent {
+            case .opencode:
+                commands = .ready([
+                    .init(name: "new", detail: "Start a new session", space: false),
+                    .init(name: "check", detail: "Run checks"),
+                    .init(name: "style-guide", detail: "Apply the writing style guide", prefix: "$", space: false),
+                ])
             case .omp:
                 commands = .ready([
                     .init(name: "new", detail: "Start a new session"),
@@ -187,14 +196,39 @@ final class ChatModel {
         changes = r.code == 0 ? ChangeCount(json: r.stdout) : nil
     }
 
+    func stopOpencode(store: AppStore) async throws {
+        if turns.last?.steps.isEmpty != true { await load() }
+        guard store.chatAgent(address) == .opencode else { return }
+        let (previousSession, previousOffset) = (session, offset)
+        let turn = turns.last
+        try await store.keys(address, ["esc", "esc"])
+        guard let turn, case .user = turn.prompt, turn.steps.isEmpty else { return }
+        for _ in 0..<3 {
+            try await Task.sleep(for: .milliseconds(150))
+            await load()
+            guard session == previousSession, store.chatAgent(address) == .opencode else { return }
+            if offset < previousOffset {
+                try await store.keys(address, ["shift+home", "backspace"])
+                return
+            }
+        }
+    }
+
     private func load() async {
         guard let store, store.phase == .connected, let call = invocation(store) else { return }
+        let terminal = store.terminals[address]
         for _ in 0..<4 {   // follow "more" a few times on a big backlog
             do {
+                let cursor = (session, offset)
                 let r = try await store.exec(argv: call + [session, String(offset)],
                                              cwd: nil, on: nil, timeout: 20, input: nil)
                 // Stopped meanwhile: the next start reads from the same offset, so using this would show it twice.
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, cursor == (session, offset) else { return }
+                if store.chatAgent(address) == .opencode, let current = store.terminals[address],
+                   current.title != terminal?.title || current.cwd != terminal?.cwd {
+                    nudge()
+                    return
+                }
                 guard r.code == 0 else {
                     let err = String(decoding: r.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                     let why = err.isEmpty ? "Couldn't read the conversation." : String(err.suffix(300))
@@ -231,6 +265,12 @@ final class ChatModel {
         if let why = head["why"].string {
             if fresh { rebuild() }
             let agent = ProgramCatalog.info(store?.programKey(of: address))?.name ?? "Agent"
+            if store?.chatAgent(address) == .opencode {
+                phase = .unavailable(why == "ambiguous"
+                    ? "Multiple OpenCode conversations match this terminal."
+                    : "No OpenCode conversation matches this terminal.")
+                return false
+            }
             phase = .unavailable(why == "no-session"
                 ? "No \(agent) conversation found for this terminal yet."
                 : "\(agent) is ready in \(Names.folderName(store?.terminals[address]?.cwd ?? "")). Send a message to start.")
@@ -262,8 +302,8 @@ final class ChatModel {
 
 enum ToolStyle {
     static func symbol(_ name: String) -> String {
-        switch name {
-        case "Bash", "BashOutput", "KillShell": "terminal"
+        switch name.prefix(1).uppercased() + name.dropFirst() {
+        case "Bash", "Shell", "BashOutput", "KillShell": "terminal"
         case "Read": "doc.text"
         case "Edit", "MultiEdit": "pencil"
         case "Write", "NotebookEdit": "square.and.pencil"
@@ -359,7 +399,7 @@ extension ChatModel {
         let known: SessionMeta? = switch untouched ? nil : store?.chatAgent(address) {
         case .codex: SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
         case .claude: SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
-        case .omp, nil: nil
+        case .omp, .opencode, nil: nil
         }
         if let seconds = ProcessInfo.processInfo.environment["HERDR_DEBUG_LATE_META"].flatMap(Double.init) {
             Task { try? await Task.sleep(for: .seconds(seconds)); meta = known }
