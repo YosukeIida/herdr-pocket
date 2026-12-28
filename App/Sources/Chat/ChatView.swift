@@ -680,7 +680,8 @@ private struct ChatComposer: View {
         let claude = store.programKey(of: address) == "claude"
         let codex = store.programKey(of: address) == "codex"
         let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
-        let showCommands = (claude || codex) && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
+        let started = store.terminals[address]?.statusWord != nil
+        let showCommands = (claude || codex) && started && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
         let query = showCommands ? SlashCommand.query(draft) : nil
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty {

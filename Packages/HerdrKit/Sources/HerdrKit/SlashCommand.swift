@@ -35,7 +35,7 @@ public struct SlashCommand: Identifiable, Equatable, Sendable {
             guard let reply = try? decoder.decode(Line.self, from: line), reply.type == "control_response" else { continue }
             return reply.response.response.commands.compactMap { command in
                 let name = command.name
-                guard !name.isEmpty, !name.hasPrefix("__"), !name.contains(where: \.isWhitespace) else { return nil }
+                guard sendable(name), !name.hasPrefix("__") else { return nil }
                 return SlashCommand(name: name, detail: command.menuDescription ?? command.description ?? "", aliases: command.aliases ?? [])
             }
         }
@@ -78,10 +78,15 @@ with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=sub
         guard let reply = try? JSONValue.parse(stdout), reply["id"].int == 2, reply["error"].isNull,
               let skills = reply["result"]["data"][0]["skills"].array else { return nil }
         return skills.compactMap { skill in
-            guard skill["enabled"].bool == true, let name = skill["name"].string,
-                  !name.isEmpty, !name.contains(where: \.isWhitespace) else { return nil }
+            guard skill["enabled"].bool == true, let name = skill["name"].string, sendable(name) else { return nil }
             let detail = skill["interface"]["shortDescription"].string ?? skill["description"].string ?? ""
             return SlashCommand(name: name, detail: detail, codex: true)
+        }
+    }
+
+    private static func sendable(_ name: String) -> Bool {
+        !name.isEmpty && name.unicodeScalars.allSatisfy {
+            !$0.properties.isWhitespace && ![.control, .format].contains($0.properties.generalCategory)
         }
     }
 

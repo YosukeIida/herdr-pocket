@@ -30,6 +30,12 @@ import Testing
         #expect(SlashCommand.parseCodex(Data()) == nil)
     }
 
+    @Test func namesThatCouldDriveTheTerminalAreDropped() {
+        let names = #"[{"name":"a\u001b[201~b","enabled":true},{"name":"a\u007f","enabled":true},{"name":"a\u202eb","enabled":true},{"name":"ok","enabled":true}]"#
+        #expect(SlashCommand.parse(Data(#"{"type":"control_response","response":{"response":{"commands":\#(names)}}}"#.utf8))?.map(\.name) == ["ok"])
+        #expect(SlashCommand.parseCodex(Data(#"{"id":2,"result":{"data":[{"skills":\#(names)}]}}"#.utf8))?.map(\.name) == ["ok"])
+    }
+
     #if os(macOS)
     @Test func codexKeepsInputOpenAndReapsChild() throws {
         let home = try TranscriptScriptTests.Box.newHome()
