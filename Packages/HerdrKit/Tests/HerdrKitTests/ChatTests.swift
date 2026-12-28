@@ -3,6 +3,12 @@ import Testing
 @testable import HerdrKit
 
 @Suite struct ChatFoldTests {
+    @Test func preservesFractionalSeconds() throws {
+        let line = try JSONValue.parse(Data(#"{"k":"user","ts":"2026-12-01T00:00:00.125Z"}"#.utf8))
+        let entry = try #require(ChatEntry(line: line))
+        #expect(ChatFold.turns([entry]).first?.startedAt == Date(timeIntervalSince1970: 1_796_083_200.125))
+    }
+
     @Test func foldsPromptsToolsAndResults() {
         let t = ChatFold.turns([
             .user("hi", nil), .text("looking"),

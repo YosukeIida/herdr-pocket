@@ -684,16 +684,25 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertEqual(composerValue(app), "/architecture-deliberation x")
     }
 
+    func testAntigravityChatSendsAndPicksCommandAndSkill() {
+        let app = launchChat("t26", ["HERDR_DEBUG_AGY": "1"])
+        checkChat(app, "Antigravity", [("compact", "/compact"), ("style-guide", "/style-guide")])
+    }
+
     func testOpencodeChatSendsAndPicksCommandAndSkill() {
         let app = launchChat("t25", ["HERDR_DEBUG_OPENCODE": "1"])
+        checkChat(app, "OpenCode", [("check", "/check "), ("new", "/new"), ("style-guide", "$style-guide")])
+    }
+
+    private func checkChat(_ app: XCUIApplication, _ agent: String, _ picks: [(String, String)]) {
         let field = composer(app)
         XCTAssertTrue(field.waitForExistence(timeout: 20))
-        screen("OpenCode-Chat")
+        screen("\(agent)-Chat")
         field.tap()
         field.typeText("Run the checks")
         app.buttons["Send"].tap()
         XCTAssertTrue(app.staticTexts["Run the checks"].waitForExistence(timeout: 5))
-        for (name, text) in [("check", "/check "), ("new", "/new"), ("style-guide", "$style-guide")] {
+        for (name, text) in picks {
             field.tap()
             field.typeText("/")
             let item = app.buttons["command-\(name)"]
@@ -701,11 +710,11 @@ final class ChatDemoTests: XCTestCase {
             XCTAssertFalse(app.buttons["Change permissions"].exists)
             XCTAssertFalse(app.buttons["Switch permission mode"].exists)
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model '")).firstMatch.exists)
-            if name == "check" { screen("OpenCode-Commands") }
+            if name == picks.first?.0 { screen("\(agent)-Commands") }
             item.tap()
             XCTAssertTrue(item.waitForNonExistence(timeout: 5))
             XCTAssertEqual(composerValue(app), text)
-            screen("OpenCode-\(name)")
+            screen("\(agent)-\(name)")
             app.buttons["Send"].tap()
             XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5))
         }

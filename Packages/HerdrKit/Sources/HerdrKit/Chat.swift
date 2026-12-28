@@ -19,7 +19,7 @@ public enum ChatEntry: Sendable {
 extension ChatEntry {
     public init?(line e: JSONValue) {
         let t = e["t"].string ?? ""
-        let ts = e["ts"].string.flatMap { Self.iso.date(from: $0) }
+        let ts = e["ts"].string.flatMap { Self.fractionalISO.date(from: $0) ?? Self.iso.date(from: $0) }
         switch e["k"].string {
         case "user": self = .user(t, ts)
         case "note": self = .note(t)
@@ -35,7 +35,8 @@ extension ChatEntry {
         }
     }
 
-    private static let iso: ISO8601DateFormatter = {
+    private static let iso = ISO8601DateFormatter()
+    private static let fractionalISO: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
 }

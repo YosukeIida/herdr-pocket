@@ -2,7 +2,7 @@ import SwiftUI
 import HerdrKit
 
 enum ChatAgent: String {
-    case claude, codex, omp, opencode
+    case claude, codex, omp, opencode, antigravity
 
     func readers(_ terminal: TerminalRecord) -> (script: String, context: JSONValue, argv: [String], input: Data?, parse: (Data) -> [SlashCommand]?) {
         switch self {
@@ -14,6 +14,9 @@ enum ChatAgent: String {
         case .opencode:
             (OpencodeTranscriptScript.source, ["title": .string(terminal.title), "cwd": .string(terminal.cwd)],
              ["python3", "-I", "-c", SlashCommand.opencodeScript, terminal.cwd], nil, SlashCommand.parseOpencode)
+        case .antigravity:
+            (AgyTranscriptScript.source, terminal.raw["argv"],
+             ["python3", "-I", "-c", SlashCommand.agyScript, terminal.cwd], nil, SlashCommand.parseAgy)
         case .omp:
             (OmpTranscriptScript.source, terminal.raw["argv"], SlashCommand.ompArgv(pid: terminal.raw["pid"].int ?? 0),
              SlashCommand.ompInput, SlashCommand.parseOmp)
@@ -149,6 +152,11 @@ final class ChatModel {
                     .init(name: "new", detail: "Start a new session", space: false),
                     .init(name: "check", detail: "Run checks"),
                     .init(name: "style-guide", detail: "Apply the writing style guide", prefix: "$", space: false),
+                ])
+            case .antigravity:
+                commands = .ready([
+                    .init(name: "compact", detail: "Summarize the conversation", space: false),
+                    .init(name: "style-guide", detail: "Apply the writing style guide", space: false),
                 ])
             case .omp:
                 commands = .ready([
@@ -399,7 +407,7 @@ extension ChatModel {
         let known: SessionMeta? = switch untouched ? nil : store?.chatAgent(address) {
         case .codex: SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
         case .claude: SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
-        case .omp, .opencode, nil: nil
+        case .omp, .opencode, .antigravity, nil: nil
         }
         if let seconds = ProcessInfo.processInfo.environment["HERDR_DEBUG_LATE_META"].flatMap(Double.init) {
             Task { try? await Task.sleep(for: .seconds(seconds)); meta = known }

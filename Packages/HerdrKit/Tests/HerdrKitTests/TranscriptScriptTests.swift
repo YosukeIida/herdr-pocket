@@ -124,8 +124,85 @@ import Testing
         #expect(Self.meta(reads.two).merged(SessionMeta(model: "Sonnet")).contextWindow == 400_000)
     }
 
+    private func turns(_ reads: [Read]) -> [ChatTurn] {
+        ChatFold.turns(reads.flatMap(\.entries).filter { if case .meta = $0 { return false }; return true })
+    }
+
+    @Test func agyFollowsOnlyOneOpenLockAndMatchesResultsAcrossReads() throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let root = home.appendingPathComponent(".gemini/antigravity-cli")
+        let logs = root.appendingPathComponent("brain/first/.system_generated/logs")
+        let presence = root.appendingPathComponent("presence")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: presence, withIntermediateDirectories: true)
+        try Data().write(to: presence.appendingPathComponent("first.lock"))
+        try Data().write(to: presence.appendingPathComponent("second.lock"))
+        let box = Box(home: home, transcript: logs.appendingPathComponent("transcript_full.jsonl"),
+                      context: #"["wrapper"]"#, source: AgyTranscriptScript.source, pid: "800001")
+        func locks(_ ids: [String]) throws {
+            let files = ids.map { "echo 'n\(presence.path)/\($0).lock'" }.joined(separator: "\n")
+            try Self.executables(home: home, scripts: [
+                ("ps", "echo '800002 800001'"),
+                ("lsof", "case \"$*\" in *800002*) echo p800002\n\(files)\n;; esac"),
+            ])
+        }
+        try locks([])
+        #expect(try box.read().head["why"].string == "no-session")
+        try locks(["first"])
+        #expect(try box.read().head["why"].string == "no-file")
+        let records = [
+            #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-01T00:00:00Z","content":"<USER_REQUEST>\n<hc from=\"t1\">Check\n<b>this</b></hc>\n</USER_REQUEST>\n<ADDITIONAL_METADATA>hidden</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>hidden</USER_SETTINGS_CHANGE>"}"#,
+            #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-01T00:00:01Z","model":"gemini-4-neon-xhigh","input_tokens":100,"cache_read_tokens":20,"output_tokens":30,"content":"Checking","thinking":"hidden","tool_calls":[{"name":"read_file","args":{"Path":"a","StartLine":1,"EndLine":2}},{"name":"edit_file","args":{"Path":"b","Target":"old","Replacement":"new"}},{"name":"write_file","args":{"Path":"c","Content":"new"}},{"name":"search_web","args":{"query":"swift"}},{"name":"run_command","args":{"CommandLine":"make","toolSummary":"Build"}}]}"#,
+            #"{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-01T00:00:02Z","content":"Created At: 02\nCompleted At: 03\nCreated At: 02\nCompleted At: 03\nlines\nCreated At: body"}"#,
+            #"{"step_index":3,"source":"MODEL","type":"GENERIC","status":"ERROR","created_at":"2026-12-01T00:00:03Z","content":"Created At: 03\nCompleted At: 04\nfailed"}"#,
+            #"{"step_index":4,"source":"MODEL","type":"GENERIC","status":"CANCELED","created_at":"2026-12-01T00:00:04Z","content":"Created At: 04\nCompleted At: 05\ncanceled"}"#,
+            #"{"step_index":5,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-01T00:00:05Z","content":"Created At: 05\nCompleted At: 06\nfound"}"#,
+            #"{"step_index":6,"source":"MODEL","type":"GENERIC","status":"RUNNING","created_at":"2026-12-01T00:00:06Z","content":"Created At: 06\nbackground"}"#,
+            #"{"step_index":7,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","created_at":"2026-12-01T00:00:24Z","content":"finished"}"#,
+            #"{"step_index":8,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-12-01T00:00:25Z","content":"summary"}"#,
+        ]
+        let reads = try box.inOneReadAndInTwo(records, splitAt: 2)
+        guard case .tools(_, let pending) = turns([reads.two[0]]).first?.steps.last else { Issue.record("Missing pending tools"); return }
+        #expect(pending.count == 5 && pending.allSatisfy { $0.output == nil })
+        let one = turns(reads.one)
+        #expect(one == turns(reads.two))
+        #expect(Self.meta(reads.one) == Self.meta(reads.two))
+        #expect(one.count == 2)
+        #expect(one.first?.startedAt == Date(timeIntervalSince1970: 1_796_083_200))
+        #expect(one.first?.prompt == .user("Check\n<b>this</b>"))
+        #expect(one.first?.lastText == "Checking")
+        #expect(one.first?.steps.count == 2)
+        #expect(one.last?.compacted == true)
+        guard case .tools(_, let calls) = one.first?.steps.last else { Issue.record("Missing tools"); return }
+        #expect(calls.map(\.id) == ["2", "3", "4", "5", "6"])
+        #expect(calls.map(\.name) == ["Read", "Edit", "Write", "WebSearch", "Bash"])
+        #expect(calls.map(\.summary) == ["a", "b", "c", "swift", "make"])
+        #expect(calls.map(\.output) == ["lines\nCreated At: body", "failed", "canceled", "found", "background"])
+        #expect(calls.map(\.isError) == [false, true, true, false, false])
+        #expect(Self.meta(reads.two) == SessionMeta(model: "gemini-4-neon", effort: "xhigh", used: 150))
+        try box.write([
+            #"{"step_index":0,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-01T00:00:00Z","content":"First"}"#,
+            #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-01T00:00:01Z","model":null,"content":"Second","output_tokens":7}"#,
+        ])
+        let withoutModel = try box.read()
+        #expect(withoutModel.entries.compactMap { if case .text(let text) = $0 { return text }; return nil } == ["First", "Second"])
+        #expect(Self.meta([withoutModel]) == SessionMeta(used: 7))
+        try box.write([
+            #"{"step_index":0,"type":"PLANNER_RESPONSE","content":"Done \n\n<!-- GOAL_COMPLETE -->\n"}"#,
+            #"{"step_index":1,"type":"PLANNER_RESPONSE","content":"<!-- GOAL_COMPLETE -->"}"#,
+            #"{"step_index":2,"type":"PLANNER_RESPONSE","content":"Keep <!-- GOAL_COMPLETE --> here"}"#,
+        ])
+        let replies = try box.read()
+        #expect(replies.entries.compactMap { if case .text(let text) = $0 { return text }; return nil } == ["Done", "Keep <!-- GOAL_COMPLETE --> here"])
+        try locks(["first", "second"])
+        #expect(try box.read(session: "first", offset: 0).session == "")
+        try locks(["second"])
+        #expect(try box.read(session: "first", offset: 0).session == "second")
+    }
+
     private static func fakeOmp(home: URL, agent: URL, tty: String) throws {
-        for (name, script) in [
+        try executables(home: home, scripts: [
             ("omp", #"echo "${OMP_PROFILE-default}""#),
             ("ps", """
             case "$1" in
@@ -138,7 +215,11 @@ import Testing
               *800002*) echo p800002; echo "n\(agent.path)/agent.db" ;;
             esac
             """),
-        ] {
+        ])
+    }
+
+    private static func executables(home: URL, scripts: [(String, String)]) throws {
+        for (name, script) in scripts {
             let file = home.appendingPathComponent(name)
             try Data(("#!/bin/sh\n" + script).utf8).write(to: file)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
@@ -209,9 +290,6 @@ import Testing
             #"{"type":"compaction","tokensAfter":123}"#,
         ]
         let reads = try box.inOneReadAndInTwo(records, splitAt: 6)
-        func turns(_ reads: [Read]) -> [ChatTurn] {
-            ChatFold.turns(reads.flatMap(\.entries).filter { if case .meta = $0 { return false }; return true })
-        }
         let one = turns(reads.one)
         #expect(reads.one.first?.session == "first")
         #expect(one == turns(reads.two))
@@ -257,9 +335,6 @@ import Testing
             ('m','a',1,'tool','x',2,2,'{"type":"tool","id":"x","name":"bash","state":{"status":"running","input":{"command":"make"}},"time":{}}'),
             ('m','a',0,'text',NULL,2,2,'{"type":"text","text":"Starting"}');
             """)
-        func turns(_ reads: [Read]) -> [ChatTurn] {
-            ChatFold.turns(reads.flatMap(\.entries).filter { if case .meta = $0 { return false }; return true })
-        }
         let chat = box("OC | Tests")
         let first = try chat.read()
         #expect(first.session == "a")

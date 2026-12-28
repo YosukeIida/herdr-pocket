@@ -57,6 +57,9 @@ extension AppStore {
             rec("t22", title: "docker compose logs -f", cwd: "\(h)/webapp", space: nil, tab: nil, status: nil, app: nil, argv: ["docker", "compose", "logs", "-f"]),
         ]
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_AGY"] == "1" {
+            terminals["t26"] = rec("t26", title: "Run tests", cwd: "\(h)/webapp", space: nil, tab: nil, status: "idle", app: "antigravity", argv: ["agy"])
+        }
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_OPENCODE"] == "1" {
             terminals["t25"] = rec("t25", title: "OC | Run tests", cwd: "\(h)/webapp", space: nil, tab: nil, status: "idle", app: "opencode", argv: ["opencode"])
         }
