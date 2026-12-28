@@ -65,6 +65,39 @@ import Testing
     }
 
     #if os(macOS)
+    @Test func agyListsSendableUserAndWorkspaceSkills() throws {
+        let home = try TranscriptScriptTests.Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        func skill(_ folder: String, _ fields: String) throws {
+            let dir = home.appendingPathComponent(folder)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("---\n\(fields)\n---\nPrivate instructions".utf8).write(to: dir.appendingPathComponent("SKILL.md"))
+        }
+        try skill(".gemini/config/skills/user", "name: style-guide\ndescription: >-\n  Apply the\n  style guide")
+        try skill(".gemini/antigravity-cli/builtin/skills/internal", "name: internal\ndescription: Hidden")
+        try skill("repo/.agents/skills/check", "name: 'check'\ndescription: \"Run checks\"")
+        try skill("repo/.agent/skills/off", "name: off\ndescription: Hidden\ndisable-slash-command: true")
+        try skill("repo/_agents/skills/bad", "name: two words\ndescription: Hidden")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("repo/.git"), withIntermediateDirectories: true)
+        let argv = ["-I", "-c", SlashCommand.agyScript, home.appendingPathComponent("repo/src").path]
+        let data = try TranscriptScriptTests.Box.run("/usr/bin/python3", argv, home: home)
+        let list = try #require(SlashCommand.parseAgy(data))
+        #expect(list.map(\.insertion) == ["/goal", "/compact", "/schedule", "/browser", "/plan", "/grill-me",
+                                         "/teamwork", "/learn", "/boost", "/check", "/style-guide"])
+        #expect(list.prefix(9).map(\.detail) == [
+            "Run until the specified goal is completely finished.",
+            "Compact the conversation now (summarize history to free up the context window).",
+            "Run an instruction on a recurring schedule or as a one-time timer.",
+            "Invoke a browser agent for web tasks.",
+            "Plan carefully before executing a task.",
+            "Interview me to align on a plan.",
+            "Invoke a team of agents to autonomously tackle large projects.",
+            "Reflect on recent successes or corrections to capture reusable skills or rules.",
+            "Invoke the Boost multi-agent orchestrator for complex tasks.",
+        ])
+        #expect(list.suffix(2).map(\.detail) == ["Run checks", "Apply the style guide"])
+    }
+
     @Test func opencodeReadsBothEndpointsForTheFolder() throws {
         let home = try TranscriptScriptTests.Box.newHome()
         defer { try? FileManager.default.removeItem(at: home) }

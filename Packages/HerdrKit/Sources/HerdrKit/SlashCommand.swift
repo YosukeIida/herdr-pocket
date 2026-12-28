@@ -120,6 +120,61 @@ with tempfile.NamedTemporaryFile(mode='w', suffix='.yml') as config:
         return nil
     }
 
+    public static let agyScript = #"""
+import json, os, re, sys
+
+def roots():
+    folder = os.path.realpath(sys.argv[1])
+    while True:
+        for name in ('.agents', '.agent', '_agents', '_agent'):
+            yield os.path.join(folder, name)
+        if os.path.exists(os.path.join(folder, '.git')) or folder == '/': break
+        folder = os.path.dirname(folder)
+    yield os.path.expanduser('~/.gemini/config')
+
+skills = {}
+for root in roots():
+    folder = os.path.join(root, 'skills')
+    try: items = sorted(os.listdir(folder))
+    except OSError: continue
+    for item in items:
+        path = os.path.join(folder, item, 'SKILL.md')
+        if not os.path.isfile(path): continue
+        try:
+            with open(path, encoding='utf-8') as f: header = f.read(16384)
+        except (OSError, UnicodeError): continue
+        if not header.startswith('---\n'): continue
+        front, end, _ = header[4:].partition('\n---')
+        if not end: continue
+        fields = {k: v.strip().strip("\"'") for k, v in re.findall(
+            r'^(name|description|disable-slash-command):[ \t]*(.*(?:\n[ \t]+.*)*)', front, re.M)}
+        name = fields.get('name')
+        detail = re.sub(r'^[>|][-+]?\s*', '', fields.get('description', ''))
+        if name and detail and name not in skills:
+            skills[name] = None if fields.get('disable-slash-command', '').lower() == 'true' else ' '.join(detail.split())[:200]
+print(json.dumps([[k, v] for k, v in skills.items() if v]))
+"""#
+
+    public static func parseAgy(_ stdout: Data) -> [SlashCommand]? {
+        guard let skills = try? JSONDecoder().decode([[String]].self, from: stdout) else { return nil }
+        var list: [SlashCommand] = [
+            .init(name: "goal", detail: "Run until the specified goal is completely finished.", space: false),
+            .init(name: "compact", detail: "Compact the conversation now (summarize history to free up the context window).", space: false),
+            .init(name: "schedule", detail: "Run an instruction on a recurring schedule or as a one-time timer.", space: false),
+            .init(name: "browser", detail: "Invoke a browser agent for web tasks.", space: false),
+            .init(name: "plan", detail: "Plan carefully before executing a task.", space: false),
+            .init(name: "grill-me", detail: "Interview me to align on a plan.", space: false),
+            .init(name: "teamwork", detail: "Invoke a team of agents to autonomously tackle large projects.", space: false),
+            .init(name: "learn", detail: "Reflect on recent successes or corrections to capture reusable skills or rules.", space: false),
+            .init(name: "boost", detail: "Invoke the Boost multi-agent orchestrator for complex tasks.", space: false),
+        ]
+        let builtins = Set(list.map(\.name))
+        for skill in skills where skill.count == 2 && sendable(skill[0]) && !builtins.contains(skill[0]) {
+            list.append(SlashCommand(name: skill[0], detail: skill[1], space: false))
+        }
+        return list
+    }
+
     public static let opencodeScript = #"""
 import json, subprocess, sys, urllib.parse
 
