@@ -967,6 +967,16 @@ private struct ChatComposer: View {
         return try Data(contentsOf: url)
     }
 
+    private func canSend() async throws -> Bool {
+        guard store.programKey(of: address) == "codex" else { return true }
+        let screen = try await store.read(address, lines: 0)
+        guard AgentDialog.picker(screen) != nil else { return true }
+        pending = .command
+        showPicker = true
+        store.toast("Not sent", body: "Codex is showing a list. Choose an option or close it, then try again.", level: "error")
+        return false
+    }
+
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let batch = Set(attachments.map(\.id))
@@ -991,12 +1001,16 @@ private struct ChatComposer: View {
                     // Codex takes a path as an image only when it is all that is pasted, and quoted if the folder has a space.
                     for image in attachments where batch.contains(image.id) && image.name == nil {
                         guard let path = image.path else { continue }
+                        guard try await canSend() else { return }
                         try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'")
                         attachments.removeAll { $0.id == image.id }
                     }
                 }
                 let message = attachments.filter { batch.contains($0.id) }.compactMap(\.path) + (text.isEmpty ? [] : [text])
-                if !message.isEmpty { try await store.send(address, text: message.joined(separator: "\n")) }
+                if !message.isEmpty {
+                    guard try await canSend() else { return }
+                    try await store.send(address, text: message.joined(separator: "\n"))
+                }
                 if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
                 attachments.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -1066,6 +1080,7 @@ private struct ChatComposer: View {
         pending = .command
         Task {
             do {
+                guard try await canSend() else { return }
                 try await store.send(address, text: command)
                 showPicker = true
             } catch {
@@ -1081,7 +1096,8 @@ private struct ChatComposer: View {
             defer { pending = nil }
             for _ in 0..<3 {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let screen = try? await store.read(address, lines: 0), AgentDialog.picker(screen) != nil else { return }
+                guard let screen = try? await store.read(address, lines: 0) else { continue }
+                guard AgentDialog.picker(screen) != nil else { return }
                 try? await store.keys(address, ["esc"])
             }
         }
@@ -1283,42 +1299,66 @@ private struct PickerSheet: View {
     let address: String
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var list: AgentDialog?
     @State private var sent = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 0) {
-                    // Full Access runs everything without asking: like Claude Code's Bypass, only the terminal turns it on.
-                    ForEach((list?.options ?? []).filter { !$0.label.hasPrefix("Full Access") }, id: \.key, content: row)
+                if let list {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if list.confirmsFullAccess {
+                            Text("Codex can edit any file on your computer and run commands with network access, without your approval. This significantly increases the risk of data loss, leaks, or unexpected behavior. It applies to this session only.")
+                                .font(HF.ui(17)).foregroundStyle(HC.fg)
+                        }
+                        SheetCard {
+                            ForEach(list.options, id: \.key) { option in
+                                if option.key != list.options.first?.key { SheetDivider() }
+                                row(option)
+                            }
+                        }
+                    }
+                    .padding(16)
                 }
-                .padding(.horizontal, 16)
             }
+            .id(list?.question)
             .overlay { if list == nil { ProgressView() } }
             .background(HC.canvas)
             .navigationTitle(list?.question ?? "Codex")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetClose() }
         }
-        .presentationDetents([.medium, .large])
+        .tint(HC.fg)
+        .presentationDetents(list?.confirmsFullAccess == true ? [.large] : [.medium, .large])
+        .safeAreaInset(edge: .bottom) { if !sent, !typeSize.isAccessibilitySize { ToastOverlay() } }
         .presentationDragIndicator(.visible)
         .task { await watch() }
     }
 
     private func row(_ option: (key: String, label: String)) -> some View {
         let parts = option.label.split(separator: "  ", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let name = parts.first ?? option.label
+        let current = name.hasSuffix(" (current)")
+        let title = current ? String(name.dropLast(" (current)".count)) : name
         return Button { choose(option.key) } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(parts.first ?? option.label).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg)
-                if parts.count > 1 { Text(parts[1]).font(HF.ui(13)).foregroundStyle(HC.muted) }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(HF.ui(17, .medium)).foregroundStyle(title == "Yes, continue anyway" ? HC.blocked : HC.fg)
+                    if parts.count > 1 { Text(parts[1]).font(HF.ui(14)).foregroundStyle(HC.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if current { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: parts.count > 1 ? 72 : 52)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(sent)
         .accessibilityIdentifier("pick\(option.key)")
+        .accessibilityAddTraits(current ? .isSelected : [])
     }
 
     private func watch() async {
@@ -1339,6 +1379,7 @@ private struct PickerSheet: View {
     }
 
     private func choose(_ key: String) {
+        guard !sent else { return }
         sent = true
         let shown = list
         Task {

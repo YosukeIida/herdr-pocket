@@ -42,6 +42,8 @@ extension ChatEntry {
 
 /// The agent's own dialog (permission or question), read from its screen.
 public struct AgentDialog: Equatable, Sendable {
+    private static let fullAccessTitle = "Enable full access?"
+    private static let fullAccessChoice = "Yes, continue anyway"
     public var question: String
     public var options: [(key: String, label: String)]
     public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.question == b.question && a.options.map(\.label) == b.options.map(\.label) }
@@ -50,6 +52,11 @@ public struct AgentDialog: Equatable, Sendable {
     /// Options may be separated by description lines and rules (Claude Code's AskUserQuestion).
     /// Nil unless one option carries the cursor (❯ or ›) and the list counts down to 1.
     public static func parse(_ screen: String) -> AgentDialog? {
+        guard let dialog = read(screen), !dialog.confirmsFullAccess else { return nil }
+        return dialog
+    }
+
+    private static func read(_ screen: String) -> AgentDialog? {
         let lines = screen.components(separatedBy: "\n").map { l in
             l.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "│┃|"))
                 .trimmingCharacters(in: .whitespaces)
@@ -71,6 +78,9 @@ public struct AgentDialog: Equatable, Sendable {
         }
         // A numbered list the agent printed is not a menu: a live menu has a cursor and starts at 1.
         guard marked, options.first?.0 == "1", firstOption > 0 else { return nil }
+        if options[0].1.hasPrefix(fullAccessChoice), lines[..<firstOption].contains(where: { $0.contains(fullAccessTitle) }) {
+            return AgentDialog(question: fullAccessTitle, options: options)
+        }
         var question: [String] = []
         var i = firstOption - 1
         while i >= 0, question.count < 3 {
@@ -84,7 +94,13 @@ public struct AgentDialog: Equatable, Sendable {
     /// The list Codex opens on /model and /permissions, told from a question by its last line ("enter select · esc back").
     public static func picker(_ screen: String) -> AgentDialog? {
         let last = screen.split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
-        return last?.contains("esc back") == true ? parse(screen) : nil
+        guard last?.contains("esc back") == true, let dialog = read(screen) else { return nil }
+        if dialog.options[0].label.hasPrefix(fullAccessChoice), !dialog.confirmsFullAccess { return nil }
+        return dialog
+    }
+
+    public var confirmsFullAccess: Bool {
+        question == Self.fullAccessTitle && options.first?.label.hasPrefix(Self.fullAccessChoice) == true
     }
 
     /// Claude Code asks this after /model once the conversation is cached.
