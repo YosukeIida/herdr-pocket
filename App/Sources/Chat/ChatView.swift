@@ -574,6 +574,7 @@ private struct BlockedCard: View {
     let address: String
     let onScreen: Bool
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var dialog: AgentDialog?
     @State private var sent: String?
 
@@ -582,7 +583,7 @@ private struct BlockedCard: View {
             Label(dialog?.question ?? "\(store.paneName(of: address)) needs you", systemImage: "hand.raised.fill")
                 .font(HF.ui(14.5, .semibold))
                 .foregroundStyle(HC.fg)
-                .lineLimit(4)
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 8)
             if let dialog, !dialog.options.isEmpty {
                 ForEach(dialog.options, id: \.key) { o in
                     Button { choose(o.key) } label: {
