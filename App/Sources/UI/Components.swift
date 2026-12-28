@@ -109,7 +109,7 @@ struct ProgramIcon: View {
     var body: some View {
         let info = ProgramCatalog.info(program) ?? ProgramCatalog.info(program == nil ? "shell" : "program")
         if let info {
-            Image("prog-\(info.key)")
+            Image("prog-\(Programs.iconKey(info.key))")
                 .resizable()
                 .renderingMode(info.tint ? .template : .original)
                 .interpolation(.high)

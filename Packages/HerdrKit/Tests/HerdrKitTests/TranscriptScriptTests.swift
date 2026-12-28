@@ -26,6 +26,7 @@ import Testing
         let transcript: URL
         let context: String
         let source: String
+        var pid = "0"
 
         static func claude() throws -> Box {
             let home = try newHome()
@@ -59,7 +60,7 @@ import Testing
         }
 
         func read(session: String = "", offset: Int = -1) throws -> Read {
-            var lines = try Box.run("/usr/bin/python3", ["-c", source, "0", context, session, String(offset)], home: home)
+            var lines = try Box.run("/usr/bin/python3", ["-c", source, pid, context, session, String(offset)], home: home)
                 .split(separator: UInt8(ascii: "\n"))
             let head = try JSONValue.parse(Data(lines.removeFirst()))
             return Read(session: head["session"].string ?? "", next: head["next"].int ?? -1,
@@ -77,17 +78,18 @@ import Testing
         }
 
         @discardableResult
-        static func run(_ tool: String, _ args: [String], home: URL) throws -> Data {
+        static func run(_ tool: String, _ args: [String], home: URL, status: Int32 = 0) throws -> Data {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: tool)
             p.arguments = args
             p.environment = ProcessInfo.processInfo.environment.merging(["HOME": home.path]) { $1 }
+            p.environment?["PATH"] = home.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")
             let out = Pipe()
             p.standardOutput = out
             try p.run()
             let data = out.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
-            try #require(p.terminationStatus == 0, "\(tool) failed")
+            try #require(p.terminationStatus == status, "\(tool) failed")
             return data
         }
     }
@@ -119,6 +121,114 @@ import Testing
             #expect(meta.contextWindow == 400_000 && meta.percent == 25)
         }
         #expect(Self.meta(reads.two).merged(SessionMeta(model: "Sonnet")).contextWindow == 400_000)
+    }
+
+    private static func fakeOmp(home: URL, agent: URL, tty: String) throws {
+        for (name, script) in [
+            ("omp", #"echo "${OMP_PROFILE-default}""#),
+            ("ps", """
+            case "$1" in
+              -axo) echo "800002 800001" ;;
+              -p) test "$2" = 800002 && echo "\(tty) Mon Jan  1 12:00:00 2024" ;;
+            esac
+            """),
+            ("lsof", """
+            case "$*" in
+              *800002*) echo p800002; echo "n\(agent.path)/agent.db" ;;
+            esac
+            """),
+        ] {
+            let file = home.appendingPathComponent(name)
+            try Data(("#!/bin/sh\n" + script).utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+    }
+
+    @Test(arguments: ["agent", "profiles/one/agent", "missing"])
+    func ompCommandsUseTheTerminalsProfile(_ profile: String) throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Self.fakeOmp(home: home, agent: home.appendingPathComponent(".omp/" + profile), tty: "ttys004")
+        let argv = ["OMP_PROFILE=inherited"] + SlashCommand.ompArgv(pid: 800001)
+        let output = try Box.run("/usr/bin/env", argv, home: home, status: profile == "missing" ? 1 : 0)
+        let expected = ["agent": "default\n", "profiles/one/agent": "one\n", "missing": ""]
+        #expect(String(decoding: output, as: UTF8.self) == expected[profile])
+    }
+
+    private static func ompBox(home: URL, profile: String) throws -> (Box, URL) {
+        let tty = profile == "profiles/two/agent" ? "pts/4" : "ttys004"
+        let agent = home.appendingPathComponent(".omp/" + profile)
+        let markers = agent.appendingPathComponent("terminal-sessions")
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let box = Box(home: home, transcript: home.appendingPathComponent("first.jsonl"), context: "[]",
+                      source: OmpTranscriptScript.source, pid: "800001")
+        try Self.fakeOmp(home: home, agent: agent, tty: tty)
+        let marker = markers.appendingPathComponent(tty == "pts/4" ? "pts-4" : "ttys004")
+        try Data("/work\n\(box.transcript.path)\n".utf8).write(to: marker)
+        return (box, marker)
+    }
+
+    @Test func ompShowsOnlySkillPromptsFromCustomMessages() throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (box, _) = try Self.ompBox(home: home, profile: "agent")
+        try box.write([
+            #"{"type":"title","v":1,"title":"Skill","updatedAt":1,"pad":" "}"#,
+            #"{"type":"session","id":"first"}"#,
+            #"{"type":"custom_message","customType":"skill-prompt","attribution":"user","details":{"name":"check","prompt":"/skill:check all"}}"#,
+            #"{"type":"custom_message","customType":"other","details":{"prompt":"hidden"}}"#,
+        ])
+        let prompts = try box.read().entries.compactMap { if case .user(let text, _) = $0 { text } else { nil } }
+        #expect(prompts == ["/skill:check all"])
+    }
+
+    @Test(arguments: ["agent", "profiles/one/agent", "profiles/two/agent"])
+    func ompFollowsTheTTYAndOpenDatabase(_ profile: String) throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (box, marker) = try Self.ompBox(home: home, profile: profile)
+        let other = home.appendingPathComponent("second.jsonl")
+        try Data("{\"type\":\"session\",\"id\":\"second\"}\n".utf8).write(to: other)
+        let second = Data("/work\n\(other.path)\n".utf8)
+        try second.write(to: marker.deletingLastPathComponent().appendingPathComponent("ttys005"))
+        if profile != "agent" {
+            let base = home.appendingPathComponent(".omp/agent/terminal-sessions")
+            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            try second.write(to: base.appendingPathComponent(marker.lastPathComponent))
+        }
+        let records = [
+            #"{"type":"title","v":1,"title":"Tests","updatedAt":1,"pad":" "}"#,
+            #"{"type":"session","version":1,"id":"first","timestamp":"2026-12-01T00:00:00Z","cwd":"/work"}"#,
+            #"{"type":"model_change","model":"sample"}"#,
+            #"{"type":"thinking_level_change","thinkingLevel":"high"}"#,
+            #"{"type":"message","message":{"role":"user","content":[{"type":"text","text":"Run tests"}]}}"#,
+            #"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"a","name":"bash","arguments":{"command":"make"}}]}}"#,
+            #"{"type":"message","message":{"role":"toolResult","toolCallId":"a","isError":true,"content":[{"type":"text","text":"failed"}]}}"#,
+            #"{"type":"message","message":{"role":"assistant","usage":{"totalTokens":350},"content":[{"type":"text","text":"Check the logs"}]}}"#,
+            #"{"type":"compaction","tokensAfter":123}"#,
+        ]
+        let reads = try box.inOneReadAndInTwo(records, splitAt: 6)
+        func turns(_ reads: [Read]) -> [ChatTurn] {
+            ChatFold.turns(reads.flatMap(\.entries).filter { if case .meta = $0 { return false }; return true })
+        }
+        let one = turns(reads.one)
+        #expect(reads.one.first?.session == "first")
+        #expect(one == turns(reads.two))
+        #expect(one.first?.prompt == .user("Run tests"))
+        #expect(one.first?.lastText == "Check the logs")
+        #expect(one.last?.compacted == true)
+        guard case .tools(_, let calls) = one.first?.steps.first else { Issue.record("Missing tool"); return }
+        #expect(calls.first?.summary == "make")
+        #expect(calls.first?.output == "failed")
+        #expect(calls.first?.isError == true)
+        #expect(Self.meta(reads.one) == SessionMeta(model: "sample", effort: "high", used: 123))
+        #expect(Self.meta(reads.one) == Self.meta(reads.two))
+        try box.write(Array(records.dropLast()))
+        #expect(try Self.meta([box.read()]).used == 350)
+        try second.write(to: marker)
+        #expect(try box.read(session: "first", offset: 10).session == "second")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: marker.path)
+        #expect(try box.read().session == "")
     }
 
     @Test func codexMetaIsTheSameInOneReadAndInTwo() throws {

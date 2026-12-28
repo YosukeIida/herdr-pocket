@@ -678,11 +678,12 @@ private struct ChatComposer: View {
 
     var body: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
-        let claude = store.programKey(of: address) == "claude"
-        let codex = store.programKey(of: address) == "codex"
+        let agent = store.chatAgent(address)
+        let claude = agent == .claude
+        let codex = agent == .codex
         let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
         let started = store.terminals[address]?.statusWord != nil
-        let showCommands = (claude || codex) && started && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
+        let showCommands = agent != nil && started && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
         let query = showCommands ? SlashCommand.query(draft) : nil
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty {

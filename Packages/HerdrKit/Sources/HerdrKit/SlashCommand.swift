@@ -7,9 +7,9 @@ public struct SlashCommand: Identifiable, Equatable, Sendable {
     public let aliases: [String]
     public var id: String { name }
 
-    public init(name: String, detail: String, aliases: [String] = [], codex: Bool = false) {
+    public init(name: String, detail: String, aliases: [String] = [], prefix: String = "/") {
         self.name = name
-        self.text = (codex ? "$" : "/") + name
+        self.text = prefix + name
         self.detail = String(detail.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
         self.aliases = aliases
     }
@@ -80,8 +80,42 @@ with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=sub
         return skills.compactMap { skill in
             guard skill["enabled"].bool == true, let name = skill["name"].string, sendable(name) else { return nil }
             let detail = skill["interface"]["shortDescription"].string ?? skill["description"].string ?? ""
-            return SlashCommand(name: name, detail: detail, codex: true)
+            return SlashCommand(name: name, detail: detail, prefix: "$")
         }
+    }
+
+    public static func ompArgv(pid: Int) -> [String] {
+        ["python3", "-I", "-c", #"""
+\#(OmpTranscriptScript.agents)
+import signal, tempfile
+
+agent = next(agents(), None)
+if agent is None: sys.exit(1)
+_, _, profile = agent
+if profile: os.environ['OMP_PROFILE'] = profile
+else: os.environ.pop('OMP_PROFILE', None)
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+with tempfile.NamedTemporaryFile(mode='w', suffix='.yml') as config:
+    config.write('startup: {checkUpdate: false}\nupdate: {auto: false}\nmarketplace: {autoUpdate: "off"}\n')
+    config.flush()
+    subprocess.run(['omp', '--mode', 'rpc', '--no-session', '--config', config.name], timeout=15, check=True)
+"""#, String(pid)]
+    }
+
+    public static let ompInput = Data((#"{"id":"1","type":"get_available_commands"}"# + "\n").utf8)
+
+    public static func parseOmp(_ stdout: Data) -> [SlashCommand]? {
+        for line in stdout.split(separator: UInt8(ascii: "\n")) {
+            guard let reply = try? JSONValue.parse(Data(line)), reply["type"].string == "response",
+                  reply["id"].string == "1", reply["success"].bool != false,
+                  let commands = reply["data"]["commands"].array else { continue }
+            return commands.compactMap { command in
+                guard let name = command["name"].string, sendable(name) else { return nil }
+                return SlashCommand(name: name, detail: command["description"].string ?? "")
+            }
+        }
+        return nil
     }
 
     private static func sendable(_ name: String) -> Bool {

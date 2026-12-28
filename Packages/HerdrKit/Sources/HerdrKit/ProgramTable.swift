@@ -8,6 +8,7 @@ extension Programs {
     static let table: [Entry] = [
         Entry(key: "claude", name: "Claude Code", match: ["claude-code"], tile: "#1c1d21", color: "#ffffff", tint: false),
         Entry(key: "codex", name: "Codex", match: [], tile: "#1c1d21", color: "#ffffff", tint: false),
+        Entry(key: "omp", name: "omp", match: ["oh-my-pi"], tile: "#1c1d21", color: "#d6d8db", tint: true),
         Entry(key: "pi", name: "Pi", match: [], tile: "#1c1d21", color: "#ffffff", tint: true),
         Entry(key: "opencode", name: "OpenCode", match: [], tile: "#1c1d21", color: "#ffffff", tint: true),
         Entry(key: "cursor", name: "Cursor", match: ["cursor-agent"], tile: "#1c1d21", color: "#ffffff", tint: true),

@@ -20,6 +20,18 @@ import Testing
         #expect(SlashCommand.parse(Data(#"{"type":"control_response","response":{"response":{}}}"#.utf8)) == nil)
     }
 
+    @Test func ompCommands() throws {
+        let output = #"""
+        {"type":"commands","commands":[]}
+        {"type":"response","id":"2","data":{"commands":[]}}
+        {"type":"response","id":"1","success":true,"data":{"commands":[{"name":"new","description":"New session"},{"name":"skill:check","source":"skill"},{"name":"two words"},{"name":"x\u001b"},{"name":"a\u200b"},{"name":""}]}}
+        """#
+        let list = try #require(SlashCommand.parseOmp(Data(output.utf8)))
+        #expect(list.map(\.text) == ["/new", "/skill:check"])
+        #expect(list.first?.detail == "New session")
+        #expect(SlashCommand.parseOmp(Data(#"{"type":"response","id":"1","success":false}"#.utf8)) == nil)
+    }
+
     @Test func codexSkills() throws {
         let output = #"{"id":2,"result":{"data":[{"skills":[{"name":"off","enabled":false},{"name":"style-guide","enabled":true,"description":"Long","interface":{"shortDescription":"  Write\n well "}},{"name":"review","enabled":true,"description":" Review\tcode "}] }]}}"#
         let list = try #require(SlashCommand.parseCodex(Data(output.utf8)))
