@@ -59,6 +59,10 @@ extension AppStore {
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_OMP"] == "1" {
             terminals["t24"] = rec("t24", title: "Run tests", cwd: "\(h)/webapp", space: nil, tab: nil, status: "idle", app: "omp", argv: ["omp"])
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_STARTUP_PROMPT"] == "1" {
+            terminals["t16"]?.raw["status"] = .null
+            terminals["t16"]?.raw["records"] = ["startup/trust": ["app": "codex", "kind": "permission", "state": "blocked"]]
+            terminals["t16"]?.raw["cols"] = 60
         }
 
         func pane(_ t: String, _ rect: PaneRect = .whole) -> PaneRef { PaneRef(id: "p" + t, terminal: t, mod: nil, modProps: .null, rect: rect) }
@@ -144,6 +148,23 @@ extension AppStore {
     private static var demoBypass: Bool { ProcessInfo.processInfo.environment["HERDR_DEBUG_BYPASS"] == "1" }
 
     func demoRead(_ address: String, lines: Int) throws -> String {
+        if lines == 0, terminals[address]?.raw["records"]["startup/trust"].isNull == false {
+            return """
+              Folder access
+              /path/to/folder
+
+              Trust this folder? Codex can read, edit, and run files
+              here, subject to your permission settings. Folder settings
+              can run code automatically, even without a model request.
+              Continue only if you trust these files. Your trust
+              decision will be saved.
+
+            › 1. Trust and continue
+              2. Back to Agent Command Center
+
+              enter continue · esc back · ⌃c quit
+            """
+        }
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
         if let list = Self.demoPicker[address] { return Self.demoLists[list] + "\n\n  enter select · esc back" }
         let mode = Self.demoModes[address] ?? .acceptEdits
@@ -156,6 +177,11 @@ extension AppStore {
     }
 
     func demoKeys(_ address: String, _ keys: [String]) throws {
+        if terminals[address]?.raw["records"]["startup/trust"].isNull == false, keys == ["1"] || keys == ["2"] {
+            terminals[address]?.raw["records"] = [:]
+            terminals[address]?.raw["status"] = ["app": "codex", "state": "idle"]
+            return
+        }
         if let list = Self.demoPicker[address] { Self.demoPicker[address] = keys == ["esc"] ? (list == 1 ? 0 : nil) : list == 0 ? 1 : nil; return }
         guard keys == ["shift+tab"] else { throw DemoError() }
         var cycle: [PermissionMode] = [.manual, .acceptEdits, .plan]
