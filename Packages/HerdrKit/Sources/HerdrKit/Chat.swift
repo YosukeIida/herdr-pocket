@@ -83,7 +83,7 @@ public struct AgentDialog: Equatable, Sendable {
         }
         var question: [String] = []
         var i = firstOption - 1
-        while i >= 0, question.count < 3 {
+        while i >= 0, question.count < 12 {
             let l = lines[i]
             if l.isEmpty || l.allSatisfy({ "─━═-╭╮╰╯".contains($0) }) { if !question.isEmpty { break } } else { question.insert(l, at: 0) }
             i -= 1
