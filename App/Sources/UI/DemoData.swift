@@ -59,6 +59,7 @@ extension AppStore {
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_OMP"] == "1" {
             terminals["t24"] = rec("t24", title: "Run tests", cwd: "\(h)/webapp", space: nil, tab: nil, status: "idle", app: "omp", argv: ["omp"])
+        }
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_STARTUP_PROMPT"] == "1" {
             terminals["t16"]?.raw["status"] = .null
             terminals["t16"]?.raw["records"] = ["startup/trust": ["app": "codex", "kind": "permission", "state": "blocked"]]
