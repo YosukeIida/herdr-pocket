@@ -73,6 +73,7 @@ struct ChatView: View {
         .sheet(isPresented: $showChanges) { ChangesSheet(folder: rec?.cwd ?? "") }
         .onDisappear { model.stop() }
         .onChange(of: rec?.statusWord) { _, _ in model.nudge() }
+        .onChange(of: rec?.title) { if store.chatAgent(address) == .opencode { model.nudge() } }
         .onChange(of: rec?.turn) { _, _ in model.nudge() }
         .onChange(of: store.phase) { _, p in if p == .connected { model.nudge() } }
         .onChange(of: scenePhase) { _, p in if p == .active { model.nudge() } }
@@ -648,6 +649,7 @@ private struct ChatComposer: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
+    @State private var pickedCommand: String?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var attachments: [Attachment] = []
     @State private var reading = 0
@@ -684,7 +686,7 @@ private struct ChatComposer: View {
         let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
         let started = store.terminals[address]?.statusWord != nil
         let showCommands = agent != nil && started && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
-        let query = showCommands ? SlashCommand.query(draft) : nil
+        let query = showCommands && draft != pickedCommand ? SlashCommand.query(draft) : nil
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty {
                 ScrollView(.horizontal) {
@@ -758,6 +760,7 @@ private struct ChatComposer: View {
             }
             .alignmentGuide(.top) { $0.height + 8 }
         }
+        .onChange(of: draft) { if draft != pickedCommand { pickedCommand = nil } }
         .task(id: query != nil) { if query != nil { await model.readCommands(store: store) } }
         .padding(.horizontal, expanded ? 0 : 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -805,7 +808,10 @@ private struct ChatComposer: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(matches) { command in
-                            Button { draft = command.text + " " } label: {
+                            Button {
+                                draft = command.insertion
+                                pickedCommand = draft
+                            } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(command.text).font(HF.mono(14, .semibold)).foregroundStyle(HC.accent)
                                     Text(command.detail).font(HF.ui(13)).foregroundStyle(HC.muted)
@@ -850,6 +856,7 @@ private struct ChatComposer: View {
                     .reach44()
             }
             .buttonStyle(.plain)
+            .disabled(store.chatAgent(address) == .opencode && pending != nil)
             .accessibilityLabel("Stop")
         } else {
             Button(action: send) {
@@ -980,7 +987,14 @@ private struct ChatComposer: View {
     }
 
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = draft
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text: String
+        if store.chatAgent(address) == .opencode, trimmed.hasPrefix("/"), case .ready(let list) = model.commands {
+            text = list.first { $0.text == trimmed }?.insertion ?? trimmed
+        } else {
+            text = trimmed
+        }
         let batch = Set(attachments.map(\.id))
         guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading else { return }
         pending = .message
@@ -1013,7 +1027,7 @@ private struct ChatComposer: View {
                     guard try await canSend() else { return }
                     try await store.send(address, text: message.joined(separator: "\n"))
                 }
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
+                if draft == original { draft = "" }
                 attachments.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
@@ -1174,12 +1188,16 @@ private struct ChatComposer: View {
         }
     }
 
-    /// Claude Code stops its turn on Esc.
     private func stop() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let opencode = store.chatAgent(address) == .opencode
+        if opencode { pending = .command }
         Task {
-            do { try await store.keys(address, ["esc"]) }
-            catch { store.toast("Couldn't stop", body: error.localizedDescription, level: "error") }
+            defer { if opencode { pending = nil } }
+            do {
+                if opencode { try await model.stopOpencode(store: store) }
+                else { try await store.keys(address, ["esc"]) }
+            } catch { store.toast("Couldn't stop", body: error.localizedDescription, level: "error") }
         }
     }
 

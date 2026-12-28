@@ -20,6 +20,22 @@ import Testing
         #expect(SlashCommand.parse(Data(#"{"type":"control_response","response":{"response":{}}}"#.utf8)) == nil)
     }
 
+    @Test func opencodeCommandsAndSkills() throws {
+        let output = #"""
+        [[{"name":"check","description":"Run checks"},{"name":"two words"}],[{"name":"check","description":"Skill"},{"name":"bad\u001b"}]]
+        """#
+        let list = try #require(SlashCommand.parseOpencode(Data(output.utf8)))
+        #expect(list.map(\.insertion) == ["/new", "/clear", "/compact", "/copy", "/reload", "/check ", "$check"])
+        let checks = SlashCommand.matching(list, query: "check")
+        #expect(checks.map(\.insertion) == ["/check ", "$check"])
+        #expect(checks.map(\.detail) == ["Run checks", "Skill"])
+        #expect(Set(list.map(\.id)).count == list.count)
+        #expect(!list.contains { $0.name == "two words" || $0.name.hasPrefix("bad") })
+        for invalid in ["[[]]", "[[],null]", "[{},[]]", "[[],[{}]]"] {
+            #expect(SlashCommand.parseOpencode(Data(invalid.utf8)) == nil)
+        }
+    }
+
     @Test func ompCommands() throws {
         let output = #"""
         {"type":"commands","commands":[]}
@@ -49,6 +65,30 @@ import Testing
     }
 
     #if os(macOS)
+    @Test func opencodeReadsBothEndpointsForTheFolder() throws {
+        let home = try TranscriptScriptTests.Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let fake = home.appendingPathComponent("opencode")
+        let source = #"""
+        #!/bin/sh
+        case "$*" in
+          'api GET /api/command?location[directory]=%2Fwork%20%26%20app') echo '{"data":[{"name":"check"}]}' ;;
+          'api GET /api/command?location[directory]=%2Ferror') echo '{"data":[{"name":"check"}]}' ;;
+          'api GET /api/skill?location[directory]=%2Ferror') exit 1 ;;
+          'api GET /api/skill?location[directory]=%2Fwork%20%26%20app') echo '{"data":[{"name":"guide","content":"body"}]}' ;;
+          *) exit 1 ;;
+        esac
+        """#
+        try Data(source.utf8).write(to: fake)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        let argv = ["-I", "-c", SlashCommand.opencodeScript, "/work & app"]
+        let data = try TranscriptScriptTests.Box.run("/usr/bin/python3", argv, home: home)
+        #expect(SlashCommand.parseOpencode(data)?.suffix(2).map(\.insertion) == ["/check ", "$guide"])
+        #expect(!String(decoding: data, as: UTF8.self).contains("body"))
+        let failed = try TranscriptScriptTests.Box.run("/usr/bin/python3", argv.dropLast() + ["/error"], home: home, status: 1)
+        #expect(failed.isEmpty)
+    }
+
     @Test func codexKeepsInputOpenAndReapsChild() throws {
         let home = try TranscriptScriptTests.Box.newHome()
         defer { try? FileManager.default.removeItem(at: home) }

@@ -4,7 +4,7 @@ import Testing
 @testable import HerdrKit
 
 @Suite struct TranscriptScriptTests {
-    struct Read { var session: String; var next: Int; var entries: [ChatEntry]; var models: [ModelOption] }
+    struct Read { var session: String; var next: Int; var entries: [ChatEntry]; var models: [ModelOption]; var head: JSONValue }
 
     @Test func aFirstReadListsTheModelsClaudeCodeOffers() throws {
         let box = try Box.claude()
@@ -59,13 +59,13 @@ import Testing
             try Data((records.joined(separator: "\n") + "\n").utf8).write(to: transcript)
         }
 
-        func read(session: String = "", offset: Int = -1) throws -> Read {
-            var lines = try Box.run("/usr/bin/python3", ["-c", source, pid, context, session, String(offset)], home: home)
+        func read(session: String = "", offset: Int = -1, before: Int? = nil) throws -> Read {
+            var lines = try Box.run("/usr/bin/python3", ["-c", source, pid, context, session, String(offset)] + (before.map { [String($0)] } ?? []), home: home)
                 .split(separator: UInt8(ascii: "\n"))
             let head = try JSONValue.parse(Data(lines.removeFirst()))
             return Read(session: head["session"].string ?? "", next: head["next"].int ?? -1,
                         entries: lines.compactMap { (try? JSONValue.parse(Data($0))).flatMap(ChatEntry.init(line:)) },
-                        models: (head["models"].array ?? []).compactMap(ModelOption.init))
+                        models: (head["models"].array ?? []).compactMap(ModelOption.init), head: head)
         }
 
         func inOneReadAndInTwo(_ records: [String], splitAt split: Int) throws -> (one: [Read], two: [Read]) {
@@ -83,6 +83,7 @@ import Testing
             p.executableURL = URL(fileURLWithPath: tool)
             p.arguments = args
             p.environment = ProcessInfo.processInfo.environment.merging(["HOME": home.path]) { $1 }
+            p.environment?["XDG_DATA_HOME"] = home.path
             p.environment?["PATH"] = home.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")
             let out = Pipe()
             p.standardOutput = out
@@ -229,6 +230,159 @@ import Testing
         #expect(try box.read(session: "first", offset: 10).session == "second")
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: marker.path)
         #expect(try box.read().session == "")
+    }
+
+    @Test func opencodeFollowsTitleAndStreamsFinishedBlocks() throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent("opencode")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let db = folder.appendingPathComponent("opencode.db")
+        func sql(_ statement: String) throws {
+            try Box.run("/usr/bin/sqlite3", [db.path, statement], home: home)
+        }
+        func box(_ title: String) -> Box {
+            Box(home: home, transcript: db, context: #"{"cwd":"/work","title":"\#(title)"}"#, source: OpencodeTranscriptScript.source)
+        }
+        let prefix = String(repeating: "x", count: 37)
+        try sql("""
+            CREATE TABLE session_v2(id TEXT, directory TEXT, title TEXT, revert TEXT);
+            CREATE TABLE session_message(id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT, time_created INTEGER, time_updated INTEGER);
+            CREATE TABLE session_part(message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT, PRIMARY KEY(message_id,ordinal));
+            INSERT INTO session_v2 VALUES ('a','/work','Tests',NULL),('b','/work','\(prefix) long',NULL),('c','/other','Tests',NULL);
+            INSERT INTO session_message VALUES
+            ('u','a',0,'user','{"text":"Run tests"}',1,1),
+            ('m','a',1,'assistant','{"model":{"id":"sample"},"time":{},"content":[]}',2,2);
+            INSERT INTO session_part VALUES
+            ('m','a',1,'tool','x',2,2,'{"type":"tool","id":"x","name":"bash","state":{"status":"running","input":{"command":"make"}},"time":{}}'),
+            ('m','a',0,'text',NULL,2,2,'{"type":"text","text":"Starting"}');
+            """)
+        func turns(_ reads: [Read]) -> [ChatTurn] {
+            ChatFold.turns(reads.flatMap(\.entries).filter { if case .meta = $0 { return false }; return true })
+        }
+        let chat = box("OC | Tests")
+        let first = try chat.read()
+        #expect(first.session == "a")
+        #expect(first.entries.count == 2)
+        #expect(turns([first]).first?.lastText == "Starting")
+        try sql("""
+            UPDATE session_part SET time_updated=4, data=json_set(data,'$.state.status','completed',
+                '$.state.content',json('[{"type":"text","text":"passed"}]')) WHERE ordinal=1;
+            INSERT INTO session_part VALUES ('m','a',2,'text',NULL,4,4,'{"type":"text","text":"Do"}');
+            """)
+        let second = try chat.read(session: "a", offset: first.next)
+        #expect(second.entries.count == 2)
+        guard case .tools(_, let calls) = turns([second]).first?.steps.first else { Issue.record("Missing tool"); return }
+        #expect(calls.first?.summary == "make")
+        #expect(calls.first?.output == "passed")
+        try sql("""
+            UPDATE session_part SET data=json_set(data,'$.text','Done') WHERE ordinal=2;
+            UPDATE session_message SET time_updated=5, data=json_set(data,'$.time.completed',5,
+                '$.tokens',json('{"input":100,"output":20,"reasoning":3,"cache":{"read":4,"write":5}}')) WHERE seq=1;
+            """)
+        let third = try chat.read(session: "a", offset: second.next)
+        let full = try chat.read()
+        let reads = [first, second, third]
+        let result = turns([full])
+        #expect(result == turns(reads))
+        #expect(result.first?.prompt == .user("Run tests"))
+        #expect(result.first?.lastText == "Done")
+        #expect(Self.meta(reads) == Self.meta([full]))
+        #expect(Self.meta(reads) == SessionMeta(model: "sample", used: 132))
+        #expect(try chat.read(session: "a", offset: third.next).entries.isEmpty)
+        try sql("""
+            INSERT INTO session_message VALUES
+            ('withdraw','a',4,'user','{"text":"Withdraw"}',6,6),
+            ('waiting','a',6,'assistant','{"model":{"id":"sample"},"time":{},"content":[]}',7,7);
+            """)
+        let waiting = try chat.read(session: "a", offset: third.next)
+        #expect(turns([waiting]).last?.prompt == .user("Withdraw"))
+        try sql("DELETE FROM session_message WHERE session_id='a' AND seq >= 4")
+        let withdrawn = try chat.read(session: "a", offset: waiting.next)
+        #expect(withdrawn.head["fresh"].bool == true)
+        #expect(turns([withdrawn]) == result)
+        #expect(withdrawn.next == third.next)
+        try sql(#"INSERT INTO session_message VALUES ('next','a',9,'user','{"text":"Next alone"}',8,8)"#)
+        let next = try chat.read(session: "a", offset: withdrawn.next)
+        #expect(next.head["fresh"].bool == false)
+        #expect(turns([next]).map(\.prompt) == [.user("Next alone")])
+        let missed = try chat.read(session: "a", offset: waiting.next)
+        #expect(missed.head["fresh"].bool == true)
+        #expect(turns([missed]) == turns([withdrawn, next]))
+        try sql("DELETE FROM session_message WHERE id='next'")
+        let switched = try box("OC | \(prefix)…").read(session: "a", offset: third.next)
+        #expect(switched.session == "b")
+        #expect(switched.head["fresh"].bool == true)
+        for title in ["OpenCode", "OC | Test"] {
+            let missing = try box(title).read(session: "a", offset: third.next)
+            #expect(missing.head["why"].string == "no-session")
+            #expect(missing.session.isEmpty && missing.entries.isEmpty)
+        }
+        try sql("""
+            WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<152)
+            INSERT INTO session_message SELECT 'u'||i,'a',i,'user','{"text":"Next"}',i,i FROM n;
+            UPDATE session_message SET type='assistant', data='{"model":{"id":"sample"},"time":{"completed":6},"content":[]}' WHERE id='u3';
+            INSERT INTO session_message VALUES ('last','a',153,'assistant','{"model":{"id":"sample"},"time":{"completed":6},"content":[]}',6,6);
+            WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<99)
+            INSERT INTO session_part SELECT id,'a',i,'text',NULL,6,6,json_object('type','text','text',id||'-'||i) FROM n,session_message WHERE id IN ('u3','last');
+            """)
+        let tail = try chat.read()
+        let start = try #require(tail.head["start"].int)
+        #expect(start > 0)
+        let earlier = try chat.read(session: "a", before: start)
+        #expect(earlier.head["earlier"].bool == true)
+        #expect(earlier.head["start"].int == 0)
+        let all = turns([earlier, tail])
+        try #require(all.count == 151)
+        #expect(all.first == result.first)
+        #expect(all[1].steps.count == 100)
+        #expect(all[1].lastText == "u3-99")
+        #expect(all.last?.steps.count == 100)
+        #expect(all.last?.lastText == "last-99")
+        try sql(#"UPDATE session_v2 SET revert='{"messageID":"u2"}' WHERE id='a'"#)
+        let undone = try chat.read(session: "a", offset: tail.next)
+        #expect(undone.session != "a")
+        #expect(turns([undone]) == result)
+        try sql(#"UPDATE session_v2 SET revert='{"messageID":"u"}' WHERE id='a'"#)
+        let empty = try chat.read(session: undone.session, offset: undone.next)
+        #expect(empty.session != undone.session)
+        #expect(empty.entries.isEmpty)
+        try sql("""
+            DELETE FROM session_part;
+            DELETE FROM session_message;
+            UPDATE session_v2 SET revert=NULL;
+            INSERT INTO session_message VALUES ('new','a',0,'user','{"text":"Again"}',7,7);
+            """)
+        let cleared = try chat.read(session: empty.session, offset: empty.next)
+        #expect(cleared.session == "a")
+        #expect(cleared.head["fresh"].bool == true)
+        #expect(turns([cleared]).first?.prompt == .user("Again"))
+        try sql("""
+            INSERT INTO session_message VALUES
+            ('b0','b',0,'assistant','{"model":{"id":"sample"},"time":{},"content":[{"type":"text","text":"Started"},{"type":"tool","id":"y","name":"bash","state":{"status":"running","input":{"command":"test"}}}]}',1,1),
+            ('b1','b',1,'user','{"text":"Continue"}',2,2);
+            """)
+        let resumed = box("OC | \(prefix)…")
+        let pending = try resumed.read()
+        #expect(turns([pending]).first?.lastText == "Started")
+        try sql("DROP TABLE session_part")
+        try sql("""
+            INSERT INTO session_message VALUES
+            ('b2','b',2,'assistant','{"model":{"id":"sample"},"time":{"completed":3},"content":[{"type":"text","text":"Resumed"}]}',3,3);
+            """)
+        let continued = try resumed.read(session: "b", offset: pending.next)
+        let resumedTurns = turns([pending, continued])
+        #expect(resumedTurns == turns([try resumed.read()]))
+        #expect(resumedTurns.first?.lastText == "Started")
+        #expect(resumedTurns.last?.prompt == .user("Continue"))
+        #expect(resumedTurns.last?.lastText == "Resumed")
+        guard case .tools(_, let unfinished) = resumedTurns.first?.steps.last else { Issue.record("Missing unfinished tool"); return }
+        #expect(unfinished.first?.summary == "test")
+        #expect(unfinished.first?.output == nil)
+        try sql("INSERT INTO session_v2 VALUES ('d','/work','Tests',NULL)")
+        let ambiguous = try chat.read(session: "a", offset: third.next)
+        #expect(ambiguous.head["why"].string == "ambiguous")
+        #expect(ambiguous.session.isEmpty && ambiguous.entries.isEmpty)
     }
 
     @Test func codexMetaIsTheSameInOneReadAndInTwo() throws {

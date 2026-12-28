@@ -336,7 +336,7 @@ public enum ChatFold {
     enum WorkKind: CaseIterable { case edited, ran, read, searched, other }
 
     static func kind(_ tool: String) -> WorkKind {
-        switch tool {
+        switch tool.prefix(1).uppercased() + tool.dropFirst() {
         case "Edit", "MultiEdit", "Write", "NotebookEdit", "FileChange": .edited
         case "Bash", "Shell": .ran
         case "Read", "ImageView": .read

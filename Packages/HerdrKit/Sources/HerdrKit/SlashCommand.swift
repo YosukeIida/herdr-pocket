@@ -5,11 +5,13 @@ public struct SlashCommand: Identifiable, Equatable, Sendable {
     public let text: String
     public let detail: String
     public let aliases: [String]
-    public var id: String { name }
+    public var id: String { text }
+    public let insertion: String
 
-    public init(name: String, detail: String, aliases: [String] = [], prefix: String = "/") {
+    public init(name: String, detail: String, aliases: [String] = [], prefix: String = "/", space: Bool = true) {
         self.name = name
         self.text = prefix + name
+        self.insertion = text + (space ? " " : "")
         self.detail = String(detail.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
         self.aliases = aliases
     }
@@ -116,6 +118,40 @@ with tempfile.NamedTemporaryFile(mode='w', suffix='.yml') as config:
             }
         }
         return nil
+    }
+
+    public static let opencodeScript = #"""
+import json, subprocess, sys, urllib.parse
+
+query = '?location[directory]=' + urllib.parse.quote(sys.argv[1], safe='')
+replies = []
+for path in ('/api/command', '/api/skill'):
+    reply = subprocess.run(['opencode', 'api', 'GET', path + query], stdout=subprocess.PIPE)
+    if reply.returncode: sys.exit(1)
+    items = json.loads(reply.stdout)['data']
+    if not isinstance(items, list): sys.exit(1)
+    replies.append([dict(name=item['name'], description=item.get('description')) for item in items])
+print(json.dumps(replies))
+"""#
+
+    public static func parseOpencode(_ stdout: Data) -> [SlashCommand]? {
+        struct Item: Decodable { let name: String; let description: String? }
+        guard let replies = try? JSONDecoder().decode([[Item]].self, from: stdout), replies.count == 2 else { return nil }
+        var list: [SlashCommand] = [
+            .init(name: "new", detail: "Start a new session", space: false),
+            .init(name: "clear", detail: "Close the current session and start a new one", space: false),
+            .init(name: "compact", detail: "Summarize the conversation to free up context", space: false),
+            .init(name: "copy", detail: "Copy the last reply on the host", space: false),
+            .init(name: "reload", detail: "Reload the project configuration", space: false),
+        ]
+        var names = Set(list.map(\.name))
+        for item in replies[0] where sendable(item.name) && names.insert(item.name).inserted {
+            list.append(SlashCommand(name: item.name, detail: item.description ?? ""))
+        }
+        for item in replies[1] where sendable(item.name) {
+            list.append(SlashCommand(name: item.name, detail: item.description ?? "", prefix: "$", space: false))
+        }
+        return list
     }
 
     private static func sendable(_ name: String) -> Bool {

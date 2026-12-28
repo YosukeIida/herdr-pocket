@@ -56,10 +56,10 @@ import Testing
             ToolCall(id: id, name: name, summary: sum, detail: "", output: "", isError: err)
         }
         let s = ChatFold.summary([
-            .tools(1, [tool("a", "Grep", "useTimeRange"), tool("b", "Bash", "npm test", err: true), tool("c", "Edit", "a.ts")]),
+            .tools(1, [tool("a", "grep", "useTimeRange"), tool("b", "bash", "npm test", err: true), tool("c", "edit", "a.ts")]),
             .text(2, "thinking aloud"),
-            .tools(3, [tool("d", "Edit", "a.ts"), tool("e", "Write", "b.ts"), tool("f", "TodoWrite", ""), tool("g", "Read", "a.ts"),
-                       tool("h", "Shell", "ls"), tool("i", "Bash", "npm test")]),
+            .tools(3, [tool("d", "Edit", "a.ts"), tool("e", "write", "b.ts"), tool("f", "TodoWrite", ""), tool("g", "read", "a.ts"),
+                       tool("h", "shell", "ls"), tool("i", "Bash", "npm test")]),
         ])
         #expect(s.text == "Edited 2 files, ran 3 commands, read 1 file, searched 1 time, used 1 tool")
         #expect(s.failedText == "(1 failed)")
