@@ -60,6 +60,32 @@ final class EventLinesTests: XCTestCase {
 
     func lines(_ s: [String]) -> Data { Data((s.joined(separator: "\n") + "\n").utf8) }
 
+    func testStartupStatus() {
+        var record = TerminalRecord(raw: t7)
+        record.raw["records"] = ["b1q9b3z3w": ["app": "claude-code", "state": "working"]]
+        XCTAssertNil(record.statusWord)
+        XCTAssertNil(record.statusApp)
+        record.raw["records"]["startup/trust"] = ["app": "codex", "kind": "permission", "state": "blocked"]
+        XCTAssertEqual(record.statusWord, "blocked")
+        XCTAssertEqual(record.statusApp, "codex")
+        record.raw["status"] = ["app": "claude-code", "state": "working"]
+        XCTAssertEqual(record.statusWord, "working")
+        XCTAssertEqual(record.statusApp, "claude-code")
+    }
+
+    func testStartupEvents() {
+        var e = EventLines(snapshot: ["seq": 0, "terminals": []])
+        _ = e.push(lines([#"{"method":"event","params":{"seq":1,"type":"created","terminal":"t7","data":{"address":"t7","state":"live","status":null}}}"#]))
+        XCTAssertNil(e.live.first?.statusWord)
+        _ = e.push(lines([#"{"method":"event","params":{"seq":2,"type":"status","terminal":"t7","data":{"records":{"startup/trust":{"app":"codex","kind":"permission","state":"blocked"}},"status":null,"reported":true}}}"#]))
+        XCTAssertEqual(e.live.first?.statusWord, "blocked")
+        _ = e.push(lines([#"{"method":"event","params":{"seq":3,"type":"status","terminal":"t7","data":{"records":{},"status":null}}}"#]))
+        XCTAssertNil(e.live.first?.statusWord)
+        XCTAssertEqual(e.live.first?.raw["records"], [:])
+        _ = e.push(lines([#"{"method":"event","params":{"seq":4,"type":"status","terminal":"t7","data":{"records":{},"status":{"app":"codex","state":"idle"}}}}"#]))
+        XCTAssertEqual(e.live.first?.statusWord, "idle")
+    }
+
     func testApplyKinds() {
         var e = EventLines(snapshot: ["seq": 10, "terminals": [t7, ["address": "t8", "state": "live"]]])
         var p = e.push(lines([

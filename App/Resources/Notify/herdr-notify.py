@@ -130,7 +130,7 @@ def dialog(address):
         return None
     q = []
     i = first - 1
-    while i >= 0 and len(q) < 3:
+    while i >= 0 and len(q) < 12:
         l = lines[i]
         if not l or set(l) <= set("─━═-╭╮╰╯"):
             if q:
@@ -150,7 +150,11 @@ class Watcher:
         self.recs = {t["address"]: t for t in terminals if t.get("address")}
 
     def word(self, rec):
-        return ((rec or {}).get("status") or {}).get("state")
+        status = rec.get("status")
+        if status is None:
+            records = rec.get("records") or {}
+            status = next((v for k, v in records.items() if k.startswith("startup/")), {})
+        return status.get("state")
 
     def apply(self, ev):
         addr, typ, data = ev.get("terminal"), ev.get("type"), ev.get("data") or {}
@@ -164,8 +168,11 @@ class Watcher:
             return
         if typ == "status":
             before = self.word(rec)
+            startup = rec.get("status") is None and before == "blocked"
             rec["status"] = data.get("status")
-            self.changed(rec, before, self.word(rec))
+            rec["records"] = data.get("records")
+            if not startup:
+                self.changed(rec, before, self.word(rec))
         elif typ == "title":
             rec["title"] = data.get("title", rec.get("title"))
         elif typ == "labels":
@@ -186,6 +193,9 @@ class Watcher:
             d = dialog(addr)
             body = (d[0] or "Waiting for your answer") if d else "Waiting for your answer"
             if d and d[1]:
+                if len(body) > 160:
+                    end = body.find("?", 0, 160)
+                    body = body[:end + 1] if end >= 0 else body[:159] + "…"
                 body += "\n" + "  ·  ".join(f"{i + 1}. {o}" for i, o in enumerate(d[1][:3]))
             self.push(f"{title} needs you", space, body, info, addr, level="time-sensitive")
         elif before in BUSY and now not in BUSY and now is not None and "done" in on:

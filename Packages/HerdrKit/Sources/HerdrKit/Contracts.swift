@@ -64,9 +64,13 @@ public struct TerminalRecord: Identifiable, Equatable, Sendable {
     public var title: String { raw["title"].string ?? "" }
     public var cwd: String { raw["foreground"]["cwd"].string ?? raw["cwd"].string ?? "" }
     public var labels: [String: String] { raw["labels"].object?.compactMapValues { $0.string } ?? [:] }
-    /// Status word from OSC 7501 ("working", "blocked", "done", "idle", "error", ...); nil = plain shell.
-    public var statusWord: String? { raw["status"]["state"].string }
-    public var statusApp: String? { raw["status"]["app"].string }
+    private var status: JSONValue {
+        let status = raw["status"]
+        if !status.isNull { return status }
+        return raw["records"].object?.first { $0.key.hasPrefix("startup/") }?.value ?? .null
+    }
+    public var statusWord: String? { status["state"].string }
+    public var statusApp: String? { status["app"].string }
     public var parent: String? { raw["parent"].string }
     public var name: String? { raw["name"].string }
     public var turn: UInt64 { raw["turn"].uint64 ?? 0 }
