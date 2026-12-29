@@ -57,6 +57,39 @@ final class DemoExploreTests: XCTestCase {
         shot("10-settings-scrolled")
     }
 
+    func testWorktreeOrderAndNavigation() {
+        launch(["HERDR_DEBUG_WORKTREES": "1"])
+        app.swipeUp()
+        func space(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        }
+        let main = space("~/projects/webapp")
+        let charts = space("Charts")
+        let heading = app.staticTexts["manual"]
+        let guides = space("Guides")
+        XCTAssertTrue(heading.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["manual"].exists)
+        XCTAssertTrue(charts.label.contains("webapp"))
+        XCTAssertTrue(charts.label.contains("feature/charts"))
+        XCTAssertTrue(guides.label.contains("manual"))
+        XCTAssertLessThanOrEqual(heading.frame.minX, main.frame.minX + 22 + 12)
+        XCTAssertLessThan(main.frame.midY, charts.frame.midY)
+        XCTAssertLessThan(charts.frame.midY, heading.frame.midY)
+        XCTAssertLessThan(heading.frame.midY, guides.frame.midY)
+        charts.tap()
+        XCTAssertTrue(app.buttons["New agent in this space"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Charts"].exists)
+    }
+
+    func testAgentAndChildShowTerminalNumbers() {
+        launch()
+        for (title, number) in [("Global time slider", "t14"), ("Explore", "t21")] {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            XCTAssertTrue(row.isHittable)
+            XCTAssertTrue(row.label.contains(number))
+        }
+    }
+
     func testTourLight() { prefix = "light-"; launch(args: ["-AppleInterfaceStyle", "Light"]); tour() }
     func testTourLargeText() {
         prefix = "xl-"

@@ -40,7 +40,7 @@ struct StatusMark: View {
                     .font(HF.ui(11, .semibold, relativeTo: .caption))
                     .foregroundStyle(HC.blocked)
                     .padding(.horizontal, 6)
-                    .frame(height: 19)
+                    .frame(minHeight: 19)
                     .background(HC.blocked.opacity(0.15), in: .rect(cornerRadius: 5))
                     .fixedSize()
             }
@@ -126,6 +126,16 @@ struct ProgramIcon: View {
 
 // MARK: Rows
 
+struct TerminalAddress: View {
+    var address: String
+
+    var body: some View {
+        Text(address.split(separator: "/").last.map(String.init) ?? address)
+            .font(HF.mono(11)).foregroundStyle(HC.dim)
+            .lineLimit(1).fixedSize()
+    }
+}
+
 /// Agent row: program icon, label, time since, status mark. 44pt touch row.
 struct AgentRowView: View {
     var row: AgentRow
@@ -140,7 +150,11 @@ struct AgentRowView: View {
                 if indent { elbow }
                 ProgramIcon(program: row.program, size: indent ? 15 : 18).padding(.top, 3)
                 VStack(alignment: .leading, spacing: 4) {
-                    name.lineLimit(3)
+                    HStack(alignment: .top, spacing: 10) {
+                        name.lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        TerminalAddress(address: row.address)
+                    }
                     HStack(spacing: 8) {
                         StatusMark(attention: row.attention)
                         if let since = herdrSince(row.since) {
@@ -148,7 +162,6 @@ struct AgentRowView: View {
                         }
                     }
                 }
-                Spacer(minLength: 0)
             }
             .padding(.vertical, 6)
             .contentShape(.rect)
@@ -180,6 +193,7 @@ struct AgentRowView: View {
                 Text(since).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).monospacedDigit()
             }
             StatusMark(attention: row.attention)
+            TerminalAddress(address: row.address)
         }
         .frame(minHeight: indent ? 38 : HM.rowHeight)
         .contentShape(.rect)

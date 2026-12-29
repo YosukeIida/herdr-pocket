@@ -98,6 +98,16 @@ extension AppStore {
             spaces[2].tabs.append(mods("tbmod1"))
             spaces.append(SpaceRef(id: "spmods", name: "widgets", folder: "", tabs: [mods("tbmod2")]))
         }
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_WORKTREES"] == "1" {
+            let web = "\(h)/webapp", charts = "\(h)/charts", docs = "\(h)/guides"
+            spaces.insert(SpaceRef(id: "spguides", name: "Guides", folder: docs, tabs: []), at: 1)
+            spaces.append(SpaceRef(id: "spcharts", name: "Charts", folder: charts, tabs: []))
+            spaceGit = [
+                web: .init(top: web, common: web + "/.git", branch: "main"),
+                charts: .init(top: charts, common: web + "/.git", branch: "feature/charts"),
+                docs: .init(top: docs, common: "\(h)/manual/.bare", branch: "Guides"),
+            ]
+        }
         hello = HelloInfo(coreID: "c0ffee42deadbeef", coreName: "my-box", version: "0.1.14", methods: [])
         home = "/home/dev"
         if machines.isEmpty { machines = [MachineConfig(label: "my-box", host: "my-box.local", user: "dev")] }
