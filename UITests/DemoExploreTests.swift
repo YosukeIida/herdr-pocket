@@ -72,6 +72,7 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(charts.label.contains("webapp"))
         XCTAssertTrue(charts.label.contains("feature/charts"))
         XCTAssertTrue(guides.label.contains("manual"))
+        XCTAssertLessThanOrEqual(heading.frame.minX, main.frame.minX + 22 + 12)
         XCTAssertLessThan(main.frame.midY, charts.frame.midY)
         XCTAssertLessThan(charts.frame.midY, heading.frame.midY)
         XCTAssertLessThan(heading.frame.midY, guides.frame.midY)

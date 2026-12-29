@@ -571,7 +571,6 @@ final class AppStore {
         gitPlaces = nil
         if let d { applyDoc(d) }
         refreshSpaceGit()
-        await spaceGitTask?.value
     }
 
     private func refreshSpaceGit() {

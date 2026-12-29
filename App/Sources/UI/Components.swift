@@ -40,7 +40,7 @@ struct StatusMark: View {
                     .font(HF.ui(11, .semibold, relativeTo: .caption))
                     .foregroundStyle(HC.blocked)
                     .padding(.horizontal, 6)
-                    .frame(height: 19)
+                    .frame(minHeight: 19)
                     .background(HC.blocked.opacity(0.15), in: .rect(cornerRadius: 5))
                     .fixedSize()
             }
@@ -150,16 +150,18 @@ struct AgentRowView: View {
                 if indent { elbow }
                 ProgramIcon(program: row.program, size: indent ? 15 : 18).padding(.top, 3)
                 VStack(alignment: .leading, spacing: 4) {
-                    name.lineLimit(3)
+                    HStack(alignment: .top, spacing: 10) {
+                        name.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        TerminalAddress(address: row.address)
+                    }
                     HStack(spacing: 8) {
-                        StatusMark(attention: row.attention, compact: true)
+                        StatusMark(attention: row.attention)
                         if let since = herdrSince(row.since) {
                             Text(since).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).monospacedDigit()
                         }
                     }
                 }
-                Spacer(minLength: 0)
-                TerminalAddress(address: row.address)
             }
             .padding(.vertical, 6)
             .contentShape(.rect)

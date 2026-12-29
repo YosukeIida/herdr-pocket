@@ -219,7 +219,7 @@ struct HomeView: View {
                         case .heading(let repo):
                             Text(repo.name)
                                 .font(HF.ui(15.5, .semibold)).foregroundStyle(HC.fg)
-                                .frame(minHeight: 44)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .accessibilityAddTraits(.isHeader)
                         case .space(let space, let worktree):
                             Button { nav.openSpace(space.id, in: store) } label: {
@@ -325,7 +325,7 @@ struct SpaceRowView: View {
         let name = store.spaceName(space)
         HStack(spacing: 12) {
             if worktree != nil {
-                Image(systemName: "arrow.triangle.branch").foregroundStyle(HC.dim)
+                Image(systemName: "arrow.triangle.branch").font(.system(size: 15)).foregroundStyle(HC.dim)
                     .frame(width: 22).accessibilityHidden(true)
             } else {
                 SpaceBadge(name: name, colorKey: SpaceBadge.colorKey(for: space.id))
