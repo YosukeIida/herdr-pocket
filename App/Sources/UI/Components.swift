@@ -126,6 +126,16 @@ struct ProgramIcon: View {
 
 // MARK: Rows
 
+struct TerminalAddress: View {
+    var address: String
+
+    var body: some View {
+        Text(address.split(separator: "/").last.map(String.init) ?? address)
+            .font(HF.mono(11)).foregroundStyle(HC.dim)
+            .lineLimit(1).fixedSize()
+    }
+}
+
 /// Agent row: program icon, label, time since, status mark. 44pt touch row.
 struct AgentRowView: View {
     var row: AgentRow
@@ -142,13 +152,14 @@ struct AgentRowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     name.lineLimit(3)
                     HStack(spacing: 8) {
-                        StatusMark(attention: row.attention)
+                        StatusMark(attention: row.attention, compact: true)
                         if let since = herdrSince(row.since) {
                             Text(since).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).monospacedDigit()
                         }
                     }
                 }
                 Spacer(minLength: 0)
+                TerminalAddress(address: row.address)
             }
             .padding(.vertical, 6)
             .contentShape(.rect)
@@ -180,6 +191,7 @@ struct AgentRowView: View {
                 Text(since).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).monospacedDigit()
             }
             StatusMark(attention: row.attention)
+            TerminalAddress(address: row.address)
         }
         .frame(minHeight: indent ? 38 : HM.rowHeight)
         .contentShape(.rect)

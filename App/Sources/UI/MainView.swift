@@ -213,10 +213,20 @@ struct HomeView: View {
                     }
                 }
                 if !model.spaces.isEmpty {
-                    SectionLabel(title: "Spaces", count: model.spaces.count)
-                    CardList(items: model.spaces, insetSeparator: 46) { s in
-                        Button { nav.openSpace(s.id, in: store) } label: { SpaceRowView(item: s) }
-                            .buttonStyle(RowButtonStyle(selected: nav.selected == .space(s.id)))
+                    SectionLabel(title: "Spaces", count: store.spaces.count)
+                    CardList(items: model.spaces, insetSeparator: 46) { row in
+                        switch row {
+                        case .heading(let repo):
+                            Text(repo.name)
+                                .font(HF.ui(15.5, .semibold)).foregroundStyle(HC.fg)
+                                .frame(minHeight: 44)
+                                .accessibilityAddTraits(.isHeader)
+                        case .space(let space, let worktree):
+                            Button { nav.openSpace(space.id, in: store) } label: {
+                                SpaceRowView(space: space, worktree: worktree, agents: model.agentsBySpace[space.id] ?? 0)
+                            }
+                            .buttonStyle(RowButtonStyle(selected: nav.selected == .space(space.id)))
+                        }
                     }
                 }
                 if !model.others.isEmpty {
@@ -232,7 +242,7 @@ struct HomeView: View {
             .padding(.horizontal, 16)
         }
         #if DEBUG
-        .task(id: model.spaces.count) {
+        .task(id: store.spaces.count) {
             // HERDR_DEBUG_SCROLL=mods scrolls home to the mod cards (screenshots).
             guard ProcessInfo.processInfo.environment["HERDR_DEBUG_SCROLL"] == "mods", !model.spaces.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -260,13 +270,9 @@ struct HomeView: View {
 struct HomeModel {
     struct Item: Identifiable { var id: String { row.address }; var row: AgentRow; var isChild: Bool }
     struct Section: Identifiable { var id: String { title }; var title: String; var tint: Color?; var rows: [Item] }
-    struct SpaceItem: Identifiable, Hashable {
-        var id: String; var name: String; var colorKey: String; var tabs: Int; var agents: Int
-        var attention: Attention; var folder: String; var program: String?
-    }
-
     var sections: [Section] = []
-    var spaces: [SpaceItem] = []
+    var spaces: [SpaceTree.Row] = []
+    var agentsBySpace: [String: Int] = [:]
     var others: [TerminalRecord] = []
     var blocked = 0
     var agents = 0
@@ -291,16 +297,8 @@ struct HomeModel {
             if att == .blocked { blocked = items.count }
             if !items.isEmpty { sections.append(Section(title: title, tint: tint, rows: items)) }
         }
-        var agentsBySpace: [String: Int] = [:]
         for r in rows { if let s = r.spaceID { agentsBySpace[s, default: 0] += 1 } }
-        spaces = store.spaces.map { s in
-            let name = store.spaceName(s)
-            let firstTerminal = s.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).first
-            return SpaceItem(id: s.id, name: name.isEmpty ? "~" : name, colorKey: SpaceBadge.colorKey(for: s.id),
-                             tabs: s.tabs.count, agents: agentsBySpace[s.id] ?? 0,
-                             attention: store.attention(ofSpace: s.id),
-                             folder: store.tildePath(s.folder), program: firstTerminal.flatMap { store.programKey(of: $0) })
-        }
+        spaces = SpaceTree.ordered(store.spaces, terminals: store.terminals, git: store.spaceGit)
         others = store.otherTerminals()
     }
 }
@@ -319,27 +317,44 @@ struct RowButtonStyle: ButtonStyle {
 }
 
 struct SpaceRowView: View {
-    var item: HomeModel.SpaceItem
+    @Environment(AppStore.self) private var store
+    var space: SpaceRef
+    var worktree: SpaceTree.Checkout?
+    var agents: Int
     var body: some View {
+        let name = store.spaceName(space)
         HStack(spacing: 12) {
-            SpaceBadge(name: item.name, colorKey: item.colorKey)
+            if worktree != nil {
+                Image(systemName: "arrow.triangle.branch").foregroundStyle(HC.dim)
+                    .frame(width: 22).accessibilityHidden(true)
+            } else {
+                SpaceBadge(name: name, colorKey: SpaceBadge.colorKey(for: space.id))
+            }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                Text(subtitle).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+                Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+                    .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
+                Text(subtitle(name)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)
-            StatusMark(attention: item.attention, compact: true)
+            StatusMark(attention: store.attention(ofSpace: space.id), compact: true)
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
         }
+        .padding(.leading, worktree == nil ? 0 : 22)
         .frame(minHeight: 52)
         .contentShape(.rect)
     }
-    private var subtitle: String {
+    private func subtitle(_ name: String) -> String {
+        let tabs = space.tabs.count
         var parts: [String] = []
-        if !item.folder.isEmpty, item.folder != item.name { parts.append(item.folder) }
-        if item.tabs > 0 { parts.append(item.tabs == 1 ? "1 tab" : "\(item.tabs) tabs") }
-        if item.agents > 0 { parts.append(item.agents == 1 ? "1 agent" : "\(item.agents) agents") }
-        if item.tabs == 0 { parts.append("No tabs") }
+        if let worktree {
+            if worktree.branch != name { parts.append(worktree.branch) }
+        } else {
+            let folder = store.tildePath(space.folder)
+            if !folder.isEmpty, folder != name { parts.append(folder) }
+        }
+        if tabs > 0 { parts.append(tabs == 1 ? "1 tab" : "\(tabs) tabs") }
+        if agents > 0 { parts.append(agents == 1 ? "1 agent" : "\(agents) agents") }
+        if tabs == 0 { parts.append("No tabs") }
         return parts.joined(separator: " · ")
     }
 }
@@ -355,7 +370,7 @@ struct TerminalRowView: View {
                 Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text(record.address).font(HF.mono(11)).foregroundStyle(HC.dim)
+            TerminalAddress(address: record.address)
         }
         .frame(minHeight: 50)
         .contentShape(.rect)

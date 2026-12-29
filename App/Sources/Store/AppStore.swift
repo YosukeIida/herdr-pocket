@@ -49,6 +49,9 @@ final class AppStore {
     var terminals: [String: TerminalRecord] = [:]
     var doc: LayoutDoc = LayoutDoc(value: .null, version: 0)
     var spaces: [SpaceRef] = []
+    var spaceGit: [String: SpaceTree.Checkout] = [:]
+    @ObservationIgnored private var gitPlaces: Set<String>?
+    @ObservationIgnored private var spaceGitTask: Task<Void, Never>?
     /// Remote $HOME, learned at connect (for names).
     var home: String = "~"
 
@@ -563,8 +566,28 @@ final class AppStore {
         guard phase == .connected, let c = client else { reconnect(); return }
         let gen = generation
         // Terminals stay current through the event stream; the doc is the one worth re-reading.
-        guard let d = try? await c.docGet(HerdrKit.Layout.docName), gen == generation else { return }
-        applyDoc(d)
+        let d = try? await c.docGet(HerdrKit.Layout.docName)
+        guard gen == generation else { return }
+        gitPlaces = nil
+        if let d { applyDoc(d) }
+        refreshSpaceGit()
+        await spaceGitTask?.value
+    }
+
+    private func refreshSpaceGit() {
+        guard phase == .connected, let client else { return }
+        let places = Set(spaces.map { SpaceTree.place($0, terminals: terminals) }).subtracting([""])
+        guard places != gitPlaces else { return }
+        gitPlaces = places
+        spaceGitTask?.cancel()
+        spaceGit = spaceGit.filter { places.contains($0.key) }
+        guard !places.isEmpty else { return }
+        let gen = generation
+        spaceGitTask = Task { [weak self] in
+            let result = try? await client.exec(argv: ["python3", "-c", SpaceTree.script] + places.sorted(), timeout: 30)
+            guard let self, !Task.isCancelled, gen == self.generation else { return }
+            self.spaceGit = result.map { SpaceTree.parse($0.stdout) } ?? [:]
+        }
     }
 
     // MARK: - Connect pipeline
@@ -631,6 +654,7 @@ final class AppStore {
             applyDoc(d)
 
             phase = .connected
+            refreshSpaceGit()
             connectStep = -1
             hostKeyMismatch = false
             unknownHostKey = nil
@@ -697,6 +721,10 @@ final class AppStore {
     }
 
     private func teardownClient() {
+        spaceGitTask?.cancel()
+        spaceGitTask = nil
+        gitPlaces = nil
+        spaceGit = [:]
         subscription?.onUpdate = nil; subscription?.onClose = nil; subscription?.onLost = nil
         subscription = nil
         if let c = client { c.onDisconnect = nil; c.close() }
@@ -770,7 +798,10 @@ final class AppStore {
         var next: [String: TerminalRecord] = [:]
         next.reserveCapacity(records.count)
         for r in records where !r.address.isEmpty { next[r.address] = r }
-        if next != terminals { terminals = next }
+        if next != terminals {
+            terminals = next
+            refreshSpaceGit()
+        }
         let kept = terminalViews.filter { next[$0] != nil }
         if kept != terminalViews { terminalViews = kept }
 
@@ -826,7 +857,10 @@ final class AppStore {
         docGeneration = generation
         doc = d
         let next = d.spaces
-        if next != spaces { spaces = next }
+        if next != spaces {
+            spaces = next
+            refreshSpaceGit()
+        }
         fixSelection()
     }
 
