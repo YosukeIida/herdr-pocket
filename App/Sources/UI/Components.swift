@@ -151,7 +151,7 @@ struct AgentRowView: View {
                 ProgramIcon(program: row.program, size: indent ? 15 : 18).padding(.top, 3)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top, spacing: 10) {
-                        name.fixedSize(horizontal: false, vertical: true)
+                        name.lineLimit(3).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         TerminalAddress(address: row.address)
                     }
