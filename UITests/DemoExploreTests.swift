@@ -57,6 +57,18 @@ final class DemoExploreTests: XCTestCase {
         shot("10-settings-scrolled")
     }
 
+    func testNotificationSetupStaysOpen() {
+        launch()
+        app.buttons["Settings"].firstMatch.tap()
+        let setup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set up on '")).firstMatch
+        XCTAssertTrue(setup.waitForExistence(timeout: 3))
+        setup.tap()
+        let keyID = app.textFields["Key ID"]
+        XCTAssertTrue(keyID.waitForExistence(timeout: 3))
+        sleep(3)
+        XCTAssertTrue(keyID.isHittable)
+    }
+
     func testWorktreeOrderAndNavigation() {
         launch(["HERDR_DEBUG_WORKTREES": "1"])
         app.swipeUp()
