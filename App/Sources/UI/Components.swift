@@ -524,7 +524,6 @@ struct SheetFrame<Content: View>: View {
                 .sheetPage(title)
                 .toolbar { close }
         }
-        .tint(HC.fg)
         .presentationDragIndicator(.visible)
     }
 }
@@ -557,7 +556,9 @@ struct SheetClose: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            let button = Button(label, systemImage: "xmark") { dismiss() }.disabled(disabled)
+            let button = Button(label, systemImage: "xmark") { dismiss() }
+                .tint(HC.fg)
+                .disabled(disabled)
             if let identifier { button.accessibilityIdentifier(identifier) } else { button }
         }
     }

@@ -1417,7 +1417,6 @@ private struct ModelSheet: View {
                     SheetCard {
                         Toggle("Ultracode", isOn: Binding(get: { ultracode }, set: setUltracode))
                             .font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
-                            .tint(HC.accent)
                             .padding(.horizontal, 20).padding(.vertical, 12)
                             .frame(minHeight: 52)
                             .disabled(blocked || pending)

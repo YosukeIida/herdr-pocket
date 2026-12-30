@@ -58,9 +58,13 @@ struct NewAgentSheet: View {
                     if busy {
                         ProgressView()
                     } else {
-                        Button("Start", systemImage: "arrow.up") { start() }
-                            .buttonStyle(HerdrProminentButtonStyle())
-                            .disabled(!canStart)
+                        Button(action: start) {
+                            Image(systemName: "arrow.up")
+                                .foregroundStyle(canStart ? HC.accentFg : HC.muted)
+                        }
+                        .accessibilityLabel("Start")
+                        .buttonStyle(.glassProminent)
+                        .disabled(!canStart)
                     }
                 }
             }
