@@ -169,7 +169,6 @@ enum HF {
 enum HM {
     static let rowHeight: CGFloat = 44          // touch-friendly version of the 30pt desktop row
     static let rowRadius: CGFloat = 10
-    static let cardRadius: CGFloat = 14
     static let chipRadius: CGFloat = 9
     static let hairline: CGFloat = 1 / UIScreen.main.scale
 }
@@ -192,13 +191,6 @@ struct HerdrProminentButtonStyle: PrimitiveButtonStyle {
 }
 
 extension View {
-    /// Herdr card: background fill, hairline border, radius 10-ish. Content surface (no glass).
-    func herdrCard(radius: CGFloat = HM.cardRadius, focused: Bool = false) -> some View {
-        self
-            .background(HC.background, in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(focused ? HC.accent : HC.border, lineWidth: 1))
-    }
-
     /// Section header: 11.5 medium dim, sentence case.
     func herdrSectionHeader() -> some View {
         self.font(HF.ui(12.5, .medium, relativeTo: .footnote)).foregroundStyle(HC.dim)

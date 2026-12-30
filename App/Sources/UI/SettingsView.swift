@@ -29,7 +29,7 @@ struct SettingsView: View {
                         .swipeActions {
                             Button("Remove", role: .destructive) { store.removeMachine(m.id) }
                             if m.id != store.activeMachine?.id || store.phase != .connected {
-                                Button("Connect") { store.connect(to: m) }.tint(HC.accent)
+                                Button("Connect") { store.connect(to: m) }
                             }
                         }
                     }

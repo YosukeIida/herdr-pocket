@@ -31,28 +31,14 @@ struct PaneStrip: View {
 
     private func chip(_ pane: PaneRef, name: String, index: Int, on: Bool) -> some View {
         let attention = pane.terminal.map { store.attention(of: $0) } ?? .none
-        return Button { if !on { select(pane) } } label: {
-            HStack(spacing: 6) {
-                LayoutGlyph(rects: tab.panes.map(\.rect), index: index, on: on)
-                Text(name)
-                    .font(HF.ui(13.5, on ? .semibold : .medium))
-                    .foregroundStyle(on ? HC.fg : HC.muted)
-                    .lineLimit(1)
-                    .frame(maxWidth: 96)
-                    .fixedSize()
-                if !on { StatusMark(attention: attention, compact: true) }
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 34)
-            .background(attention == .blocked && !on ? HC.blocked.opacity(0.2) : on ? HC.selected : .clear, in: .rect(cornerRadius: HM.chipRadius))
-            .overlay(RoundedRectangle(cornerRadius: HM.chipRadius).strokeBorder(HC.border, lineWidth: 1))
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(.rect)
+        let tint = attention == .blocked && !on ? HC.blocked.opacity(0.2) : on ? HC.selected : .clear
+        return SelectionChip(name: name, maxWidth: 96, selected: on, tint: tint, status: on ? nil : attention) {
+            LayoutGlyph(rects: tab.panes.map(\.rect), index: index, on: on)
+        } action: {
+            if !on { select(pane) }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("\(name), pane \(index + 1) of \(tab.panes.count)")
         .accessibilityValue(on ? "" : attention.label)
-        .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("pane\(index + 1)")
     }
 }

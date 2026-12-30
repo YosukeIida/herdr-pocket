@@ -1,7 +1,6 @@
 import SwiftUI
 import HerdrKit
 
-/// One space: a glass chip bar of tabs, then a grid of the selected tab's panes.
 /// A phone comes here only for a space without a terminal; else it opens AgentScreen.
 struct SpaceView: View {
     @Environment(AppStore.self) private var store
@@ -82,7 +81,6 @@ struct SpaceView: View {
     }
 }
 
-/// Horizontally scrolling glass chips, one per tab, tinted by status.
 struct TabChipBar: View {
     @Environment(AppStore.self) private var store
     var space: SpaceRef
@@ -92,15 +90,13 @@ struct TabChipBar: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 6) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(space.tabs.enumerated()), id: \.element.id) { i, tab in
-                            chip(tab, index: i).id(tab.id)
-                        }
+                HStack(spacing: 6) {
+                    ForEach(Array(space.tabs.enumerated()), id: \.element.id) { i, tab in
+                        chip(tab, index: i).id(tab.id)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 3)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 3)
             }
             .scrollIndicators(.hidden)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -112,34 +108,21 @@ struct TabChipBar: View {
     private func chip(_ tab: TabRef, index: Int) -> some View {
         let att = store.attentionState.display(tab, terminals: store.terminals)
         let isSel = tab.id == selected
-        return Button { onSelect(tab) } label: {
-            HStack(spacing: 7) {
-                ProgramIcon(program: tab.firstTerminal.flatMap(store.programKey), size: 14)
-                Text(Names.tabName(tab, index: index))
-                    .font(HF.ui(14, isSel ? .semibold : .medium))
-                    .foregroundStyle(isSel ? HC.fg : HC.muted)
-                    .lineLimit(1)
-                    .frame(maxWidth: 170)
-                StatusMark(attention: att, compact: true)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .glassEffect(glass(att, selected: isSel), in: .rect(cornerRadius: HM.chipRadius))
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+        return SelectionChip(name: Names.tabName(tab, index: index), maxWidth: 170, selected: isSel,
+                             tint: tint(att, selected: isSel), status: att) {
+            ProgramIcon(program: tab.firstTerminal.flatMap(store.programKey), size: 14)
+        } action: {
+            onSelect(tab)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSel ? .isSelected : [])
         .accessibilityIdentifier("tab\(index + 1)")
     }
 
-    private func glass(_ a: Attention, selected: Bool) -> Glass {
-        let base: Glass = .regular.interactive()
-        switch a {
-        case .blocked: return base.tint(HC.blocked.opacity(selected ? 0.35 : 0.2))
-        case .working: return base.tint(HC.working.opacity(selected ? 0.28 : 0.14))
-        case .done: return base.tint(HC.done.opacity(selected ? 0.3 : 0.16))
-        default: return selected ? base.tint(HC.selected) : base
+    private func tint(_ attention: Attention, selected: Bool) -> Color {
+        switch attention {
+        case .blocked: HC.blocked.opacity(selected ? 0.35 : 0.2)
+        case .working: HC.working.opacity(selected ? 0.28 : 0.14)
+        case .done: HC.done.opacity(selected ? 0.3 : 0.16)
+        default: selected ? HC.selected : .clear
         }
     }
 }
@@ -152,12 +135,12 @@ struct PaneCard: View {
     var pane: PaneRef
 
     var body: some View {
-        VStack(spacing: 0) {
+        SheetCard {
             if let addr = pane.terminal {
                 Button { nav.open(.terminal(addr)) } label: {
                     VStack(spacing: 0) {
                         header(addr)
-                        Rectangle().fill(HC.border).frame(height: HM.hairline)
+                        SheetDivider()
                         if store.opensChat(addr) {
                             ChatPreview(address: addr)
                         } else {
@@ -174,15 +157,14 @@ struct PaneCard: View {
                     Spacer()
                 }
                 .padding(.horizontal, 12).frame(height: 38)
-                Rectangle().fill(HC.border).frame(height: HM.hairline)
+                SheetDivider()
                 ModPanelView(mod: mod, props: pane.modProps.object?.mapValues(\.any))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
                 Spacer()
             }
         }
-        .clipShape(.rect(cornerRadius: HM.cardRadius))
-        .herdrCard()
+        .clipShape(.rect(cornerRadius: sheetRadius))
     }
 
     private func header(_ addr: String) -> some View {
@@ -211,7 +193,6 @@ struct ChatPreview: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            HC.background
             if model.turns.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "text.bubble").font(.system(size: 22, weight: .light)).foregroundStyle(HC.dim)
@@ -252,7 +233,6 @@ struct TerminalPreview: View {
         let rec = store.terminals[address]
         let key = "\(address)|\(rec?.turn ?? 0)|\(rec?.statusWord ?? "")|\(rec?.title ?? "")"
         ZStack(alignment: .bottomLeading) {
-            HC.background
             if text.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "terminal").font(.system(size: 22, weight: .light)).foregroundStyle(HC.dim)

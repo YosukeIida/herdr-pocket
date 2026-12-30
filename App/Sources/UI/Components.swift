@@ -68,8 +68,9 @@ struct Spinner: View {
             Circle().stroke(color.opacity(0.24), lineWidth: stroke)
             Circle().trim(from: 0, to: 0.25)
                 .stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                .rotationEffect(.degrees(spinning ? 360 : 0))
-                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { arc in
+                    arc.rotationEffect(.degrees(spinning ? 360 : 0))
+                }
         }
         .padding(stroke / 2 + size * 0.1)
         .frame(width: size, height: size)
@@ -291,23 +292,63 @@ struct TreeElbow: Shape {
     }
 }
 
-/// Grouped card container with hairline separators between rows.
-struct CardList<Item: Identifiable, Row: View>: View {
-    var items: [Item]
-    var insetSeparator: CGFloat = 40
-    @ViewBuilder var row: (Item) -> Row
+extension View {
+    func composerBox() -> some View {
+        background(HC.field, in: .rect(cornerRadius: 28))
+            .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+    }
+
+    func composerCircle(active: Bool = false) -> some View {
+        frame(width: 36, height: 36)
+            .background(active ? HC.accent : HC.fieldButton, in: .circle)
+    }
+}
+
+struct SelectionChip<Icon: View>: View {
+    let name: String
+    let maxWidth: CGFloat
+    let selected: Bool
+    let tint: Color
+    let status: Attention?
+    @ViewBuilder let icon: Icon
+    let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                row(item)
-                    .padding(.horizontal, 14)
-                if i < items.count - 1 {
-                    Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, insetSeparator)
-                }
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon
+                Text(name)
+                    .font(HF.ui(13.5, selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? HC.fg : HC.muted)
+                    .lineLimit(1)
+                    .frame(maxWidth: maxWidth)
+                    .fixedSize()
+                if let status { StatusMark(attention: status, compact: true) }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(tint, in: .rect(cornerRadius: HM.chipRadius))
+            .overlay(RoundedRectangle(cornerRadius: HM.chipRadius).strokeBorder(HC.border, lineWidth: 1))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct CardList<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        SheetCard {
+            ForEach(items) { item in
+                if item.id != items.first?.id { SheetDivider() }
+                row(item).padding(.horizontal, 14)
             }
         }
-        .herdrCard()
+        .clipShape(.rect(cornerRadius: sheetRadius))
     }
 }
 
@@ -360,7 +401,7 @@ extension AppStore {
 
 // MARK: Sheets
 
-private let sheetRadius: CGFloat = 26
+let sheetRadius: CGFloat = 26
 
 struct SheetCard<Content: View>: View {
     @ViewBuilder let content: Content
@@ -483,7 +524,6 @@ struct SheetFrame<Content: View>: View {
                 .sheetPage(title)
                 .toolbar { close }
         }
-        .tint(HC.fg)
         .presentationDragIndicator(.visible)
     }
 }
@@ -516,7 +556,9 @@ struct SheetClose: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            let button = Button(label, systemImage: "xmark") { dismiss() }.disabled(disabled)
+            let button = Button(label, systemImage: "xmark") { dismiss() }
+                .tint(HC.fg)
+                .disabled(disabled)
             if let identifier { button.accessibilityIdentifier(identifier) } else { button }
         }
     }
