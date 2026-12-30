@@ -68,8 +68,9 @@ struct Spinner: View {
             Circle().stroke(color.opacity(0.24), lineWidth: stroke)
             Circle().trim(from: 0, to: 0.25)
                 .stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                .rotationEffect(.degrees(spinning ? 360 : 0))
-                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { arc in
+                    arc.rotationEffect(.degrees(spinning ? 360 : 0))
+                }
         }
         .padding(stroke / 2 + size * 0.1)
         .frame(width: size, height: size)
