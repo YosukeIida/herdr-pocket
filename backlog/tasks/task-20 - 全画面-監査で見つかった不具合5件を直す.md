@@ -4,6 +4,7 @@ title: '全画面: 監査で見つかった不具合5件を直す'
 status: In Progress
 assignee: []
 created_date: '2026-12-30T06:48:26Z'
+updated_date: '2026-12-30T08:08:28Z'
 labels:
   - unit:ui-bugs
 dependencies: []
@@ -21,6 +22,12 @@ ordinal: 20000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 通知設定のシートが開いたままになる
+- [x] #1 通知設定のシートが開いたままになる
 - [ ] #2 5件とも修正後の画面がある
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PR #32をmergeした．残り2つ: キーがHide keyboardに重なる描画（端末の見た目の変更で解消する見込み），ダークのStartの矢印が白い
+<!-- SECTION:NOTES:END -->
