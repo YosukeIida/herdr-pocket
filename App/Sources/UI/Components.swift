@@ -432,6 +432,7 @@ struct SheetChevron: View {
 
 struct SheetRowLabel: View {
     enum Accessory {
+        case none
         case choice(Bool)
         case link(String?)
     }
@@ -455,6 +456,8 @@ struct SheetRowLabel: View {
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             switch accessory {
+            case .none:
+                EmptyView()
             case .choice(let selected):
                 if selected {
                     Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent)

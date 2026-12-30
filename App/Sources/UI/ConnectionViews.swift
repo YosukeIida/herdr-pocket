@@ -16,13 +16,13 @@ struct OnboardingView: View {
                             .clipShape(.rect(cornerRadius: 15))
                         Text("Herdr Pocket").font(HF.ui(30, .semibold, relativeTo: .largeTitle)).foregroundStyle(HC.fg)
                         Text("Your agents and terminals, from your pocket.\nConnect to a machine running herdr-core.")
-                            .font(HF.ui(15)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
+                            .font(HF.ui(14)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
                     }
                     .padding(.top, 24)
 
                     MachineForm(machine: store.machines.first ?? MachineConfig(), isFirstRun: true)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 40)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
@@ -47,36 +47,33 @@ struct MachineForm: View {
         VStack(alignment: .leading, spacing: 0) {
             if machine.host.isEmpty { PairingCard() }
             SectionLabel(title: "Machine")
-            VStack(spacing: 0) {
+            SheetCard {
                 field("Name", text: $machine.label, prompt: "my-box")
-                divider
+                SheetDivider()
                 field("Host", text: $machine.host, prompt: "100.x.y.z or my-box.local", keyboard: .URL)
-                divider
+                SheetDivider()
                 field("Port", text: $portText, prompt: "22", keyboard: .numberPad)
-                divider
+                SheetDivider()
                 field("User", text: $machine.user, prompt: "username")
-                divider
+                SheetDivider()
                 Toggle(isOn: $machine.usePassword.animation(.smooth)) {
-                    Text("Use a password").font(HF.ui(15.5)).foregroundStyle(HC.fg)
+                    Text("Use a password").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
                 }
-                .padding(.horizontal, 14).frame(minHeight: HM.rowHeight)
+                .sheetRow()
                 if machine.usePassword {
-                    divider
-                    HStack {
-                        Text("Password").font(HF.ui(15.5)).foregroundStyle(HC.muted).frame(width: 84, alignment: .leading)
+                    SheetDivider()
+                    fieldRow("Password") {
                         SecureField("Stored in the Keychain", text: $password)
-                            .font(HF.ui(15.5)).textContentType(.password)
+                            .textContentType(.password)
                     }
-                    .padding(.horizontal, 14).frame(minHeight: HM.rowHeight)
                 }
             }
-            .herdrCard()
 
             if !machine.usePassword { keySection }
 
             Button(action: connect) {
                 Text(isFirstRun ? "Connect" : "Save and connect")
-                    .font(HF.ui(16.5, .semibold))
+                    .font(HF.ui(17, .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
@@ -91,45 +88,47 @@ struct MachineForm: View {
     @ViewBuilder private var keySection: some View {
         let key = store.publicKeyLine(for: machine.id)
         SectionLabel(title: "This device's key")
-        VStack(alignment: .leading, spacing: 12) {
-            if store.isPaired(machine.id) {
-                Text("Paired with a code: this machine has its own key, so importing or regenerating the app key doesn't change it.")
-                    .font(HF.ui(13)).foregroundStyle(HC.dim)
-            }
-            Text("Add this line to ~/.ssh/authorized_keys on \(machine.label.isEmpty ? "the machine" : machine.label):")
-                .font(HF.ui(14)).foregroundStyle(HC.muted)
-            Text(key.isEmpty ? "Generating key…" : key)
-                .font(HF.mono(11.5))
-                .foregroundStyle(HC.fg)
-                .textSelection(.enabled)
-                .lineLimit(4)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(HC.canvas, in: .rect(cornerRadius: 8))
-            HStack(spacing: 10) {
-                Button {
-                    copy(key, as: "key")
-                } label: {
-                    Label(copied == "key" ? "Copied" : "Copy key", systemImage: copied == "key" ? "checkmark" : "doc.on.doc")
+        SheetCard {
+            VStack(alignment: .leading, spacing: 8) {
+                if store.isPaired(machine.id) {
+                    Text("Paired with a code: this machine has its own key, so importing or regenerating the app key doesn't change it.")
                 }
-                Button {
-                    copy(installLine(key), as: "line")
-                } label: {
-                    Label(copied == "line" ? "Copied" : "Copy command", systemImage: copied == "line" ? "checkmark" : "terminal")
-                }
-                Spacer(minLength: 0)
-                ShareLink(item: key) { Image(systemName: "square.and.arrow.up") }
+                Text("Add this line to ~/.ssh/authorized_keys on \(machine.label.isEmpty ? "the machine" : machine.label):")
+                Text(key.isEmpty ? "Generating key…" : key)
+                    .font(HF.mono(14)).foregroundStyle(HC.fg)
+                    .textSelection(.enabled)
             }
-            .buttonStyle(.glass)
-            .font(HF.ui(14, .medium))
+            .font(HF.ui(14)).foregroundStyle(HC.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetRow(hasSubtitle: true)
+            SheetDivider()
+            Button { copy(key, as: "key") } label: {
+                SheetRowLabel(title: copied == "key" ? "Copied" : "Copy key",
+                              symbol: copied == "key" ? "checkmark" : "doc.on.doc", accessory: .none)
+            }
             .disabled(key.isEmpty)
-            Text("The command appends the key with the right permissions:")
-                .font(HF.ui(12.5)).foregroundStyle(HC.dim)
-            Text(installLine(key.isEmpty ? "ssh-ed25519 AAAA… herdr-ios" : key))
-                .font(HF.mono(10.5)).foregroundStyle(HC.muted).lineLimit(3).textSelection(.enabled)
+            SheetDivider()
+            ShareLink(item: key) {
+                SheetRowLabel(title: "Share key", symbol: "square.and.arrow.up", accessory: .none)
+            }
+            .disabled(key.isEmpty)
+            SheetDivider()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("The command appends the key with the right permissions:").font(HF.ui(14))
+                Text(installLine(key.isEmpty ? "ssh-ed25519 AAAA… herdr-ios" : key))
+                    .font(HF.mono(14)).textSelection(.enabled)
+            }
+            .foregroundStyle(HC.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetRow(hasSubtitle: true)
+            SheetDivider()
+            Button { copy(installLine(key), as: "line") } label: {
+                SheetRowLabel(title: copied == "line" ? "Copied" : "Copy command",
+                              symbol: copied == "line" ? "checkmark" : "terminal", accessory: .none)
+            }
+            .disabled(key.isEmpty)
         }
-        .padding(14)
-        .herdrCard()
+        .buttonStyle(.plain)
     }
 
     private func installLine(_ key: String) -> String {
@@ -153,22 +152,22 @@ struct MachineForm: View {
         dismiss()
     }
 
-    private var divider: some View {
-        Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, 14)
+    private func fieldRow(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(HF.ui(17, .medium))
+            content().font(HF.ui(17))
+        }
+        .foregroundStyle(HC.fg)
+        .sheetRow(hasSubtitle: true)
     }
 
     private func field(_ label: String, text: Binding<String>, prompt: String, keyboard: UIKeyboardType = .default) -> some View {
-        HStack {
-            Text(label).font(HF.ui(15.5)).foregroundStyle(HC.muted).frame(width: 84, alignment: .leading)
+        fieldRow(label) {
             TextField(prompt, text: text)
-                .font(HF.ui(15.5))
-                .foregroundStyle(HC.fg)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: HM.rowHeight)
     }
 }
 
@@ -342,27 +341,36 @@ struct PairingCard: View {
 
     var body: some View {
         SectionLabel(title: "Pair with a code")
-        VStack(alignment: .leading, spacing: 12) {
+        SheetCard {
             Text("On the machine, run scripts/pair.sh from herdr-pocket. It authorizes a key for herdr-core only and shows a QR code.")
                 .font(HF.ui(14)).foregroundStyle(HC.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .sheetRow()
             if PairingScanner.available {
+                SheetDivider()
                 Button { scanning = true } label: {
-                    Label("Scan pairing code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                    SheetRowLabel(title: "Scan pairing code", symbol: "qrcode.viewfinder", accessory: .none)
                 }
-                .buttonStyle(HerdrProminentButtonStyle())
+                .buttonStyle(.plain)
             }
+            SheetDivider()
             HStack(spacing: 10) {
                 TextField("or paste herdr-pair:…", text: $code)
-                    .font(HF.mono(13)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(HF.mono(14)).foregroundStyle(HC.fg)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier("pairingCode")
                 Button("Pair") { use(code) }.buttonStyle(.glass).disabled(code.isEmpty)
+                    .font(HF.ui(17, .medium)).fixedSize()
             }
+            .sheetRow()
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(HF.ui(13.5)).foregroundStyle(HC.blocked)
+                SheetDivider()
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(HF.ui(14)).foregroundStyle(HC.blocked)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sheetRow()
             }
         }
-        .padding(14)
-        .herdrCard()
         .fullScreenCover(isPresented: $scanning) {
             PairingScanner { text in scanning = false; use(text) }
                 .ignoresSafeArea()

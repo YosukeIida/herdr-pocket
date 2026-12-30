@@ -105,7 +105,7 @@ struct NewAgentSheet: View {
             if !showAllPrograms {
                 SheetDivider()
                 Button { withAnimation(.smooth) { showAllPrograms = true } } label: {
-                    SheetRowLabel(title: "More agents", symbol: "chevron.down", accessory: .choice(false))
+                    SheetRowLabel(title: "More agents", symbol: "chevron.down", accessory: .none)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("More agents")
