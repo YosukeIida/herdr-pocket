@@ -46,7 +46,7 @@ struct SpaceView: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 14)], spacing: 14) {
                             ForEach(tab.panes) { pane in
-                                PaneCard(pane: pane, spaceName: name).frame(height: 360)
+                                PaneCard(pane: pane).frame(height: 360)
                             }
                         }
                         .padding(16)
@@ -158,7 +158,6 @@ struct PaneCard: View {
     @Environment(Navigator.self) private var nav
     @Environment(\.dynamicTypeSize) private var typeSize
     var pane: PaneRef
-    var spaceName: String
 
     var body: some View {
         VStack(spacing: 0) {

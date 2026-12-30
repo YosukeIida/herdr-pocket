@@ -29,7 +29,6 @@ struct AgentRow: Identifiable, Hashable {
     var program: String?               // "claude", "codex", "shell", ...
     var attention: Attention
     var spaceID: String?
-    var tabID: String?
     var parent: String?                // sub-agents are nested under parent
     var since: Date?
 }
@@ -323,7 +322,7 @@ final class AppStore {
             let since = attentionState.agents[t.address].flatMap { $0.since > 0 ? Date(timeIntervalSince1970: Double($0.since) / 1000) : nil }
                 ?? t.raw["status_ms"].double.map { Date(timeIntervalSince1970: $0 / 1000) }
             return AgentRow(address: t.address, label: displayName(of: t.address), program: Programs.identify(t).key,
-                            attention: attention(of: t.address), spaceID: place?.space ?? t.spaceID, tabID: place?.tab ?? t.tabID,
+                            attention: attention(of: t.address), spaceID: place?.space ?? t.spaceID,
                             parent: t.parent, since: since)
         }
         return rows.sorted { a, b in
@@ -387,7 +386,7 @@ final class AppStore {
         return Names.paneNames(tab.panes, terminals: terminals)[i]
     }
 
-    func programName(of address: String) -> String? {
+    func programKey(of address: String) -> String? {
         terminals[address].map { Programs.identify($0).key }
     }
 

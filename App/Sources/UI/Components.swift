@@ -140,7 +140,6 @@ struct TerminalAddress: View {
 struct AgentRowView: View {
     var row: AgentRow
     var indent = false
-    var machine: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -279,65 +278,12 @@ extension AppStore {
         machines.first(where: { $0.id == activeMachineID }) ?? machines.first
     }
 
-    /// Program key for a terminal: the store's answer, else a local guess from argv.
-    func programKey(of address: String) -> String? {
-        if let p = programName(of: address) { return p }
-        guard let rec = terminals[address] else { return nil }
-        return ProgramGuess.key(statusApp: rec.statusApp, argv: rec.argv)
-    }
-
     /// Folder shortened with ~ (folderName semantics, full path form).
     func tildePath(_ path: String) -> String {
         guard !path.isEmpty else { return "~" }
         if path == home { return "~" }
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
-    }
-}
-
-/// Lightweight program identity used when the store has no answer (Program identity).
-enum ProgramGuess {
-    static let shells: Set<String> = ["zsh", "bash", "fish", "sh", "dash", "nu", "pwsh", "powershell", "cmd", "elvish", "xonsh", "tcsh", "csh", "ksh", "ion"]
-    static let interpreters: Set<String> = ["node", "bun", "bunx", "deno", "python", "python3", "npx", "pnpm", "yarn", "uv", "uvx", "ruby", "bundle", "env", "sudo", "nice", "time", "watch", "nodemon"]
-
-    static func key(statusApp: String?, argv: [String]) -> String? {
-        if let app = statusApp, !app.isEmpty {
-            if let hit = ProgramCatalog.all.values.first(where: { $0.key == app || ($0.run?.first == app) }) { return hit.key }
-            if app == "claude-code" { return "claude" }
-            return "agent"
-        }
-        return fromArgv(argv[...])
-    }
-
-    private static func fromArgv(_ argv: ArraySlice<String>) -> String? {
-        guard let first = argv.first else { return nil }
-        let a = Array(argv)
-        // Wrapper: [sh, -c, "…\"$@\"…", sh, …]
-        if a.count > 4, shells.contains(base(a[0])), a[1] == "-c", a[2].contains("\"$@\"") {
-            return fromArgv(argv.dropFirst(4))
-        }
-        // bash -lc "exec claude ..." style: look at the command word.
-        if a.count >= 3, shells.contains(base(a[0])), a[1].hasPrefix("-"), a[1].contains("c") {
-            let words = a[2].split(separator: " ").map(String.init).filter { $0 != "exec" && !$0.contains("=") }
-            if let w = words.first { return lookup(base(w)) ?? "program" }
-        }
-        let b = base(first)
-        if shells.contains(b) { return "shell" }
-        if interpreters.contains(b), argv.count > 1 {
-            let rest = argv.dropFirst().drop(while: { $0.hasPrefix("-") })
-            if let s = rest.first { return lookup(stem(s)) ?? "program" }
-        }
-        return lookup(b) ?? "program"
-    }
-
-    private static func lookup(_ name: String) -> String? {
-        if ProgramCatalog.all[name] != nil { return name }
-        return ProgramCatalog.all.values.first(where: { $0.run?.first == name })?.key
-    }
-    private static func base(_ s: String) -> String { String(s.split(separator: "/").last ?? Substring(s)) }
-    private static func stem(_ s: String) -> String {
-        let b = base(s)
-        return b.split(separator: ".").first.map(String.init) ?? b
     }
 }
 
