@@ -206,8 +206,9 @@ struct HomeView: View {
                     EmptyHome()
                 }
                 ForEach(agents.sections) { section in
-                    CardList(title: section.attention.label, count: section.rows.count,
-                             tint: section.attention == .blocked ? HC.blocked : nil, items: section.rows) { row in
+                    SectionLabel(title: section.attention.label, count: section.rows.count,
+                                 tint: section.attention == .blocked ? HC.blocked : nil)
+                    CardList(items: section.rows) { row in
                         Button { nav.open(.terminal(row.address)) } label: {
                             AgentRowView(row: row)
                         }
@@ -216,7 +217,8 @@ struct HomeView: View {
                     }
                 }
                 if !spaces.isEmpty {
-                    CardList(title: "Spaces", count: store.tree.spaces.count, items: spaces) { row in
+                    SectionLabel(title: "Spaces", count: store.tree.spaces.count)
+                    CardList(items: spaces) { row in
                         SpaceRowView(row: row, agentCounts: agents.bySpace, action: { nav.openSpace($0, in: store) }) { space in
                             StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
                             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
@@ -225,7 +227,8 @@ struct HomeView: View {
                     }
                 }
                 if !others.isEmpty {
-                    CardList(title: "Other terminals", count: others.count, items: others) { t in
+                    SectionLabel(title: "Other terminals", count: others.count)
+                    CardList(items: others) { t in
                         Button { nav.open(.terminal(t.address)) } label: { TerminalRowView(record: t) }
                             .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(t.address)))
                     }
@@ -408,12 +411,18 @@ struct ModCardsSection: View {
 
     var body: some View {
         if !mods.isEmpty {
-            CardList(title: "Mods", count: mods.count, items: mods, rowInset: 0, spacing: 12) { mod in
-                ModPanelView(mod: mod.name)
-                    .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 300, alignment: .top)
+            SectionLabel(title: "Mods", count: mods.count)
+            VStack(spacing: 12) {
+                ForEach(mods) { mod in
+                    SheetCard {
+                        ModPanelView(mod: mod.name)
+                            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 300, alignment: .top)
+                    }
+                    .clipShape(.rect(cornerRadius: sheetRadius))
                     .contextMenu {
                         Button("Open \(mod.title)", systemImage: "arrow.up.left.and.arrow.down.right") { nav.modSheet = mod }
                     }
+                }
             }
         }
     }

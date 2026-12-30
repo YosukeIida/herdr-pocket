@@ -337,25 +337,17 @@ struct SelectionChip<Icon: View>: View {
 }
 
 struct CardList<Item: Identifiable, Row: View>: View {
-    let title: String
-    let count: Int
-    var tint: Color?
     let items: [Item]
-    var rowInset: CGFloat = 14
-    var spacing: CGFloat = HM.hairline
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
         SheetCard {
-            SectionLabel(title: title, count: count, tint: tint, topInset: 10)
-                .padding(.horizontal, 8)
             ForEach(items) { item in
-                if item.id != items.first?.id { SheetDivider().frame(height: spacing) }
-                row(item).padding(.horizontal, rowInset)
+                if item.id != items.first?.id { SheetDivider() }
+                row(item).padding(.horizontal, 14)
             }
         }
         .clipShape(.rect(cornerRadius: sheetRadius))
-        .padding(.top, 8)
     }
 }
 
@@ -363,7 +355,6 @@ struct SectionLabel: View {
     var title: String
     var count: Int? = nil
     var tint: Color? = nil
-    var topInset: CGFloat = 18
     var body: some View {
         HStack(spacing: 6) {
             Text(title).herdrSectionHeader().foregroundStyle(tint ?? HC.dim)
@@ -371,7 +362,7 @@ struct SectionLabel: View {
             Spacer()
         }
         .padding(.horizontal, 6)
-        .padding(.top, topInset)
+        .padding(.top, 18)
         .padding(.bottom, 6)
         .accessibilityAddTraits(.isHeader)
     }
