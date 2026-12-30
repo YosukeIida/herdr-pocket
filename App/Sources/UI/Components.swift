@@ -163,7 +163,7 @@ struct SpaceRowView<Trailing: View>: View {
                         SpaceBadge(name: name, spaceID: space.id)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+                        Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(agentCounts == nil ? nil : 1)
                             .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
                         if !subtitle.isEmpty {
                             Text(subtitle).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
