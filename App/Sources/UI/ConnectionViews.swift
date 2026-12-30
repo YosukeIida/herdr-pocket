@@ -322,12 +322,8 @@ struct FailureView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $editing) {
-            NavigationStack {
+            SheetFrame(title: "Machine", close: SheetClose(label: "Cancel")) {
                 ScrollView { MachineForm(machine: store.activeMachine ?? MachineConfig()).padding(18) }
-                    .background(HC.canvas)
-                    .navigationTitle("Machine")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { editing = false } } }
             }
             .presentationDetents([.large])
         }

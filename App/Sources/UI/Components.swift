@@ -352,18 +352,161 @@ extension AppStore {
 
 // MARK: Sheets
 
+private let sheetRadius: CGFloat = 26
+
 struct SheetCard<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { VStack(spacing: 0) { content }.background(HC.popover, in: .rect(cornerRadius: 26)) }
+    var body: some View { VStack(spacing: 0) { content }.background(HC.popover, in: .rect(cornerRadius: sheetRadius)) }
 }
 
 struct SheetDivider: View {
     var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
 }
 
+struct SheetSection<Content: View>: View {
+    var title: String?
+    var footer: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Section {
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    let top = row.id == rows.first?.id ? sheetRadius : 0
+                    let bottom = row.id == rows.last?.id ? sheetRadius : 0
+                    row
+                        .font(HF.ui(17, .medium))
+                        .listRowInsets(.horizontal, 20)
+                        .listRowInsets(.vertical, 12)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                                   bottomTrailingRadius: bottom, topTrailingRadius: top)
+                                .fill(HC.popover)
+                                .overlay(alignment: .bottom) {
+                                    if bottom == 0 { SheetDivider() }
+                                }
+                        )
+                }
+            }
+        } header: {
+            if let title { Text(title).font(HF.ui(14, .medium)).foregroundStyle(HC.muted) }
+        } footer: {
+            if let footer { Text(footer).font(HF.ui(14)).foregroundStyle(HC.muted) }
+        }
+    }
+}
+
+struct LazySheetCard<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        SheetCard {
+            LazyVStack(spacing: 0) {
+                ForEach(items) { item in
+                    VStack(spacing: 0) {
+                        if item.id != items.first?.id { SheetDivider() }
+                        row(item)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SheetChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
+    }
+}
+
+struct SheetRowLabel: View {
+    enum Accessory {
+        case choice(Bool)
+        case link(String?)
+    }
+
+    let title: String
+    var subtitle: String?
+    var symbol: String?
+    var titleColor = HC.fg
+    let accessory: Accessory
+
+    var body: some View {
+        let hasIconAndDetail = symbol != nil && subtitle != nil
+        HStack(spacing: hasIconAndDetail ? 14 : 12) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
+            }
+            VStack(alignment: .leading, spacing: hasIconAndDetail ? 2 : 4) {
+                Text(title).font(HF.ui(17, .medium)).foregroundStyle(titleColor)
+                if let subtitle { Text(subtitle).font(HF.ui(14)).foregroundStyle(HC.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            switch accessory {
+            case .choice(let selected):
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent)
+                }
+            case .link(let value):
+                if let value { Text(value).font(HF.ui(16)).foregroundStyle(HC.muted) }
+                SheetChevron()
+            }
+        }
+        .foregroundStyle(HC.fg)
+        .sheetRow(hasSubtitle: subtitle != nil)
+    }
+}
+
+struct SheetFrame<Content: View>: View {
+    let title: String
+    var close = SheetClose()
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            content
+                .sheetPage(title)
+                .toolbar { close }
+        }
+        .tint(HC.fg)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+extension View {
+    func sheetForm() -> some View {
+        scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 52)
+            .listSectionSpacing(16)
+    }
+
+    func sheetRow(hasSubtitle: Bool = false) -> some View {
+        padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: hasSubtitle ? 72 : 52)
+            .contentShape(.rect)
+    }
+
+    func sheetPage(_ title: String) -> some View {
+        background(HC.canvas)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct SheetClose: ToolbarContent {
     @Environment(\.dismiss) private var dismiss
+    var label = "Close"
+    var disabled = false
+    var identifier: String?
+
     var body: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) {
+            let button = Button(label, systemImage: "xmark") { dismiss() }.disabled(disabled)
+            if let identifier { button.accessibilityIdentifier(identifier) } else { button }
+        }
     }
 }

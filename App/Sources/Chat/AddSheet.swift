@@ -19,7 +19,7 @@ struct AddSheet: View {
     private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Add to message") {
             ScrollView {
                 VStack(spacing: 16) {
                     if hasCamera || !recent.isEmpty { strip }
@@ -32,14 +32,8 @@ struct AddSheet: View {
                 .padding(16)
             }
             .safeAreaInset(edge: .bottom) { if !chosen.isEmpty { addButton } }
-            .background(HC.canvas)
-            .navigationTitle("Add to message")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetClose() }
         }
-        .tint(HC.fg)
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .task { await loadRecent() }
         .photosPicker(isPresented: $showPhotos, selection: $picked, matching: .images)
         .onChange(of: picked) { _, items in
@@ -103,16 +97,7 @@ struct AddSheet: View {
 
     private func row(_ title: String, symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
-                Text(title).font(HF.ui(17, .medium))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
-            }
-            .foregroundStyle(HC.fg)
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: 52)
-            .contentShape(.rect)
+            SheetRowLabel(title: title, symbol: symbol, accessory: .link(nil))
         }
         .buttonStyle(.plain)
     }

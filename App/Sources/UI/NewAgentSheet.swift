@@ -24,7 +24,7 @@ struct NewAgentSheet: View {
 
     var body: some View {
         let rows = store.spaceRows
-        NavigationStack {
+        SheetFrame(title: "New agent", close: SheetClose(label: "Cancel", disabled: busy)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(title: "Program")
@@ -51,15 +51,7 @@ struct NewAgentSheet: View {
             }
             .accessibilityIdentifier("newAgentSheet")
             .scrollDismissesKeyboard(.interactively)
-            .background(HC.canvas)
-            .navigationTitle("New agent")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    // Once Start is pressed the box is already starting it: no take-backs.
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
-                        .disabled(busy)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     if busy {
                         ProgressView()
@@ -73,7 +65,6 @@ struct NewAgentSheet: View {
         }
         .presentationDetents([.large])
         .interactiveDismissDisabled(busy)
-        .presentationDragIndicator(.visible)
         .onAppear {
             if let id = SpaceTree.initialSpaceID(in: rows, preferred: initialSpace ?? store.selectedSpaceID) {
                 target = .space(id)

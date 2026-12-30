@@ -81,30 +81,19 @@ private struct ModPanelHost: View {
     }
 }
 
-/// A full copy presented as a glass sheet. The mod draws its own title bar,
-/// so the sheet's navigation bar carries only Done (no second title).
 struct ModSheetView: View {
     var mod: String
     var props: [String: Any]?
-    @Environment(\.dismiss) private var dismiss
 
     init(sheet: ModSheet) { mod = sheet.mod; props = sheet.props }
     init(mod: String, props: [String: Any]? = ["view": "full"]) { self.mod = mod; self.props = props }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "") {
             ModPanelView(mod: mod, props: props)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(HC.background)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", systemImage: "checkmark") { dismiss() }
-                    }
-                }
         }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }
 
@@ -147,11 +136,11 @@ struct ModSettingsView: View {
     @State private var hasKey = ModSecrets.get("linear-api-key") != nil
 
     var body: some View {
-        Section {
+        SheetSection(title: "Mods", footer: saved ? "Saved in the Keychain on this device." : "Mods run on this phone and read live data from the machine. The Linear key stays in this device's Keychain.") {
             SecureField(hasKey ? "Linear key saved — paste to replace" : "Linear API key (lin_api_…)", text: $linearKey)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(HF.mono(13))
+                .font(HF.mono(17, .medium))
             HStack {
                 Button("Save key") {
                     ModHub.shared.setSecret("linear-api-key", linearKey)
@@ -169,10 +158,6 @@ struct ModSettingsView: View {
                 }
             }
             Button("Reload mods") { ModHub.shared.reloadAll() }
-        } header: {
-            Text("Mods")
-        } footer: {
-            Text(saved ? "Saved in the Keychain on this device." : "Mods run on this phone and read live data from the machine. The Linear key stays in this device's Keychain.")
         }
     }
 }
