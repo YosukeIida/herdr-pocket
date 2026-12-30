@@ -291,17 +291,6 @@ final class AppStore {
         attentionState.display(address, terminals: terminals)
     }
 
-    /// The terminal last looked at in a tab, else its first.
-    func lastViewed(in tab: TabRef) -> String? {
-        tab.panes.first { $0.id == lastPaneByTab[tab.id] }?.terminal ?? tab.panes.lazy.compactMap(\.terminal).first
-    }
-
-    /// The terminal a space opens on; nil when it holds none.
-    func lastViewed(in space: SpaceRef) -> String? {
-        space.tabs.first { $0.id == selectedTabBySpace[space.id] }.flatMap(lastViewed(in:))
-            ?? space.tabs.lazy.compactMap { self.lastViewed(in: $0) }.first
-    }
-
     func noteViewed(_ address: String) {
         guard let place = tree.places[address] else { return }
         selectedSpaceID = place.space.id
@@ -861,8 +850,8 @@ final class AppStore {
 
     /// The selected tab's first terminal's live folder, else the space folder, else home.
     func startFolder(for space: SpaceRef) -> String {
-        let tab = selectedTabBySpace[space.id].flatMap { id in space.tabs.first { $0.id == id } } ?? space.tabs.first
-        if let addr = tab?.panes.compactMap(\.terminal).first, let cwd = terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
+        let tab = space.selectedTab(selectedTabBySpace[space.id])
+        if let addr = tab?.firstTerminal, let cwd = terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
         return space.folder.isEmpty ? home : space.folder
     }
 
@@ -888,12 +877,10 @@ final class AppStore {
         if selectedSpaceID.flatMap(tree.space) == nil {
             selectedSpaceID = tree.spaces.first?.id
         }
-        var fixed = selectedTabBySpace
+        var fixed: [String: String] = [:]
         for s in tree.spaces {
-            if let t = fixed[s.id], s.tabs.contains(where: { $0.id == t }) { continue }
-            fixed[s.id] = s.tabs.first?.id
+            fixed[s.id] = s.selectedTab(selectedTabBySpace[s.id])?.id
         }
-        fixed = fixed.filter { key, _ in tree.space(key) != nil }
         if fixed != selectedTabBySpace { selectedTabBySpace = fixed }
         let tabs = Set(tree.spaces.flatMap(\.tabs).map(\.id))
         if lastPaneByTab.keys.contains(where: { !tabs.contains($0) }) { lastPaneByTab = lastPaneByTab.filter { tabs.contains($0.key) } }

@@ -31,7 +31,7 @@ public enum Names {
     }
 
     public static func spaceName(_ space: SpaceRef, terminals: [String: TerminalRecord], home: String) -> String {
-        let first = space.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).first
+        let first = space.tabs.lazy.compactMap(\.firstTerminal).first
         let cwd = first.flatMap { terminals[$0]?.cwd }.flatMap { $0.isEmpty ? nil : $0 }
         return spaceName(space, firstTerminalCwd: cwd, home: home)
     }

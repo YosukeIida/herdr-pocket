@@ -1,5 +1,24 @@
 import Foundation
 
+extension TabRef {
+    public var firstTerminal: String? { panes.lazy.compactMap(\.terminal).first }
+
+    public func lastViewed(paneID: String?) -> String? {
+        panes.first { $0.id == paneID }?.terminal ?? firstTerminal
+    }
+}
+
+extension SpaceRef {
+    public func selectedTab(_ id: String?) -> TabRef? {
+        tabs.first { $0.id == id } ?? tabs.first
+    }
+
+    public func lastViewed(tabID: String?, lastPaneByTab: [String: String]) -> String? {
+        func terminal(_ tab: TabRef) -> String? { tab.lastViewed(paneID: lastPaneByTab[tab.id]) }
+        return selectedTab(tabID).flatMap(terminal) ?? tabs.lazy.compactMap(terminal).first
+    }
+}
+
 public struct SpaceTree: Sendable {
     public struct Place: Sendable {
         public let space: SpaceRef

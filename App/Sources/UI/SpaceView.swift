@@ -23,14 +23,9 @@ struct SpaceView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func selectedTab(_ space: SpaceRef) -> TabRef? {
-        let id = store.selectedTabBySpace[space.id]
-        return space.tabs.first { $0.id == id } ?? space.tabs.first
-    }
-
     @ViewBuilder private func content(_ space: SpaceRef) -> some View {
         let name = store.spaceName(space)
-        let tab = selectedTab(space)
+        let tab = space.selectedTab(store.selectedTabBySpace[space.id])
         VStack(spacing: 0) {
             TabChipBar(space: space, selected: tab?.id) { tab in
                 withAnimation(.smooth(duration: 0.25)) {
@@ -117,10 +112,9 @@ struct TabChipBar: View {
     private func chip(_ tab: TabRef, index: Int) -> some View {
         let att = store.attentionState.display(tab, terminals: store.terminals)
         let isSel = tab.id == selected
-        let firstTerminal = tab.panes.lazy.compactMap(\.terminal).first
         return Button { onSelect(tab) } label: {
             HStack(spacing: 7) {
-                ProgramIcon(program: firstTerminal.flatMap { store.programKey(of: $0) }, size: 14)
+                ProgramIcon(program: tab.firstTerminal.flatMap(store.programKey), size: 14)
                 Text(Names.tabName(tab, index: index))
                     .font(HF.ui(14, isSel ? .semibold : .medium))
                     .foregroundStyle(isSel ? HC.fg : HC.muted)

@@ -50,7 +50,8 @@ final class Navigator {
 
     /// A phone opens a space on the pane last looked at. iPad shows its panes side by side, as does a space without a terminal.
     func openSpace(_ id: String, in store: AppStore) {
-        if !split, let space = store.tree.space(id), let terminal = store.lastViewed(in: space) {
+        if !split, let space = store.tree.space(id),
+           let terminal = space.lastViewed(tabID: store.selectedTabBySpace[id], lastPaneByTab: store.lastPaneByTab) {
             open(.terminal(terminal))
         } else {
             open(.space(id))

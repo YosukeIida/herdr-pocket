@@ -39,8 +39,9 @@ struct AgentScreen: View {
                 if let place, place.space.tabs.count > 1 {
                     TabChipBar(space: place.space, selected: place.tab.id) { tab in
                         guard tab.id != place.tab.id else { return }
-                        if let terminal = store.lastViewed(in: tab) { leave { nav.show(terminal, in: address) } }
-                        else if let pane = tab.panes.first { modPane = pane }
+                        if let terminal = tab.lastViewed(paneID: store.lastPaneByTab[tab.id]) {
+                            leave { nav.show(terminal, in: address) }
+                        } else if let pane = tab.panes.first { modPane = pane }
                         else { store.toast("Empty tab") }
                     }
                 }

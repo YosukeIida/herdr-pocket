@@ -33,6 +33,25 @@ import Testing
         #expect(tree.paneName(of: "missing", terminals: [:]) == "missing")
     }
 
+    @Test func openingASpaceRestoresItsPaneAndSkipsTabsWithoutTerminals() {
+        let mod = PaneRef(id: "mod", terminal: nil, mod: "files", modProps: .null)
+        let files = TabRef(id: "files", name: "", panes: [mod])
+        let split = TabRef(id: "split", name: "", panes: [
+            mod, PaneRef(id: "p1", terminal: "t1", mod: nil, modProps: .null),
+            PaneRef(id: "p2", terminal: "t2", mod: nil, modProps: .null),
+        ])
+        let shell = TabRef(id: "shell", name: "", panes: [PaneRef(id: "p3", terminal: "t3", mod: nil, modProps: .null)])
+        var s = space("root", "/x")
+        s.tabs = [files]
+        #expect(s.lastViewed(tabID: nil, lastPaneByTab: [:]) == nil)
+        s.tabs += [split, shell]
+        #expect(s.selectedTab("gone") == files)
+        #expect(split.firstTerminal == "t1")
+        #expect(split.lastViewed(paneID: "gone") == "t1")
+        #expect(s.lastViewed(tabID: "files", lastPaneByTab: ["split": "p2"]) == "t2")
+        #expect(s.lastViewed(tabID: "shell", lastPaneByTab: ["split": "p2"]) == "t3")
+    }
+
     private func terminals(_ records: [JSONValue]) -> [String: TerminalRecord] {
         Dictionary(uniqueKeysWithValues: records.map { raw in
             let terminal = TerminalRecord(raw: raw)
