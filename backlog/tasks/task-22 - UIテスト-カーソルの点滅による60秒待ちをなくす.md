@@ -1,9 +1,10 @@
 ---
 id: TASK-22
 title: 'UIテスト: カーソルの点滅による60秒待ちをなくす'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-30T18:28:29Z'
+updated_date: '2026-12-30T19:01:51Z'
 labels:
   - unit:caret-blink
 dependencies: []
@@ -21,6 +22,14 @@ ordinal: 22000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 該当のUIテスト2件で60秒待ちが起きない
-- [ ] #2 通常の起動ではカーソルが点滅する
+- [x] #1 該当のUIテスト2件で60秒待ちが起きない
+- [x] #2 通常の起動ではカーソルが点滅する
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Codexのworker（caret-blink）が実装中
+
+PR #36 をmergeした．UIテスト74件成功，最長の待ちは6秒．配布版には影響しない
+<!-- SECTION:NOTES:END -->
