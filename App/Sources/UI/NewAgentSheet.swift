@@ -65,7 +65,7 @@ struct NewAgentSheet: View {
                         ProgressView()
                     } else {
                         Button("Start", systemImage: "arrow.up") { start() }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(HerdrProminentButtonStyle())
                             .disabled(!canStart)
                     }
                 }

@@ -1,8 +1,18 @@
 {
   "images": [
     {
-      "filename": "kimi.svg",
+      "filename": "kimi-light.svg",
       "idiom": "universal"
+    },
+    {
+      "filename": "kimi.svg",
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {

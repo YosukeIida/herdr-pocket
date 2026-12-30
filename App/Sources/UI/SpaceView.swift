@@ -52,7 +52,7 @@ struct SpaceView: View {
                     Text("Start an agent or a shell here.")
                 } actions: {
                     Button("New agent") { nav.newAgentSpace = space.id; nav.showNewAgent = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(HerdrProminentButtonStyle())
                 }
             }
         }

@@ -28,6 +28,7 @@ struct NotificationSection: View {
             }
             Button(notifier == .running ? "Reinstall on \(store.machineTitle)…" : "Set up on \(store.machineTitle)…") { showSetup = true }
                 .disabled(store.phase != .connected)
+                .sheet(isPresented: $showSetup, onDismiss: { Task { await refresh() } }) { NotifierSetup() }
             if notifier == .running {
                 Button { test() } label: {
                     HStack { Text("Send a test notification"); if testing { Spacer(); ProgressView() } }
@@ -43,7 +44,6 @@ struct NotificationSection: View {
             await push.refreshAuthorization()
             if store.phase == .connected { await push.upload(to: store); await refresh() }
         }
-        .sheet(isPresented: $showSetup, onDismiss: { Task { await refresh() } }) { NotifierSetup() }
     }
 
     private var permissionText: String {
