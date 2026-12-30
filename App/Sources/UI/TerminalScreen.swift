@@ -347,10 +347,11 @@ struct KeyBar: View {
                     key("-", label: "Dash") { controller.send("-") }
                     symbol("doc.on.clipboard", label: "Paste") { controller.paste() }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 8)
             }
             .scrollIndicators(.hidden)
-            .scrollClipDisabled()
+            .contentShape(.rect)
+            .padding(.vertical, -6)
             symbol("keyboard.chevron.compact.down", label: "Hide keyboard") { controller.hideKeyboard() }
         }
     }
