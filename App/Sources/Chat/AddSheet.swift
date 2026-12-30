@@ -19,7 +19,7 @@ struct AddSheet: View {
     private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Add to message") {
             ScrollView {
                 VStack(spacing: 16) {
                     if hasCamera || !recent.isEmpty { strip }
@@ -32,14 +32,8 @@ struct AddSheet: View {
                 .padding(16)
             }
             .safeAreaInset(edge: .bottom) { if !chosen.isEmpty { addButton } }
-            .background(HC.canvas)
-            .navigationTitle("Add to message")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetClose() }
         }
-        .tint(HC.fg)
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .task { await loadRecent() }
         .photosPicker(isPresented: $showPhotos, selection: $picked, matching: .images)
         .onChange(of: picked) { _, items in

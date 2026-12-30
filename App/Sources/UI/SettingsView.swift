@@ -4,14 +4,13 @@ import HerdrKit
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("terminalFontSize") private var fontSize = 13.0
     @State private var editing: MachineConfig?
     @State private var confirmForget: MachineConfig?
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Settings") {
             Form {
                 Section("Machines") {
                     ForEach(store.machines) { m in
@@ -97,24 +96,13 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(HC.canvas)
             .font(HF.ui(15.5))
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
-            }
             .sheet(item: $editing) { m in
-                NavigationStack {
+                SheetFrame(title: m.host.isEmpty ? "Add machine" : m.label, close: SheetClose(label: "Cancel")) {
                     ScrollView { MachineForm(machine: m).padding(16) }
-                        .background(HC.canvas)
-                        .navigationTitle(m.host.isEmpty ? "Add machine" : m.label)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { editing = nil } } }
                 }
             }
         }
-        .presentationDragIndicator(.visible)
     }
 
     private var appVersion: String {

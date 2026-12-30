@@ -81,30 +81,19 @@ private struct ModPanelHost: View {
     }
 }
 
-/// A full copy presented as a glass sheet. The mod draws its own title bar,
-/// so the sheet's navigation bar carries only Done (no second title).
 struct ModSheetView: View {
     var mod: String
     var props: [String: Any]?
-    @Environment(\.dismiss) private var dismiss
 
     init(sheet: ModSheet) { mod = sheet.mod; props = sheet.props }
     init(mod: String, props: [String: Any]? = ["view": "full"]) { self.mod = mod; self.props = props }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "") {
             ModPanelView(mod: mod, props: props)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(HC.background)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", systemImage: "checkmark") { dismiss() }
-                    }
-                }
         }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }
 

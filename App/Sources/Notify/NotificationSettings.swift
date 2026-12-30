@@ -113,7 +113,7 @@ private struct NotifierSetup: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Notifications", close: SheetClose(label: "Cancel")) {
             Form {
                 Section {
                     Button { picking = true } label: {
@@ -149,9 +149,6 @@ private struct NotifierSetup: View {
                     Text("Copies herdr-notify (a short Python script) to \(store.machineTitle), runs it as a service (launchd on macOS, systemd on Linux), and sends a test notification.")
                 }
             }
-            .navigationTitle("Notifications")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "p8") ?? .data, .data]) { result in
                 guard case .success(let url) = result else { return }
                 let scoped = url.startAccessingSecurityScopedResource()

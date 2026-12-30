@@ -361,9 +361,40 @@ struct SheetDivider: View {
     var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
 }
 
+struct SheetFrame<Content: View>: View {
+    let title: String
+    var close = SheetClose()
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            content
+                .sheetPage(title)
+                .toolbar { close }
+        }
+        .tint(HC.fg)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+extension View {
+    func sheetPage(_ title: String) -> some View {
+        background(HC.canvas)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct SheetClose: ToolbarContent {
     @Environment(\.dismiss) private var dismiss
+    var label = "Close"
+    var disabled = false
+    var identifier: String?
+
     var body: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) {
+            let button = Button(label, systemImage: "xmark") { dismiss() }.disabled(disabled)
+            if let identifier { button.accessibilityIdentifier(identifier) } else { button }
+        }
     }
 }

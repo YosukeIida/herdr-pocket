@@ -5,7 +5,6 @@ import HerdrKit
 /// Runs the box's git through machine.exec, read-only and without the commands the repository's config names (SafeGit).
 struct ChangesSheet: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     var folder: String
     private var title: String { ((root.isEmpty ? folder : root) as NSString).lastPathComponent }
 
@@ -23,7 +22,7 @@ struct ChangesSheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Changes · \(title)") {
             List {
                 if let error { Text(error).font(HF.ui(14)).foregroundStyle(HC.blocked) }
                 if changes?.isEmpty == true { Text("No uncommitted changes.").font(HF.ui(14)).foregroundStyle(HC.muted) }
@@ -40,10 +39,7 @@ struct ChangesSheet: View {
                 }
             }
             .overlay { if changes == nil && error == nil { ProgressView() } }
-            .navigationTitle("Changes · \(title)")
-            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Change.self) { c in DiffView(root: root, hasHead: hasHead, change: c) }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
             .task { await load() }
             .refreshable { await load() }
         }

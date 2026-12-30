@@ -1268,7 +1268,7 @@ private struct ModeSheet: View {
     private var modes: [PermissionMode] { [.manual, .acceptEdits, .plan, .auto] + (mode == .bypass ? [.bypass] : []) }
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: "Mode") {
             ScrollView {
                 SheetCard {
                     ForEach(modes, id: \.self) { m in
@@ -1278,14 +1278,8 @@ private struct ModeSheet: View {
                 }
                 .padding(16)
             }
-            .background(HC.canvas)
-            .navigationTitle("Mode")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetClose() }
         }
-        .tint(HC.fg)
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     private func row(_ m: PermissionMode) -> some View {
@@ -1324,7 +1318,7 @@ private struct PickerSheet: View {
     @State private var sent = false
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: list?.question ?? "Codex") {
             ScrollView {
                 if let list {
                     VStack(alignment: .leading, spacing: 16) {
@@ -1344,15 +1338,9 @@ private struct PickerSheet: View {
             }
             .id(list?.question)
             .overlay { if list == nil { ProgressView() } }
-            .background(HC.canvas)
-            .navigationTitle(list?.question ?? "Codex")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetClose() }
         }
-        .tint(HC.fg)
         .presentationDetents(list?.confirmsFullAccess == true ? [.large] : [.medium, .large])
         .safeAreaInset(edge: .bottom) { if !sent, !typeSize.isAccessibilitySize { ToastOverlay() } }
-        .presentationDragIndicator(.visible)
         .task { await watch() }
     }
 
@@ -1454,8 +1442,8 @@ private struct ModelSheet: View {
 
     var body: some View {
         let older = models.filter { !$0.isMain }
-        NavigationStack {
-            page("Model", note: blocked ? "Available after you answer the agent."
+        SheetFrame(title: "Model") {
+            page(note: blocked ? "Available after you answer the agent."
                 : "Sends /model or /effort to the agent. Claude Code also keeps it as the default for new sessions.") {
                 SheetCard { rows(models.filter(\.isMain)) }
                 SheetCard { link("Effort", value: meta.effort.map(effortName), to: .effort) }
@@ -1474,11 +1462,10 @@ private struct ModelSheet: View {
                 }
                 if !older.isEmpty { SheetCard { link("More models", value: nil, to: .more) } }
             }
-            .toolbar { SheetClose() }
             .navigationDestination(for: Page.self) { target in
                 switch target {
                 case .effort:
-                    page("Effort", note: "Higher effort gives more thorough responses, but takes longer and uses your limits faster.") {
+                    page(note: "Higher effort gives more thorough responses, but takes longer and uses your limits faster.") {
                         SheetCard {
                             ForEach(Self.efforts, id: \.self) { e in
                                 if e != Self.efforts.first { SheetDivider() }
@@ -1488,17 +1475,16 @@ private struct ModelSheet: View {
                             }
                         }
                     }
+                    .sheetPage("Effort")
                 case .more:
-                    page("More models", note: nil) { SheetCard { rows(older) } }
+                    page(note: nil) { SheetCard { rows(older) } }.sheetPage("More models")
                 }
             }
         }
-        .tint(HC.fg)
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
     }
 
-    private func page(_ title: String, note: String?, @ViewBuilder _ content: () -> some View) -> some View {
+    private func page(note: String?, @ViewBuilder _ content: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 content()
@@ -1506,9 +1492,6 @@ private struct ModelSheet: View {
             }
             .padding(16)
         }
-        .background(HC.canvas)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func caption(_ text: String) -> some View {

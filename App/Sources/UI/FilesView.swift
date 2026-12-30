@@ -8,7 +8,6 @@ import HerdrKit
 struct FilesView: View {
     @Environment(AppStore.self) private var store
     var path: String
-    var title: String
 
     struct Entry: Identifiable, Hashable {
         var name: String
@@ -121,8 +120,6 @@ struct FilesView: View {
             }
         }
         .overlay { if dir == nil && error == nil { ProgressView() } }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find files")
         .searchScopes($scope) {
             Text("Names").tag(Scope.names)
@@ -133,21 +130,14 @@ struct FilesView: View {
         .refreshable { await load() }
         .quickLookPreview($preview)
         .sheet(item: $markdown) { doc in
-            NavigationStack {
+            SheetFrame(title: doc.name, close: SheetClose(identifier: "markdownClose")) {
                 ScrollView { ChatMarkdown(text: doc.text).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-                    .background(HC.canvas)
-                    .navigationTitle(doc.name)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { markdown = nil }.accessibilityIdentifier("markdownClose") } }
             }
         }
         .sheet(item: $web, onDismiss: nil) { doc in
-            NavigationStack {
+            SheetFrame(title: doc.name, close: SheetClose(identifier: "webClose")) {
                 WebPreview(url: doc.url)
                     .ignoresSafeArea(edges: .bottom)
-                    .navigationTitle(doc.name)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { web = nil }.accessibilityIdentifier("webClose") } }
             }
         }
         .onChange(of: web?.url) { old, new in if new == nil, let old { Self.discard(old) } }
@@ -361,29 +351,23 @@ private struct WebPreview: UIViewRepresentable {
 /// The Files sheet for one space: its own stack so folders push inside the sheet.
 struct FilesSheet: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     /// A folder inside the project; the sheet opens at the project's root.
     var folder: String
     @State private var root: String?
 
     var body: some View {
-        NavigationStack {
+        SheetFrame(title: root.map { ($0 as NSString).lastPathComponent } ?? "") {
             Group {
                 if let root {
-                    FilesView(path: root, title: (root as NSString).lastPathComponent)
+                    FilesView(path: root)
                 } else {
                     ProgressView()
                 }
             }
-                .task { root = await store.projectRoot(folder) }
-                .navigationDestination(for: String.self) { p in
-                    FilesView(path: p, title: (p as NSString).lastPathComponent)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
-                    }
-                }
+            .task { root = await store.projectRoot(folder) }
+            .navigationDestination(for: String.self) { p in
+                FilesView(path: p).sheetPage((p as NSString).lastPathComponent)
+            }
         }
         // Copies left by a preview that was never closed (the app quit) go when Files opens again.
         .onAppear { try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("preview")) }
