@@ -93,6 +93,21 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Charts"].exists)
     }
 
+    func testNewAgentProgramSelection() {
+        launch(["HERDR_DEBUG_OPEN": "new"])
+        let sheet = app.scrollViews["newAgentSheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        let claude = sheet.buttons["Claude Code"]
+        let omp = sheet.buttons["omp"]
+        XCTAssertTrue(claude.isSelected)
+        XCTAssertFalse(omp.exists)
+        sheet.buttons["More agents"].tap()
+        XCTAssertTrue(omp.waitForExistence(timeout: 3))
+        omp.tap()
+        XCTAssertTrue(omp.isSelected)
+        XCTAssertFalse(claude.isSelected)
+    }
+
     func testNewAgentWorktreeOrderAndSelection() {
         launch(["HERDR_DEBUG_WORKTREES": "1", "HERDR_DEBUG_OPEN": "new"])
         let sheet = app.scrollViews["newAgentSheet"]

@@ -28,21 +28,23 @@ struct NewAgentSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(title: "Program")
-                    programGrid
+                    programCard
                     SectionLabel(title: "Where")
                     whereSection(rows)
                     if program != "shell" {
                         SectionLabel(title: "Task (optional)")
-                        TextField("What should it work on?", text: $task, axis: .vertical)
-                            .font(HF.ui(15.5))
-                            .lineLimit(3...8)
-                            .focused($focus, equals: .task)
-                            .padding(14)
-                            .herdrCard()
+                        SheetCard {
+                            TextField("What should it work on?", text: $task, axis: .vertical)
+                                .font(HF.ui(17)).foregroundStyle(HC.fg)
+                                .lineLimit(3...8)
+                                .focused($focus, equals: .task)
+                                .sheetRow()
+                        }
                     }
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(HF.ui(13.5)).foregroundStyle(HC.blocked)
+                            .font(HF.ui(14)).foregroundStyle(HC.blocked)
+                            .padding(.horizontal, 20)
                             .padding(.top, 14)
                     }
                 }
@@ -78,90 +80,79 @@ struct NewAgentSheet: View {
         return true
     }
 
-    // MARK: Program grid
-
     private var programs: [ProgramInfo] {
-        var list = Self.featured.compactMap { ProgramCatalog.info($0) }
-        if showAllPrograms {
-            list += ProgramCatalog.launchable.filter { !Self.featured.contains($0.key) }
+        Self.featured.compactMap { ProgramCatalog.info($0) } + ProgramCatalog.launchable.filter {
+            !Self.featured.contains($0.key) && (showAllPrograms || $0.key == program)
         }
-        return list
     }
 
-    private var programGrid: some View {
-        VStack(spacing: 10) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
-                ForEach(programs, id: \.key) { p in
-                    let sel = p.key == program
-                    Button { program = p.key } label: {
-                        VStack(spacing: 8) {
-                            ProgramIcon(program: p.key, size: 26)
-                            Text(p.key == "shell" ? "Shell" : p.name)
-                                .font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 78)
-                        .background(sel ? HC.selected : HC.background, in: .rect(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(sel ? HC.accent : HC.border, lineWidth: sel ? 1.5 : 1))
-                        .contentShape(.rect)
+    private var programCard: some View {
+        SheetCard {
+            ForEach(programs, id: \.key) { item in
+                if item.key != Self.featured.first { SheetDivider() }
+                Button { program = item.key } label: {
+                    HStack(spacing: 12) {
+                        ProgramIcon(program: item.key, size: 26).accessibilityHidden(true)
+                        Text(item.name).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                        Spacer(minLength: 0)
+                        if program == item.key { checkmark }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(sel ? .isSelected : [])
+                    .sheetRow()
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(program == item.key ? .isSelected : [])
             }
             if !showAllPrograms {
+                SheetDivider()
                 Button { withAnimation(.smooth) { showAllPrograms = true } } label: {
-                    Label("More agents", systemImage: "chevron.down").font(HF.ui(13.5, .medium))
+                    SheetRowLabel(title: "More agents", symbol: "chevron.down", accessory: .choice(false))
                 }
-                .buttonStyle(.glass)
-                .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
+                .accessibilityLabel("More agents")
             }
         }
+    }
+
+    private var checkmark: some View {
+        Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(HC.accent).accessibilityHidden(true)
     }
 
     // MARK: Where
 
     private func whereSection(_ rows: [SpaceTree.Row]) -> some View {
-        VStack(spacing: 0) {
+        SheetCard {
             ForEach(rows) { row in
                 let selected = row.spaceID.map(Target.space) == target
                 SpaceRowView(row: row, action: { target = .space($0) }) { _ in
-                    if selected {
-                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(HC.accent)
-                            .accessibilityHidden(true)
-                    }
+                    if selected { checkmark }
                 }
-                .padding(.horizontal, 14)
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, 48)
+                SheetDivider()
             }
             Button { target = .newFolder; focus = .folder } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "folder.badge.plus").font(.system(size: 15)).foregroundStyle(HC.muted).frame(width: 22)
-                    Text("New space in a folder").font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg)
-                    Spacer()
-                    if target == .newFolder {
-                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(HC.accent)
-                    }
+                    Image(systemName: "folder.badge.plus").font(.system(size: 17)).foregroundStyle(HC.muted)
+                        .frame(width: 22).accessibilityHidden(true)
+                    Text("New space in a folder").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                    Spacer(minLength: 0)
+                    if target == .newFolder { checkmark }
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 50)
-                .contentShape(.rect)
+                .sheetRow()
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(target == .newFolder ? .isSelected : [])
             if target == .newFolder {
+                SheetDivider()
                 TextField("~/projects/my-app", text: $folder)
-                    .font(HF.mono(14))
+                    .font(HF.mono(17)).foregroundStyle(HC.fg)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focus, equals: .folder)
-                    .padding(12)
-                    .background(HC.canvas, in: .rect(cornerRadius: 8))
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 12)
+                    .sheetRow()
             }
         }
-        .herdrCard()
     }
 
     // MARK: Start

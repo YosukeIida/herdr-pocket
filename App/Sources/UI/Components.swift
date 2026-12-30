@@ -147,15 +147,18 @@ struct SpaceRowView<Trailing: View>: View {
     @ViewBuilder let trailing: (SpaceRef) -> Trailing
 
     var body: some View {
+        let inSheet = agentCounts == nil
         switch row {
         case .heading(let repo):
             RepoHeading(repo: repo)
+                .padding(.horizontal, inSheet ? 20 : 0)
+                .frame(minHeight: inSheet ? 52 : 44)
         case .space(let space, let worktree):
             let name = store.spaceName(space)
             let subtitle = Names.spaceSubtitle(space, name: name, worktree: worktree, home: store.home,
                                                agents: agentCounts?[space.id, default: 0])
             Button { action(space.id) } label: {
-                HStack(spacing: 12) {
+                let label = HStack(spacing: 12) {
                     if worktree != nil {
                         Image(systemName: "arrow.triangle.branch").font(.system(size: 15)).foregroundStyle(HC.dim)
                             .frame(width: 22).accessibilityHidden(true)
@@ -163,18 +166,23 @@ struct SpaceRowView<Trailing: View>: View {
                         SpaceBadge(name: name, spaceID: space.id)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(agentCounts == nil ? nil : 1)
+                        Text(name).font(HF.ui(inSheet ? 17 : 15.5, .medium)).foregroundStyle(HC.fg).lineLimit(inSheet ? nil : 1)
                             .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
                         if !subtitle.isEmpty {
-                            Text(subtitle).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+                            Text(subtitle)
+                                .font(inSheet ? HF.ui(14) : HF.ui(12.5, relativeTo: .caption))
+                                .foregroundStyle(inSheet ? HC.muted : HC.dim).lineLimit(inSheet ? nil : 1)
                         }
                     }
                     Spacer(minLength: 6)
                     trailing(space)
                 }
                 .padding(.leading, worktree == nil ? 0 : 22)
-                .frame(minHeight: 52)
-                .contentShape(.rect)
+                if inSheet {
+                    label.sheetRow(hasSubtitle: !subtitle.isEmpty)
+                } else {
+                    label.frame(minHeight: 52).contentShape(.rect)
+                }
             }
         }
     }
