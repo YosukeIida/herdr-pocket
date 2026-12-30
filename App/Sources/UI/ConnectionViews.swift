@@ -16,13 +16,13 @@ struct OnboardingView: View {
                             .clipShape(.rect(cornerRadius: 15))
                         Text("Herdr Pocket").font(HF.ui(30, .semibold, relativeTo: .largeTitle)).foregroundStyle(HC.fg)
                         Text("Your agents and terminals, from your pocket.\nConnect to a machine running herdr-core.")
-                            .font(HF.ui(15)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
+                            .font(HF.ui(14)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
                     }
                     .padding(.top, 24)
 
                     MachineForm(machine: store.machines.first ?? MachineConfig(), isFirstRun: true)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 40)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
@@ -47,36 +47,33 @@ struct MachineForm: View {
         VStack(alignment: .leading, spacing: 0) {
             if machine.host.isEmpty { PairingCard() }
             SectionLabel(title: "Machine")
-            VStack(spacing: 0) {
+            SheetCard {
                 field("Name", text: $machine.label, prompt: "my-box")
-                divider
+                SheetDivider()
                 field("Host", text: $machine.host, prompt: "100.x.y.z or my-box.local", keyboard: .URL)
-                divider
+                SheetDivider()
                 field("Port", text: $portText, prompt: "22", keyboard: .numberPad)
-                divider
+                SheetDivider()
                 field("User", text: $machine.user, prompt: "username")
-                divider
+                SheetDivider()
                 Toggle(isOn: $machine.usePassword.animation(.smooth)) {
-                    Text("Use a password").font(HF.ui(15.5)).foregroundStyle(HC.fg)
+                    Text("Use a password").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
                 }
-                .padding(.horizontal, 14).frame(minHeight: HM.rowHeight)
+                .sheetRow()
                 if machine.usePassword {
-                    divider
-                    HStack {
-                        Text("Password").font(HF.ui(15.5)).foregroundStyle(HC.muted).frame(width: 84, alignment: .leading)
+                    SheetDivider()
+                    fieldRow("Password") {
                         SecureField("Stored in the Keychain", text: $password)
-                            .font(HF.ui(15.5)).textContentType(.password)
+                            .textContentType(.password)
                     }
-                    .padding(.horizontal, 14).frame(minHeight: HM.rowHeight)
                 }
             }
-            .herdrCard()
 
             if !machine.usePassword { keySection }
 
             Button(action: connect) {
                 Text(isFirstRun ? "Connect" : "Save and connect")
-                    .font(HF.ui(16.5, .semibold))
+                    .font(HF.ui(17, .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
@@ -91,45 +88,47 @@ struct MachineForm: View {
     @ViewBuilder private var keySection: some View {
         let key = store.publicKeyLine(for: machine.id)
         SectionLabel(title: "This device's key")
-        VStack(alignment: .leading, spacing: 12) {
-            if store.isPaired(machine.id) {
-                Text("Paired with a code: this machine has its own key, so importing or regenerating the app key doesn't change it.")
-                    .font(HF.ui(13)).foregroundStyle(HC.dim)
-            }
-            Text("Add this line to ~/.ssh/authorized_keys on \(machine.label.isEmpty ? "the machine" : machine.label):")
-                .font(HF.ui(14)).foregroundStyle(HC.muted)
-            Text(key.isEmpty ? "Generating key…" : key)
-                .font(HF.mono(11.5))
-                .foregroundStyle(HC.fg)
-                .textSelection(.enabled)
-                .lineLimit(4)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(HC.canvas, in: .rect(cornerRadius: 8))
-            HStack(spacing: 10) {
-                Button {
-                    copy(key, as: "key")
-                } label: {
-                    Label(copied == "key" ? "Copied" : "Copy key", systemImage: copied == "key" ? "checkmark" : "doc.on.doc")
+        SheetCard {
+            VStack(alignment: .leading, spacing: 8) {
+                if store.isPaired(machine.id) {
+                    Text("Paired with a code: this machine has its own key, so importing or regenerating the app key doesn't change it.")
                 }
-                Button {
-                    copy(installLine(key), as: "line")
-                } label: {
-                    Label(copied == "line" ? "Copied" : "Copy command", systemImage: copied == "line" ? "checkmark" : "terminal")
-                }
-                Spacer(minLength: 0)
-                ShareLink(item: key) { Image(systemName: "square.and.arrow.up") }
+                Text("Add this line to ~/.ssh/authorized_keys on \(machine.label.isEmpty ? "the machine" : machine.label):")
+                Text(key.isEmpty ? "Generating key…" : key)
+                    .font(HF.mono(14)).foregroundStyle(HC.fg)
+                    .textSelection(.enabled)
             }
-            .buttonStyle(.glass)
-            .font(HF.ui(14, .medium))
+            .font(HF.ui(14)).foregroundStyle(HC.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetRow(hasSubtitle: true)
+            SheetDivider()
+            Button { copy(key, as: "key") } label: {
+                SheetRowLabel(title: copied == "key" ? "Copied" : "Copy key",
+                              symbol: copied == "key" ? "checkmark" : "doc.on.doc", accessory: .none)
+            }
             .disabled(key.isEmpty)
-            Text("The command appends the key with the right permissions:")
-                .font(HF.ui(12.5)).foregroundStyle(HC.dim)
-            Text(installLine(key.isEmpty ? "ssh-ed25519 AAAA… herdr-ios" : key))
-                .font(HF.mono(10.5)).foregroundStyle(HC.muted).lineLimit(3).textSelection(.enabled)
+            SheetDivider()
+            ShareLink(item: key) {
+                SheetRowLabel(title: "Share key", symbol: "square.and.arrow.up", accessory: .none)
+            }
+            .disabled(key.isEmpty)
+            SheetDivider()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("The command appends the key with the right permissions:").font(HF.ui(14))
+                Text(installLine(key.isEmpty ? "ssh-ed25519 AAAA… herdr-ios" : key))
+                    .font(HF.mono(14)).textSelection(.enabled)
+            }
+            .foregroundStyle(HC.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetRow(hasSubtitle: true)
+            SheetDivider()
+            Button { copy(installLine(key), as: "line") } label: {
+                SheetRowLabel(title: copied == "line" ? "Copied" : "Copy command",
+                              symbol: copied == "line" ? "checkmark" : "terminal", accessory: .none)
+            }
+            .disabled(key.isEmpty)
         }
-        .padding(14)
-        .herdrCard()
+        .buttonStyle(.plain)
     }
 
     private func installLine(_ key: String) -> String {
@@ -153,22 +152,22 @@ struct MachineForm: View {
         dismiss()
     }
 
-    private var divider: some View {
-        Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, 14)
+    private func fieldRow(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(HF.ui(17, .medium))
+            content().font(HF.ui(17))
+        }
+        .foregroundStyle(HC.fg)
+        .sheetRow(hasSubtitle: true)
     }
 
     private func field(_ label: String, text: Binding<String>, prompt: String, keyboard: UIKeyboardType = .default) -> some View {
-        HStack {
-            Text(label).font(HF.ui(15.5)).foregroundStyle(HC.muted).frame(width: 84, alignment: .leading)
+        fieldRow(label) {
             TextField(prompt, text: text)
-                .font(HF.ui(15.5))
-                .foregroundStyle(HC.fg)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: HM.rowHeight)
     }
 }
 
@@ -180,38 +179,48 @@ struct ConnectingView: View {
     private static let steps = ["Opening SSH", "Starting herdr-core", "Subscribing to events", "Reading the layout"]
 
     var body: some View {
-        VStack(spacing: 26) {
-            Spacer()
-            Image("HerdrMark").resizable().frame(width: 54, height: 54).clipShape(.rect(cornerRadius: 13))
-            VStack(spacing: 6) {
-                Text("Connecting to \(store.machineTitle)")
-                    .font(HF.ui(19, .semibold)).foregroundStyle(HC.fg)
-                if let m = store.activeMachine {
-                    Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(12.5)).foregroundStyle(HC.dim)
-                }
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, step in
-                    HStack(spacing: 12) {
-                        stepMark(i)
-                        Text(step).font(HF.ui(15)).foregroundStyle(i <= currentIndex ? HC.fg : HC.dim)
+        ScrollView {
+            VStack(spacing: 22) {
+                Image("HerdrMark").resizable().frame(width: 54, height: 54).clipShape(.rect(cornerRadius: 13))
+                VStack(spacing: 6) {
+                    Text("Connecting to \(store.machineTitle)")
+                        .font(HF.ui(20, .semibold)).foregroundStyle(HC.fg)
+                    if let m = store.activeMachine {
+                        Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(14)).foregroundStyle(HC.muted)
                     }
                 }
-                if currentIndex < 0, case .connecting(let s) = store.phase {
-                    HStack(spacing: 12) { Spinner(color: HC.working, size: 14); Text(s).font(HF.ui(15)).foregroundStyle(HC.fg) }
+                .multilineTextAlignment(.center)
+                SheetCard {
+                    ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, step in
+                        if i > 0 { SheetDivider() }
+                        HStack(spacing: 12) {
+                            stepMark(i)
+                            Text(step).foregroundStyle(i <= currentIndex ? HC.fg : HC.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .sheetRow()
+                    }
+                    if currentIndex < 0, case .connecting(let s) = store.phase {
+                        SheetDivider()
+                        HStack(spacing: 12) {
+                            Spinner(color: HC.working, size: 18)
+                            Text(s).foregroundStyle(HC.fg)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .sheetRow()
+                    }
                 }
+                Button("Cancel") { store.disconnect() }
+                    .buttonStyle(.glass)
             }
-            .padding(18)
-            .frame(maxWidth: 320, alignment: .leading)
-            .herdrCard()
-            Spacer()
-            Button("Cancel") { store.disconnect() }
-                .buttonStyle(.glass)
-                .font(HF.ui(15, .medium))
-                .padding(.bottom, 24)
+            .font(HF.ui(17, .medium))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .background(HC.canvas)
     }
 
     private var currentIndex: Int {
@@ -221,12 +230,12 @@ struct ConnectingView: View {
 
     @ViewBuilder private func stepMark(_ i: Int) -> some View {
         if i < currentIndex {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(HC.connected).font(.system(size: 15))
-                .frame(width: 16)
+            Image(systemName: "checkmark").foregroundStyle(HC.accent).font(.system(size: 18, weight: .semibold))
+                .frame(width: 18)
         } else if i == currentIndex {
-            Spinner(color: HC.working, size: 14).frame(width: 16)
+            Spinner(color: HC.working, size: 18)
         } else {
-            Circle().strokeBorder(HC.idle, lineWidth: 1.5).frame(width: 10, height: 10).frame(width: 16)
+            Circle().strokeBorder(HC.idle, lineWidth: 1.5).frame(width: 10, height: 10).frame(width: 18)
         }
     }
 }
@@ -238,72 +247,88 @@ struct FailureView: View {
     @State private var editing = false
     @State private var confirmForget = false
 
+    private var title: String {
+        if store.hostKeyMismatch { return "\(store.machineTitle)'s host key changed" }
+        if store.unknownHostKey != nil { return "Check \(store.machineTitle)'s host key" }
+        return store.phase == .idle ? "Not connected to \(store.machineTitle)" : "Couldn't reach \(store.machineTitle)"
+    }
+
     var body: some View {
+        let needsHostKeyReview = store.hostKeyMismatch || store.unknownHostKey != nil
         ScrollView {
             VStack(spacing: 18) {
-                Image(systemName: "bolt.horizontal.circle")
+                Image(systemName: needsHostKeyReview ? "key" : "bolt.horizontal.circle")
                     .font(.system(size: 44, weight: .light)).foregroundStyle(HC.blocked)
                     .padding(.top, 60)
-                Text(store.unknownHostKey != nil ? "Check \(store.machineTitle)'s host key" : store.phase == .idle ? "Not connected to \(store.machineTitle)" : "Couldn't reach \(store.machineTitle)")
+                Text(title)
                     .font(HF.ui(20, .semibold)).foregroundStyle(HC.fg)
                     .multilineTextAlignment(.center)
                 if case .failed(let msg) = store.phase {
-                    Text(msg).font(HF.ui(15)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
+                    Text(msg).font(HF.ui(14)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
                 }
                 if let m = store.activeMachine {
-                    Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(12.5)).foregroundStyle(HC.dim)
+                    Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(14)).foregroundStyle(HC.muted)
                 }
-                if !store.diagnostics.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Diagnostics").herdrSectionHeader()
-                        ScrollView {
-                            Text(store.diagnostics)
-                                .font(HF.mono(11.5)).foregroundStyle(HC.muted)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(maxHeight: 220)
-                    }
-                    .padding(14)
-                    .herdrCard()
-                }
-                GlassEffectContainer {
-                    HStack(spacing: 12) {
-                        Button { editing = true } label: { Label("Edit machine", systemImage: "server.rack") }
-                            .buttonStyle(.glass)
-                        Button { store.reconnect() } label: {
-                            Label(store.phase == .idle ? "Connect" : "Retry", systemImage: "arrow.clockwise").padding(.horizontal, 8)
-                        }
-                        .buttonStyle(HerdrProminentButtonStyle())
-                    }
-                    .font(HF.ui(15.5, .semibold))
-                    .controlSize(.large)
-                }
-                .padding(.top, 6)
                 if let key = store.unknownHostKey {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("New host key").font(HF.ui(15, .semibold))
-                        Text(key.fingerprint)
-                            .font(HF.mono(12.5))
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("hostKeyFingerprint")
-                        Text("On \(key.host), compare it with: \(key.checkCommand)")
-                            .font(HF.ui(13)).foregroundStyle(HC.muted)
+                    SheetCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("New host key").font(HF.ui(17, .medium))
+                            Text(key.fingerprint)
+                                .font(HF.mono(14))
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("hostKeyFingerprint")
+                            Text("On \(key.host), compare it with: \(key.checkCommand)")
+                                .font(HF.ui(14)).foregroundStyle(HC.muted)
+                        }
+                        .foregroundStyle(HC.fg)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .sheetRow(hasSubtitle: true)
+                        SheetDivider()
                         Button { store.trustHostKey(key) } label: {
                             Label("Trust and connect", systemImage: "checkmark.shield")
                         }
                         .buttonStyle(HerdrProminentButtonStyle())
-                        .font(HF.ui(15, .medium))
+                        .font(HF.ui(17, .medium))
+                        .sheetRow()
                     }
-                    .padding(14)
-                    .herdrCard()
                 }
+                if !store.diagnostics.isEmpty {
+                    SheetCard {
+                        Text("Diagnostics").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .sheetRow()
+                        SheetDivider()
+                        ScrollView {
+                            Text(store.diagnostics)
+                                .font(HF.mono(14)).foregroundStyle(HC.muted)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .sheetRow()
+                        }
+                        .frame(maxHeight: 220)
+                    }
+                }
+                VStack(spacing: 12) {
+                    let retry = Button { store.reconnect() } label: {
+                        Label(store.phase == .idle ? "Connect" : "Retry", systemImage: "arrow.clockwise")
+                    }
+                    if needsHostKeyReview {
+                        retry.buttonStyle(.glass)
+                    } else {
+                        retry.buttonStyle(HerdrProminentButtonStyle())
+                    }
+                    Button { editing = true } label: { Label("Edit machine", systemImage: "server.rack") }
+                        .buttonStyle(.glass)
+                }
+                .font(HF.ui(17, .medium))
+                .controlSize(.large)
                 if store.hostKeyMismatch, let m = store.activeMachine {
                     Button(role: .destructive) { confirmForget = true } label: {
                         Label("Forget host key", systemImage: "key.slash")
                     }
                     .buttonStyle(.glass)
-                    .font(HF.ui(15, .medium))
+                    .font(HF.ui(17, .medium))
+                    .padding(.top, 24)
                     .confirmationDialog("Forget \(m.host)'s host key?", isPresented: $confirmForget, titleVisibility: .visible) {
                         Button("Forget and reconnect", role: .destructive) {
                             store.forgetHostKey(m)
@@ -313,17 +338,21 @@ struct FailureView: View {
                         Text("Pinned: \(store.hostKeyFingerprint(m) ?? "none"). Only do this if \(m.host) was reinstalled; you will be asked to approve the key it presents next.")
                     }
                 }
-                Text("Check that the host is reachable (e.g. Tailscale is on), the key is in authorized_keys, and herdr-core is installed in ~/.local/bin.")
-                    .font(HF.ui(13)).foregroundStyle(HC.dim).multilineTextAlignment(.center)
-                    .padding(.top, 6)
+                if !needsHostKeyReview {
+                    Text("Check that the host is reachable (e.g. Tailscale is on), the key is in authorized_keys, and herdr-core is installed in ~/.local/bin.")
+                        .font(HF.ui(14)).foregroundStyle(HC.muted).multilineTextAlignment(.center)
+                        .padding(.top, 6)
+                }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
+        .background(HC.canvas)
         .sheet(isPresented: $editing) {
             SheetFrame(title: "Machine", close: SheetClose(label: "Cancel")) {
-                ScrollView { MachineForm(machine: store.activeMachine ?? MachineConfig()).padding(18) }
+                ScrollView { MachineForm(machine: store.activeMachine ?? MachineConfig()).padding(16) }
             }
             .presentationDetents([.large])
         }
@@ -342,27 +371,36 @@ struct PairingCard: View {
 
     var body: some View {
         SectionLabel(title: "Pair with a code")
-        VStack(alignment: .leading, spacing: 12) {
+        SheetCard {
             Text("On the machine, run scripts/pair.sh from herdr-pocket. It authorizes a key for herdr-core only and shows a QR code.")
                 .font(HF.ui(14)).foregroundStyle(HC.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .sheetRow()
             if PairingScanner.available {
+                SheetDivider()
                 Button { scanning = true } label: {
-                    Label("Scan pairing code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                    SheetRowLabel(title: "Scan pairing code", symbol: "qrcode.viewfinder", accessory: .none)
                 }
-                .buttonStyle(HerdrProminentButtonStyle())
+                .buttonStyle(.plain)
             }
+            SheetDivider()
             HStack(spacing: 10) {
                 TextField("or paste herdr-pair:…", text: $code)
-                    .font(HF.mono(13)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(HF.mono(14)).foregroundStyle(HC.fg)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier("pairingCode")
                 Button("Pair") { use(code) }.buttonStyle(.glass).disabled(code.isEmpty)
+                    .font(HF.ui(17, .medium)).fixedSize()
             }
+            .sheetRow()
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(HF.ui(13.5)).foregroundStyle(HC.blocked)
+                SheetDivider()
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(HF.ui(14)).foregroundStyle(HC.blocked)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sheetRow()
             }
         }
-        .padding(14)
-        .herdrCard()
         .fullScreenCover(isPresented: $scanning) {
             PairingScanner { text in scanning = false; use(text) }
                 .ignoresSafeArea()
