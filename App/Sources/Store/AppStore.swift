@@ -37,7 +37,7 @@ final class AppStore {
     var doc: LayoutDoc = LayoutDoc(value: .null, version: 0)
     var tree = SpaceTree([])
     var spaceGit: [String: SpaceTree.Checkout] = [:]
-    @ObservationIgnored private var gitPlaces: Set<String>?
+    @ObservationIgnored private var gitPlaces: (spaces: Set<String>, terminals: [String: String])?
     @ObservationIgnored private var spaceGitTask: Task<Void, Never>?
     /// Remote $HOME, learned at connect (for names).
     var home: String = "~"
@@ -490,9 +490,11 @@ final class AppStore {
 
     private func refreshSpaceGit() {
         guard phase == .connected, let client else { return }
-        let places = Set(tree.spaces.map { SpaceTree.place($0, terminals: terminals) }).subtracting([""])
-        guard places != gitPlaces else { return }
-        gitPlaces = places
+        let spaces = Set(tree.spaces.map { SpaceTree.place($0, terminals: terminals) })
+        let folders = Dictionary(uniqueKeysWithValues: tree.tablessTerminals(terminals).map { ($0.address, $0.cwd) })
+        guard spaces != gitPlaces?.spaces || folders != gitPlaces?.terminals else { return }
+        gitPlaces = (spaces, folders)
+        let places = spaces.union(folders.values).subtracting([""])
         spaceGitTask?.cancel()
         spaceGit = spaceGit.filter { places.contains($0.key) }
         guard !places.isEmpty else { return }
@@ -813,11 +815,6 @@ final class AppStore {
         }
     }
 
-    /// Runs the layout write that puts a just-started terminal on screen. If it
-    /// fails (conflict twice, space deleted elsewhere, connection dropped), the
-    /// terminal would keep running in no tab, where nobody can see or close it:
-    /// kill it before passing the error on. Best effort: on a dead connection the
-    /// kill can't be sent, and the terminal shows up under Other terminals.
     private func placeOrKill(_ addr: String, _ c: HerdrClient, _ place: () async throws -> Void) async throws {
         do {
             try await place()

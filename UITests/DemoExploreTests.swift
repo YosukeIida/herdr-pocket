@@ -69,6 +69,24 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(keyID.isHittable)
     }
 
+    func testTablessTerminalOpensUnderItsSpace() {
+        launch()
+        app.swipeUp()
+        func row(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        }
+        let terminal = row("No tab")
+        XCTAssertTrue(terminal.waitForExistence(timeout: 3))
+        XCTAssertTrue(terminal.label.contains("t22"))
+        XCTAssertLessThan(row("~/projects/webapp").frame.midY, terminal.frame.midY)
+        XCTAssertLessThan(terminal.frame.midY, row("herdr-ios").frame.midY)
+        let others = app.staticTexts["Other terminals"]
+        XCTAssertLessThan(others.frame.midY, row("t20").frame.midY)
+        shot("home-tabless")
+        terminal.tap()
+        XCTAssertTrue(app.buttons["Show keyboard"].waitForExistence(timeout: 5))
+    }
+
     func testWorktreeOrderAndNavigation() {
         launch(["HERDR_DEBUG_WORKTREES": "1"])
         app.swipeUp()
@@ -121,6 +139,7 @@ final class DemoExploreTests: XCTestCase {
         let guides = space("Guides")
         XCTAssertTrue(heading.exists)
         XCTAssertFalse(sheet.buttons["manual"].exists)
+        XCTAssertFalse(sheet.buttons.matching(NSPredicate(format: "label CONTAINS 'No tab'")).firstMatch.exists)
         XCTAssertTrue(charts.label.contains("webapp"))
         XCTAssertTrue(charts.label.contains("feature/charts"))
         XCTAssertTrue(guides.label.contains("manual"))

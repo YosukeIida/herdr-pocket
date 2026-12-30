@@ -202,6 +202,7 @@ struct TerminalAddress: View {
 struct TerminalRowView: View {
     @Environment(AppStore.self) private var store
     var record: TerminalRecord
+    var noTab = false
     var body: some View {
         HStack(spacing: 10) {
             ProgramIcon(program: store.programKey(of: record.address), size: 18)
@@ -210,6 +211,9 @@ struct TerminalRowView: View {
                 Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)
+            if noTab {
+                Text("No tab").font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.muted).fixedSize()
+            }
             TerminalAddress(address: record.address)
         }
         .frame(minHeight: 50)

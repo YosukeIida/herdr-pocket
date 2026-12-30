@@ -69,7 +69,7 @@ import Testing
             ["address": "t6", "state": "live", "status": ["state": "done"], "parent": "gone"],
         ])
         let tracker = AttentionTracker(agents: ["t5": .init(word: "done", seen: false)])
-        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker, git: [:])
         #expect(agents.sections.map(\.attention) == [.blocked, .working, .done, .idle])
         #expect(agents.sections.map { $0.rows.map(\.address) } == [["t1", "t3", "t2"], ["t4"], ["t5"], ["t6"]])
         let rows = agents.sections.flatMap(\.rows)
@@ -86,7 +86,7 @@ import Testing
             ["address": .string($0), "state": "live", "status": ["state": "working"], "status_ms": 1000]
         })
         let tracker = AttentionTracker(agents: ["t3": .init(word: "working", since: 2000), "t4": .init()])
-        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker, git: [:])
         let rows = agents.sections.flatMap(\.rows)
         #expect(rows.map(\.address) == ["t3", "t2", "t10", "t4"])
         #expect(rows.map { $0.since?.timeIntervalSince1970 } == [2, 1, 1, 1])
@@ -94,7 +94,7 @@ import Testing
         #expect(rows.last?.attention == Attention.none)
     }
 
-    @Test func labelsCountAgentsButOnlyPanesPlaceTerminals() {
+    @Test func panesOverrideLabelsAndOnlyLiveRootsOutsideTabsGetRows() {
         var root = space("root", "/x")
         let panes = ["t1", "t3"].map { PaneRef(id: $0, terminal: $0, mod: nil, modProps: .null) }
         root.tabs = [TabRef(id: "tab", name: "Build", panes: panes)]
@@ -109,14 +109,54 @@ import Testing
             ["address": "t10", "state": "live"],
         ])
         let tracker = AttentionTracker()
-        let agents = tree.agents(terminals, tracker: tracker)
+        let agents = tree.agents(terminals, tracker: tracker, git: [:])
         #expect(agents.count == 3)
         #expect(agents.bySpace == ["root": 2, "other": 1])
         #expect(agents.sections.flatMap(\.rows).map(\.address) == ["t2", "t1", "t4"])
-        #expect(tree.otherTerminals(terminals).map(\.address) == ["t2", "t10"])
+        #expect(agents.tabless.mapValues { $0.map(\.address) } == ["other": ["t2"], nil: ["t10"]])
         #expect(tracker.display(root.tabs[0], terminals: terminals) == .working)
         #expect(tracker.display(root, terminals: terminals) == .working)
         #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
+    @Test func labelBeatsCheckoutAndStaleLabelUsesFirstMatchingTop() {
+        let tree = SpaceTree([space("main", "/x"), space("first", "/a/src"), space("second", "/a")])
+        let records = terminals([
+            ["address": "t1", "state": "live", "cwd": "/a", "labels": ["herdr.space": "main"], "status": ["state": "working"]],
+            ["address": "t2", "state": "live", "cwd": "/a", "labels": ["herdr.space": "gone"], "status": ["state": "idle"]],
+            ["address": "t10", "state": "live", "cwd": "/a/src"],
+        ])
+        let agents = tree.agents(records, tracker: .init(), git: ["/x": main, "/a": a, "/a/src": a])
+        #expect(agents.tabless.mapValues { $0.map(\.address) } == ["main": ["t1"], "first": ["t2", "t10"]])
+        #expect(agents.bySpace == ["main": 1, "first": 1])
+    }
+
+    @Test func sameRepoPrefersMainThenFirstLinkedSpace() {
+        let linked = [space("second", "/b"), space("first", "/a")]
+        let records = terminals([["address": "t1", "state": "live", "cwd": "/c", "status": ["state": "working"]]])
+        let git = ["/x": main, "/a": a, "/b": b, "/c": SpaceTree.Checkout(top: "/c", common: main.common, branch: "c")]
+        let withMain = SpaceTree(linked + [space("root", "/x")]).agents(records, tracker: .init(), git: git)
+        #expect(withMain.tabless["root"]?.first?.address == "t1")
+        #expect(withMain.bySpace == ["root": 1])
+        let withoutMain = SpaceTree(linked).agents(records, tracker: .init(), git: git)
+        #expect(withoutMain.tabless["second"]?.first?.address == "t1")
+        #expect(withoutMain.bySpace == ["second": 1])
+    }
+
+    @Test func outsideGitRequiresExactNonemptyPlace() {
+        var root = space("root", "/original")
+        root.tabs = [TabRef(id: "tab", name: "", panes: [PaneRef(id: "p", terminal: "t1", mod: nil, modProps: .null)])]
+        let tree = SpaceTree([root, space("empty", "")])
+        let records = terminals([
+            ["address": "t1", "state": "live", "cwd": "/now"],
+            ["address": "t2", "state": "live", "cwd": "/now"],
+            ["address": "t3", "state": "live", "cwd": "/now/sub"],
+            ["address": "t4", "state": "live", "cwd": "/original"],
+            ["address": "t5", "state": "live", "cwd": "/x"],
+            ["address": "t10", "state": "live"],
+        ])
+        let agents = tree.agents(records, tracker: .init(), git: ["/x": main])
+        #expect(agents.tabless.mapValues { $0.map(\.address) } == ["root": ["t2"], nil: ["t3", "t4", "t5", "t10"]])
     }
 
     @Test func firstMainGetsAllChildrenInDocumentOrder() {
