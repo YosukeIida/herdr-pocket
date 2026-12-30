@@ -90,8 +90,8 @@ import Testing
             ["address": "d", "state": "live", "status": ["state": "idle"], "parent": "b"],
         ])
         let agents = SpaceTree([]).agents(records, tracker: .init(), git: [:])
-        #expect(agents.sections.map(\.attention) == [.blocked, .working, .idle])
-        #expect(agents.sections.map(\.count) == [1, 2, 1])
+        #expect(agents.sections.map(\.attention) == [.blocked])
+        #expect(agents.sections.map(\.count) == [1])
         #expect(agents.sections.first?.rows.map(\.address) == ["a", "b", "d", "c"])
         #expect(agents.sections.first?.rows.map(\.isChild) == [false, true, true, true])
         #expect(agents.blocked == 1)

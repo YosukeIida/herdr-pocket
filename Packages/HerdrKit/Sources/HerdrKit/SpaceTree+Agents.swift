@@ -93,9 +93,8 @@ extension SpaceTree {
             appendTree(root)
         }
         let sections = [Attention.blocked, .working, .done, .idle].compactMap { attention -> Section? in
-            let count = rows.count { $0.section == attention }
-            guard count > 0 else { return nil }
-            return Section(attention: attention, rows: grouped[attention] ?? [], count: count)
+            guard let shown = grouped[attention] else { return nil }
+            return Section(attention: attention, rows: shown, count: rows.count { $0.section == attention })
         }
         return Agents(sections: sections, count: rows.count, bySpace: counts, tabless: tabless)
     }
