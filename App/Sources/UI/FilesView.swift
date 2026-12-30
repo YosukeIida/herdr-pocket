@@ -7,6 +7,7 @@ import HerdrKit
 /// (PDF, Office, images, text). Lists and reads with the box's python3, like Chat.
 struct FilesView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     var path: String
 
     struct Entry: Identifiable, Hashable {
@@ -86,38 +87,30 @@ struct FilesView: View {
     """
 
     var body: some View {
-        List {
-            if let error {
-                Text(error).font(HF.ui(14)).foregroundStyle(HC.blocked)
-            }
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                if let results {
-                    if results.isEmpty { Text("No matches.").font(HF.ui(14)).foregroundStyle(HC.dim) }
-                    ForEach(results) { e in
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        ScrollView {
+            VStack(spacing: 16) {
+                if let error { Text(error).font(HF.ui(14)).foregroundStyle(HC.blocked) }
+                if let items = searching ? results : entries {
+                    if searching && items.isEmpty { Text("No matches.").font(HF.ui(14)).foregroundStyle(HC.dim) }
+                    LazySheetCard(items: items) { e in
                         if e.isDir, let dir {
                             NavigationLink(value: dir + "/" + e.name) { row(e) }
                         } else {
                             Button { open(e) } label: { row(e) }.disabled(opening != nil)
                         }
                     }
-                    if partial { Text("Showing the first matches only.").font(HF.ui(13)).foregroundStyle(HC.dim) }
+                    if searching && partial {
+                        Text("Showing the first matches only.").font(HF.ui(14)).foregroundStyle(HC.dim)
+                    } else if !searching && skipped > 0 {
+                        Text("\(skipped) item(s) with names that can't be shown are hidden.")
+                            .font(HF.ui(14)).foregroundStyle(HC.dim)
+                    }
                 } else {
-                    HStack { Spacer(); ProgressView(); Spacer() }
-                }
-            } else {
-            ForEach(entries) { e in
-                if e.isDir, let dir {
-                    NavigationLink(value: dir + "/" + e.name) { row(e) }
-                } else {
-                    Button { open(e) } label: { row(e) }
-                        .disabled(opening != nil)
+                    ProgressView()
                 }
             }
-            if skipped > 0 {
-                Text("\(skipped) item(s) with names that can't be shown are hidden.")
-                    .font(HF.ui(13)).foregroundStyle(HC.dim)
-            }
-            }
+            .padding(16)
         }
         .overlay { if dir == nil && error == nil { ProgressView() } }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find files")
@@ -150,19 +143,23 @@ struct FilesView: View {
         HStack(spacing: 12) {
             Image(systemName: e.isDir ? "folder" : "doc")
                 .foregroundStyle(e.isDir ? HC.working : HC.muted)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(e.name).font(HF.ui(15.5)).foregroundStyle(HC.fg).lineLimit(1).truncationMode(.head)
-                if let s = e.snippet { Text(s).font(HF.mono(12)).foregroundStyle(HC.dim).lineLimit(2) }
+                .font(.system(size: 17, weight: .medium)).frame(width: 26)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(e.name).font(HF.ui(17, .medium)).foregroundStyle(HC.fg).lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.head)
+                if let s = e.snippet { Text(s).font(HF.ui(14)).foregroundStyle(HC.muted).lineLimit(2) }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             if opening == e.name {
-                if let progress { Text(progress).font(HF.ui(13)).foregroundStyle(HC.dim).monospacedDigit() }
+                if let progress { Text(progress).font(HF.ui(14)).foregroundStyle(HC.muted).monospacedDigit() }
                 ProgressView()
-            } else if !e.isDir {
-                Text(e.size.formatted(.byteCount(style: .file))).font(HF.ui(13)).foregroundStyle(HC.dim)
+            } else if e.isDir {
+                SheetChevron()
+            } else {
+                Text(e.size.formatted(.byteCount(style: .file))).font(HF.ui(14)).foregroundStyle(HC.muted)
             }
         }
+        .multilineTextAlignment(.leading)
+        .sheetRow(hasSubtitle: e.snippet != nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(e.name)
     }
@@ -361,7 +358,7 @@ struct FilesSheet: View {
                 if let root {
                     FilesView(path: root)
                 } else {
-                    ProgressView()
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .task { root = await store.projectRoot(folder) }

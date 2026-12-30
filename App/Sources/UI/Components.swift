@@ -361,6 +361,31 @@ struct SheetDivider: View {
     var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
 }
 
+struct LazySheetCard<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        SheetCard {
+            LazyVStack(spacing: 0) {
+                ForEach(items) { item in
+                    VStack(spacing: 0) {
+                        if item.id != items.first?.id { SheetDivider() }
+                        row(item)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SheetChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
+    }
+}
+
 struct SheetRowLabel: View {
     enum Accessory {
         case choice(Bool)
@@ -392,13 +417,11 @@ struct SheetRowLabel: View {
                 }
             case .link(let value):
                 if let value { Text(value).font(HF.ui(16)).foregroundStyle(HC.muted) }
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
+                SheetChevron()
             }
         }
         .foregroundStyle(HC.fg)
-        .padding(.horizontal, 20).padding(.vertical, 12)
-        .frame(minHeight: subtitle == nil ? 52 : 72)
-        .contentShape(.rect)
+        .sheetRow(hasSubtitle: subtitle != nil)
     }
 }
 
@@ -419,6 +442,12 @@ struct SheetFrame<Content: View>: View {
 }
 
 extension View {
+    func sheetRow(hasSubtitle: Bool = false) -> some View {
+        padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(minHeight: hasSubtitle ? 72 : 52)
+            .contentShape(.rect)
+    }
+
     func sheetPage(_ title: String) -> some View {
         background(HC.canvas)
             .navigationTitle(title)

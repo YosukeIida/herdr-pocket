@@ -5,6 +5,7 @@ import HerdrKit
 /// Runs the box's git through machine.exec, read-only and without the commands the repository's config names (SafeGit).
 struct ChangesSheet: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     var folder: String
     private var title: String { ((root.isEmpty ? folder : root) as NSString).lastPathComponent }
 
@@ -23,20 +24,27 @@ struct ChangesSheet: View {
 
     var body: some View {
         SheetFrame(title: "Changes · \(title)") {
-            List {
-                if let error { Text(error).font(HF.ui(14)).foregroundStyle(HC.blocked) }
-                if changes?.isEmpty == true { Text("No uncommitted changes.").font(HF.ui(14)).foregroundStyle(HC.muted) }
-                ForEach(changes ?? []) { c in
-                    NavigationLink(value: c) {
-                        HStack(spacing: 12) {
-                            Text(c.code.replacingOccurrences(of: " ", with: "·")).font(HF.mono(13, .semibold))
-                                .foregroundStyle(c.untracked ? HC.connected : HC.working).frame(width: 26, alignment: .leading)
-                            Text(c.path).font(HF.ui(15)).foregroundStyle(HC.fg).lineLimit(2).truncationMode(.head)
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let error { Text(error).font(HF.ui(14)).foregroundStyle(HC.blocked) }
+                    if changes?.isEmpty == true { Text("No uncommitted changes.").font(HF.ui(14)).foregroundStyle(HC.muted) }
+                    LazySheetCard(items: changes ?? []) { c in
+                        NavigationLink(value: c) {
+                            HStack(spacing: 12) {
+                                Text(c.code.replacingOccurrences(of: " ", with: "·")).font(HF.mono(13, .semibold))
+                                    .foregroundStyle(c.untracked ? HC.connected : HC.working).frame(minWidth: 26, alignment: .leading).fixedSize()
+                                Text(c.path).font(HF.ui(17, .medium)).foregroundStyle(HC.fg).lineLimit(typeSize.isAccessibilitySize ? nil : 2).truncationMode(.head)
+                                Spacer(minLength: 0)
+                                SheetChevron()
+                            }
+                            .multilineTextAlignment(.leading)
+                            .sheetRow()
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(c.path)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(c.path)
                     }
                 }
+                .padding(16)
             }
             .overlay { if changes == nil && error == nil { ProgressView() } }
             .navigationDestination(for: Change.self) { c in DiffView(root: root, hasHead: hasHead, change: c) }
@@ -118,9 +126,7 @@ struct DiffView: View {
                 ProgressView().padding(40)
             }
         }
-        .background(HC.canvas)
-        .navigationTitle((change.path as NSString).lastPathComponent)
-        .navigationBarTitleDisplayMode(.inline)
+        .sheetPage((change.path as NSString).lastPathComponent)
         .task { await load() }
     }
 
