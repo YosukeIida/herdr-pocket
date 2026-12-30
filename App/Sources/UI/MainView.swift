@@ -195,7 +195,7 @@ struct HomeView: View {
 
     var body: some View {
         let agents = store.tree.agents(store.terminals, tracker: store.attentionState)
-        let spaces = SpaceTree.ordered(store.tree.spaces, terminals: store.terminals, git: store.spaceGit)
+        let spaces = store.spaceRows
         let others = store.tree.otherTerminals(store.terminals)
         ScrollViewReader { proxy in
         ScrollView {
@@ -298,7 +298,8 @@ struct SpaceRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
                     .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
-                Text(subtitle(name)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+                Text(Names.spaceSubtitle(space, name: name, worktree: worktree, home: store.home, agents: agents))
+                    .font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)
             StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
@@ -307,20 +308,6 @@ struct SpaceRowView: View {
         .padding(.leading, worktree == nil ? 0 : 22)
         .frame(minHeight: 52)
         .contentShape(.rect)
-    }
-    private func subtitle(_ name: String) -> String {
-        let tabs = space.tabs.count
-        var parts: [String] = []
-        if let worktree {
-            if worktree.branch != name { parts.append(worktree.branch) }
-        } else {
-            let folder = store.tildePath(space.folder)
-            if !folder.isEmpty, folder != name { parts.append(folder) }
-        }
-        if tabs > 0 { parts.append(tabs == 1 ? "1 tab" : "\(tabs) tabs") }
-        if agents > 0 { parts.append(agents == 1 ? "1 agent" : "\(agents) agents") }
-        if tabs == 0 { parts.append("No tabs") }
-        return parts.joined(separator: " · ")
     }
 }
 

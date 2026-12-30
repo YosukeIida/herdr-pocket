@@ -275,9 +275,16 @@ final class AppStore {
 
     // MARK: Derived views
 
-    func spaceName(_ s: SpaceRef) -> String {
-        let first = s.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).first
-        return Names.spaceName(s, firstTerminalCwd: first.flatMap { terminals[$0]?.cwd }.flatMap { $0.isEmpty ? nil : $0 }, home: home)
+    var spaceRows: [SpaceTree.Row] {
+        SpaceTree.ordered(tree.spaces, terminals: terminals, git: spaceGit)
+    }
+
+    func spaceName(_ space: SpaceRef) -> String {
+        Names.spaceName(space, terminals: terminals, home: home)
+    }
+
+    func tildePath(_ path: String) -> String {
+        Names.tildePath(path, home: home)
     }
 
     func attention(of address: String) -> Attention {

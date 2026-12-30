@@ -278,14 +278,6 @@ extension AppStore {
     var activeMachine: MachineConfig? {
         machines.first(where: { $0.id == activeMachineID }) ?? machines.first
     }
-
-    /// Folder shortened with ~ (folderName semantics, full path form).
-    func tildePath(_ path: String) -> String {
-        guard !path.isEmpty else { return "~" }
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-        return path
-    }
 }
 
 // MARK: Sheets

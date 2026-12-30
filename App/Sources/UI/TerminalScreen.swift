@@ -67,7 +67,7 @@ struct TerminalTitle: View {
                 if let place = store.tree.places[address] {
                     let space = store.spaceName(place.space)
                     let tab = place.space.tabs.count > 1 ? "" : " › " + place.tabName
-                    Text((space.isEmpty ? "~" : space) + tab)
+                    Text(space + tab)
                         .lineLimit(1)
                         .font(HF.ui(12)).foregroundStyle(HC.muted)
                         .accessibilityIdentifier("agentPlace")

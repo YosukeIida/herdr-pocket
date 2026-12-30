@@ -134,6 +134,28 @@ import Testing
                          "live": TerminalRecord(raw: ["state": "live", "cwd": "/x", "foreground": ["cwd": "/a"]]),
                          "later": TerminalRecord(raw: ["state": "live", "cwd": "/b"])]
         #expect(SpaceTree.place(s, terminals: terminals) == "/a")
+        s.name = ""
+        #expect(Names.spaceName(s, terminals: terminals, home: "/home") == "x")
+    }
+
+    @Test func subtitlesOmitRepeatedBranchesAndKeepCountsOnHome() {
+        var s = space("Charts", "/projects/charts")
+        func subtitle(_ worktree: SpaceTree.Checkout?, agents: Int? = nil) -> String {
+            Names.spaceSubtitle(s, name: s.name, worktree: worktree, home: "/projects", agents: agents)
+        }
+        #expect(subtitle(nil) == "~/charts")
+        #expect(subtitle(a) == "a")
+        #expect(subtitle(a, agents: 0) == "a · No tabs")
+        s.name = "a"
+        #expect(subtitle(a) == "")
+        s.tabs = [TabRef(id: "tab", name: "", panes: [])]
+        #expect(subtitle(a, agents: 1) == "1 tab · 1 agent")
+        #expect(subtitle(nil, agents: 2) == "~/charts · 1 tab · 2 agents")
+
+        let empty = space("", "")
+        let name = Names.spaceName(empty, terminals: [:], home: "/projects")
+        #expect(name == "~")
+        #expect(Names.spaceSubtitle(empty, name: name, worktree: nil, home: "/projects", agents: nil) == "")
     }
 
     @Test func invalidResultDoesNotHideOtherPlaces() {

@@ -30,6 +30,31 @@ public enum Names {
         return folderName(firstTerminalCwd ?? s.folder, home: home)
     }
 
+    public static func spaceName(_ space: SpaceRef, terminals: [String: TerminalRecord], home: String) -> String {
+        let first = space.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).first
+        let cwd = first.flatMap { terminals[$0]?.cwd }.flatMap { $0.isEmpty ? nil : $0 }
+        return spaceName(space, firstTerminalCwd: cwd, home: home)
+    }
+
+    public static func tildePath(_ path: String, home: String) -> String {
+        if path.isEmpty || path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
+
+    public static func spaceSubtitle(_ space: SpaceRef, name: String, worktree: SpaceTree.Checkout?,
+                                     home: String, agents: Int?) -> String {
+        let detail = worktree?.branch ?? tildePath(space.folder, home: home)
+        var parts = detail == name ? [] : [detail]
+        if let agents {
+            let tabs = space.tabs.count
+            if tabs > 0 { parts.append(tabs == 1 ? "1 tab" : "\(tabs) tabs") }
+            if agents > 0 { parts.append(agents == 1 ? "1 agent" : "\(agents) agents") }
+            if tabs == 0 { parts.append("No tabs") }
+        }
+        return parts.joined(separator: " · ")
+    }
+
     public static func tabName(_ t: TabRef, index: Int) -> String {
         t.name.isEmpty ? "\(index + 1)" : t.name
     }
