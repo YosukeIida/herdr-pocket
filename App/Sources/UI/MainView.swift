@@ -218,18 +218,11 @@ struct HomeView: View {
                 if !spaces.isEmpty {
                     SectionLabel(title: "Spaces", count: store.tree.spaces.count)
                     CardList(items: spaces, insetSeparator: 46) { row in
-                        switch row {
-                        case .heading(let repo):
-                            Text(repo.name)
-                                .font(HF.ui(15.5, .semibold)).foregroundStyle(HC.fg)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .accessibilityAddTraits(.isHeader)
-                        case .space(let space, let worktree):
-                            Button { nav.openSpace(space.id, in: store) } label: {
-                                SpaceRowView(space: space, worktree: worktree, agents: agents.bySpace[space.id] ?? 0)
-                            }
-                            .buttonStyle(RowButtonStyle(selected: nav.selected == .space(space.id)))
+                        SpaceRowView(row: row, agentCounts: agents.bySpace, action: { nav.openSpace($0, in: store) }) { space in
+                            StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
                         }
+                        .buttonStyle(RowButtonStyle(selected: row.spaceID.map(Route.space) == nav.selected))
                     }
                 }
                 if !others.isEmpty {
@@ -278,54 +271,6 @@ struct RowButtonStyle: ButtonStyle {
                         .padding(.horizontal, -8).padding(.vertical, 2)
                 }
             }
-    }
-}
-
-struct SpaceRowView: View {
-    @Environment(AppStore.self) private var store
-    var space: SpaceRef
-    var worktree: SpaceTree.Checkout?
-    var agents: Int
-    var body: some View {
-        let name = store.spaceName(space)
-        HStack(spacing: 12) {
-            if worktree != nil {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 15)).foregroundStyle(HC.dim)
-                    .frame(width: 22).accessibilityHidden(true)
-            } else {
-                SpaceBadge(name: name, colorKey: SpaceBadge.colorKey(for: space.id))
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                    .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
-                Text(Names.spaceSubtitle(space, name: name, worktree: worktree, home: store.home, agents: agents))
-                    .font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
-        }
-        .padding(.leading, worktree == nil ? 0 : 22)
-        .frame(minHeight: 52)
-        .contentShape(.rect)
-    }
-}
-
-struct TerminalRowView: View {
-    @Environment(AppStore.self) private var store
-    var record: TerminalRecord
-    var body: some View {
-        HStack(spacing: 10) {
-            ProgramIcon(program: store.programKey(of: record.address), size: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(store.tree.displayName(of: record)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            TerminalAddress(address: record.address)
-        }
-        .frame(minHeight: 50)
-        .contentShape(.rect)
     }
 }
 

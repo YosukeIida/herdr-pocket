@@ -23,13 +23,14 @@ struct NewAgentSheet: View {
     private static let featured = ["claude", "codex", "shell"]
 
     var body: some View {
+        let rows = store.spaceRows
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(title: "Program")
                     programGrid
                     SectionLabel(title: "Where")
-                    whereSection
+                    whereSection(rows)
                     if program != "shell" {
                         SectionLabel(title: "Task (optional)")
                         TextField("What should it work on?", text: $task, axis: .vertical)
@@ -48,6 +49,7 @@ struct NewAgentSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 30)
             }
+            .accessibilityIdentifier("newAgentSheet")
             .scrollDismissesKeyboard(.interactively)
             .background(HC.canvas)
             .navigationTitle("New agent")
@@ -73,8 +75,9 @@ struct NewAgentSheet: View {
         .interactiveDismissDisabled(busy)
         .presentationDragIndicator(.visible)
         .onAppear {
-            if let s = initialSpace ?? store.selectedSpaceID, store.tree.spaces.contains(where: { $0.id == s }) { target = .space(s) }
-            else if let s = store.tree.spaces.first { target = .space(s.id) }
+            if let id = SpaceTree.initialSpaceID(in: rows, preferred: initialSpace ?? store.selectedSpaceID) {
+                target = .space(id)
+            }
         }
     }
 
@@ -126,30 +129,19 @@ struct NewAgentSheet: View {
 
     // MARK: Where
 
-    private var whereSection: some View {
+    private func whereSection(_ rows: [SpaceTree.Row]) -> some View {
         VStack(spacing: 0) {
-            ForEach(store.tree.spaces) { s in
-                let name = store.spaceName(s)
-                Button { target = .space(s.id) } label: {
-                    HStack(spacing: 12) {
-                        SpaceBadge(name: name.isEmpty ? "~" : name, colorKey: SpaceBadge.colorKey(for: s.id))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(name.isEmpty ? "~" : name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg)
-                            let path = store.tildePath(s.folder)
-                            if path != (name.isEmpty ? "~" : name) {
-                                Text(path).font(HF.ui(12.5)).foregroundStyle(HC.dim).lineLimit(1)
-                            }
-                        }
-                        Spacer()
-                        if target == .space(s.id) {
-                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(HC.accent)
-                        }
+            ForEach(rows) { row in
+                let selected = row.spaceID.map(Target.space) == target
+                SpaceRowView(row: row, action: { target = .space($0) }) { _ in
+                    if selected {
+                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(HC.accent)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 52)
-                    .contentShape(.rect)
                 }
+                .padding(.horizontal, 14)
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, 48)
             }
             Button { target = .newFolder; focus = .folder } label: {

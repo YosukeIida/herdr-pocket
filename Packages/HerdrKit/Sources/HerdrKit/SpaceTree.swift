@@ -79,6 +79,17 @@ public struct SpaceTree: Sendable {
             case .space(let space, _): "space:" + space.id
             }
         }
+
+        public var spaceID: String? {
+            guard case .space(let space, _) = self else { return nil }
+            return space.id
+        }
+    }
+
+    public static func initialSpaceID(in rows: [Row], preferred: String?) -> String? {
+        let ids = rows.lazy.compactMap(\.spaceID)
+        if let preferred, ids.contains(preferred) { return preferred }
+        return ids.first
     }
 
     public static func place(_ space: SpaceRef, terminals: [String: TerminalRecord]) -> String {

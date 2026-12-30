@@ -122,6 +122,20 @@ import Testing
         #expect(SpaceTree.Checkout(top: "/a", common: "/project/.bare", branch: "a").name == "project")
     }
 
+    @Test func preselectionFollowsDisplayedSpacesAndSkipsHeadings() {
+        let child = space("child", "/a"), root = space("root", "/x")
+        let spaces = [child, root]
+        let rows = SpaceTree.ordered(spaces, terminals: [:], git: ["/a": a, "/x": main])
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: nil) == "root")
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: "child") == "child")
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: "gone") == "root")
+        let orphan = SpaceTree.ordered([child], terminals: [:], git: ["/a": a])
+        #expect(SpaceTree.initialSpaceID(in: orphan, preferred: nil) == "child")
+        let flat = SpaceTree.ordered(spaces, terminals: [:], git: [:])
+        #expect(SpaceTree.initialSpaceID(in: flat, preferred: nil) == "child")
+        #expect(SpaceTree.initialSpaceID(in: [], preferred: "child") == nil)
+    }
+
     @Test func firstLiveCwdOverridesFolder() {
         var s = space("one", "/x")
         let panes = ["empty", "dead", "live", "later"].map {

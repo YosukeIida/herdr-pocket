@@ -64,7 +64,7 @@ struct SpaceView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
-                    SpaceBadge(name: name, colorKey: SpaceBadge.colorKey(for: space.id), size: 20)
+                    SpaceBadge(name: name, spaceID: space.id, size: 20)
                     Text(name).font(HF.ui(16, .semibold)).foregroundStyle(HC.fg).lineLimit(1)
                 }
             }

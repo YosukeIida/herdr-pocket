@@ -82,7 +82,7 @@ struct Spinner: View {
 
 struct SpaceBadge: View {
     var name: String
-    var colorKey: String?
+    let spaceID: String
     var size: CGFloat = 22
 
     var body: some View {
@@ -95,7 +95,7 @@ struct SpaceBadge: View {
     }
 
     /// Stable color for a space when the desktop's shared.json assignment isn't known.
-    static func colorKey(for spaceID: String) -> String {
+    private var colorKey: String {
         var h: UInt32 = 2166136261
         for b in spaceID.utf8 { h = (h ^ UInt32(b)) &* 16777619 }
         return HerdrTheme.badgeOrder[Int(h % UInt32(HerdrTheme.badgeOrder.count))]
@@ -128,6 +128,58 @@ struct ProgramIcon: View {
 
 // MARK: Rows
 
+private struct RepoHeading: View {
+    let repo: SpaceTree.Checkout
+
+    var body: some View {
+        Text(repo.name)
+            .font(HF.ui(15.5, .semibold)).foregroundStyle(HC.fg)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct SpaceRowView<Trailing: View>: View {
+    @Environment(AppStore.self) private var store
+    let row: SpaceTree.Row
+    var agentCounts: [String: Int]?
+    let action: (String) -> Void
+    @ViewBuilder let trailing: (SpaceRef) -> Trailing
+
+    var body: some View {
+        switch row {
+        case .heading(let repo):
+            RepoHeading(repo: repo)
+        case .space(let space, let worktree):
+            let name = store.spaceName(space)
+            let subtitle = Names.spaceSubtitle(space, name: name, worktree: worktree, home: store.home,
+                                               agents: agentCounts?[space.id, default: 0])
+            Button { action(space.id) } label: {
+                HStack(spacing: 12) {
+                    if worktree != nil {
+                        Image(systemName: "arrow.triangle.branch").font(.system(size: 15)).foregroundStyle(HC.dim)
+                            .frame(width: 22).accessibilityHidden(true)
+                    } else {
+                        SpaceBadge(name: name, spaceID: space.id)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+                            .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
+                        if !subtitle.isEmpty {
+                            Text(subtitle).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    trailing(space)
+                }
+                .padding(.leading, worktree == nil ? 0 : 22)
+                .frame(minHeight: 52)
+                .contentShape(.rect)
+            }
+        }
+    }
+}
+
 struct TerminalAddress: View {
     var address: String
 
@@ -135,6 +187,24 @@ struct TerminalAddress: View {
         Text(address.split(separator: "/").last.map(String.init) ?? address)
             .font(HF.mono(11)).foregroundStyle(HC.dim)
             .lineLimit(1).fixedSize()
+    }
+}
+
+struct TerminalRowView: View {
+    @Environment(AppStore.self) private var store
+    var record: TerminalRecord
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgramIcon(program: store.programKey(of: record.address), size: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(store.tree.displayName(of: record)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+                Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            TerminalAddress(address: record.address)
+        }
+        .frame(minHeight: 50)
+        .contentShape(.rect)
     }
 }
 
