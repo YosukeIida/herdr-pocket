@@ -291,6 +291,18 @@ struct TreeElbow: Shape {
     }
 }
 
+extension View {
+    func composerBox() -> some View {
+        background(HC.field, in: .rect(cornerRadius: 28))
+            .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+    }
+
+    func composerCircle(active: Bool = false) -> some View {
+        frame(width: 36, height: 36)
+            .background(active ? HC.accent : HC.fieldButton, in: .circle)
+    }
+}
+
 struct SelectionChip<Icon: View>: View {
     let name: String
     let maxWidth: CGFloat

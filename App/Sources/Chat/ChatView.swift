@@ -710,9 +710,7 @@ private struct ChatComposer: View {
                         Button { showModes = true } label: {
                             Image(systemName: mode?.symbol ?? "slider.horizontal.3")
                                 .font(.system(size: 15, weight: .medium))
-                                .frame(width: 36, height: 36)
-                                .background(HC.fieldButton, in: .circle)
-                                .reach44()
+                                .composerCircle().reach44()
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(mode == nil ? HC.dim : HC.fg)
@@ -724,9 +722,7 @@ private struct ChatComposer: View {
                     if codex {
                         Button { openPicker("/permissions") } label: {
                             Image(systemName: "hand.raised").font(.system(size: 15, weight: .medium))
-                                .frame(width: 36, height: 36)
-                                .background(HC.fieldButton, in: .circle)
-                                .reach44()
+                                .composerCircle().reach44()
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(HC.fg)
@@ -744,8 +740,7 @@ private struct ChatComposer: View {
             }
         }
         .padding(10)
-        .background(HC.field, in: .rect(cornerRadius: 28))
-        .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(HC.border, lineWidth: 1).allowsHitTesting(false) }
+        .composerBox()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("composer-box")
         .overlay(alignment: .top) {
@@ -836,9 +831,7 @@ private struct ChatComposer: View {
     private var attachButton: some View {
         Button { showAdd = true } label: {
             Image(systemName: "plus").font(.system(size: 16, weight: .medium))
-                .frame(width: 36, height: 36)
-                .background(HC.fieldButton, in: .circle)
-                .reach44()
+                .composerCircle().reach44()
         }
         .buttonStyle(.plain)
         .foregroundStyle(HC.fg)
@@ -851,9 +844,7 @@ private struct ChatComposer: View {
         if working && empty {
             Button(action: stop) {
                 RoundedRectangle(cornerRadius: 3).fill(HC.blocked).frame(width: 13, height: 13)
-                    .frame(width: 36, height: 36)
-                    .background(HC.fieldButton, in: .circle)
-                    .reach44()
+                    .composerCircle().reach44()
             }
             .buttonStyle(.plain)
             .disabled(store.chatAgent(address) == .opencode && pending != nil)
@@ -864,9 +855,7 @@ private struct ChatComposer: View {
                     if sending { ProgressView().tint(HC.accentFg) }
                     else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
                 }
-                .frame(width: 36, height: 36)
-                .background(empty || loading ? HC.fieldButton : HC.accent, in: .circle)
-                .reach44()
+                .composerCircle(active: !empty && !loading).reach44()
             }
             .buttonStyle(.plain)
             .foregroundStyle(empty || loading ? HC.dim : HC.accentFg)

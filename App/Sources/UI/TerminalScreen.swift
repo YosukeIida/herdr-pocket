@@ -170,22 +170,23 @@ private struct TerminalBottomBar: View {
         let isAgent = rec?.statusWord != nil || (ProgramCatalog.info(store.programKey(of: address))?.isAgent ?? false)
         let attention = store.attention(of: address)
         let blocked = attention == .blocked
-        GlassEffectContainer(spacing: 8) {
-            Group {
-                if composing {
-                    composeBar(isAgent: isAgent)
-                } else if controller.keyboardVisible {
-                    KeyBar(controller: controller)
-                } else {
-                    actions(isAgent: isAgent, blocked: blocked, working: attention == .working)
-                        // Buttons put in while the page is hidden (the keyboard goes down after a switch) miss their first tap.
-                        .id(shown)
-                }
+        VStack(spacing: 0) {
+            if composing {
+                composeBar(isAgent: isAgent)
+            } else if controller.keyboardVisible {
+                KeyBar(controller: controller)
+            } else {
+                actions(isAgent: isAgent, blocked: blocked, working: attention == .working)
+                    // Buttons put in while the page is hidden (the keyboard goes down after a switch) miss their first tap.
+                    .id(shown)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .composerBox()
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
         // Fixed 44-pt controls: past this size the bar would push the terminal off-screen.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .confirmationDialog("Interrupt \(store.paneName(of: address))?", isPresented: $confirmInterrupt, titleVisibility: .visible) {
@@ -201,9 +202,9 @@ private struct TerminalBottomBar: View {
     // away from Enter, and asks first (it's also in the … menu).
     private func actions(isAgent: Bool, blocked: Bool, working: Bool) -> some View {
         HStack(spacing: 8) {
-            glassIcon("keyboard", label: "Show keyboard") { controller.showKeyboard() }
+            iconButton("keyboard", label: "Show keyboard") { controller.showKeyboard() }
             if working {
-                glassIcon("stop.fill", label: "Interrupt", tint: HC.blocked) { confirmInterrupt = true }
+                iconButton("stop.fill", label: "Interrupt", tint: HC.blocked) { confirmInterrupt = true }
             }
             if isAgent {
                 Button {
@@ -224,17 +225,16 @@ private struct TerminalBottomBar: View {
                 }
                 .buttonStyle(.plain)
                 .contentShape(.capsule)
-                .glassEffect(.regular.interactive(), in: .capsule)
             } else {
                 Spacer(minLength: 0)
             }
             if blocked {
                 ForEach(quickReplies, id: \.key) { r in
-                    glassText(r.key, label: r.label) { controller.send(r.key) }
+                    textButton(r.key, label: r.label) { controller.send(r.key) }
                 }
             }
-            glassText("esc", label: "Escape") { controller.send([0x1b]) }
-            glassIcon("return", label: "Enter") { controller.send([0x0d]) }
+            textButton("esc", label: "Escape") { controller.send([0x1b]) }
+            iconButton("return", label: "Enter") { controller.send([0x0d]) }
         }
     }
 
@@ -252,8 +252,9 @@ private struct TerminalBottomBar: View {
     }
 
     private func composeBar(isAgent: Bool) -> some View {
-        HStack(spacing: 8) {
-            glassIcon("xmark", label: "Close") { composing = false; composeFocused = false }
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 8) {
+            iconButton("xmark", label: "Close") { composing = false; composeFocused = false }
             TextField(isAgent ? "Message \(store.paneName(of: address))" : "Command", text: $draft, axis: .vertical)
                 .font(HF.ui(15.5))
                 .lineLimit(1...5)
@@ -263,15 +264,15 @@ private struct TerminalBottomBar: View {
                 .onSubmit(submit)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .glassEffect(.regular, in: .rect(cornerRadius: 22))
             Button(action: submit) {
-                Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44)
+                Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                    .composerCircle(active: !empty)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(HC.accentFg)
-            .contentShape(.circle)
-            .glassEffect(.regular.tint(HC.accent).interactive(), in: .circle)
-            .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .foregroundStyle(empty ? HC.dim : HC.accentFg)
+            .disabled(sending || empty)
             .accessibilityLabel("Send")
         }
     }
@@ -300,30 +301,30 @@ private struct TerminalBottomBar: View {
         }
     }
 
-    private func glassIcon(_ symbol: String, label: String, tint: Color? = nil, _ action: @escaping () -> Void) -> some View {
+    private func iconButton(_ symbol: String, label: String, tint: Color? = nil, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                .composerCircle()
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint ?? HC.fg)
-        .contentShape(.circle)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(label)
     }
 
-    private func glassText(_ t: String, label: String, _ action: @escaping () -> Void) -> some View {
+    private func textButton(_ t: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(t).font(HF.mono(14, .semibold)).frame(minWidth: 44, minHeight: 44).padding(.horizontal, 2)
         }
         .buttonStyle(.plain)
         .foregroundStyle(HC.fg)
         .contentShape(.capsule)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .background { Capsule().fill(HC.fieldButton).frame(height: 36).padding(.horizontal, 4) }
         .accessibilityLabel(label)
     }
 }
 
-/// Glass key row above the software keyboard.
 struct KeyBar: View {
     let controller: TerminalController
 
@@ -347,11 +348,10 @@ struct KeyBar: View {
                     key("-", label: "Dash") { controller.send("-") }
                     symbol("doc.on.clipboard", label: "Paste") { controller.paste() }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
             .contentShape(.rect)
-            .padding(.vertical, -6)
             symbol("keyboard.chevron.compact.down", label: "Hide keyboard") { controller.hideKeyboard() }
         }
     }
@@ -363,7 +363,7 @@ struct KeyBar: View {
         .buttonStyle(.plain)
         .foregroundStyle(HC.fg)
         .contentShape(.rect(cornerRadius: 10))
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 10))
+        .background { Capsule().fill(HC.fieldButton).frame(height: 36) }
         .accessibilityLabel(label)
     }
 
@@ -374,18 +374,19 @@ struct KeyBar: View {
         .buttonStyle(.plain)
         .foregroundStyle(on ? HC.accentFg : HC.fg)
         .contentShape(.rect(cornerRadius: 10))
-        .glassEffect(on ? .regular.tint(HC.accent).interactive() : .regular.interactive(), in: .rect(cornerRadius: 10))
+        .background { Capsule().fill(on ? HC.accent : HC.fieldButton).frame(height: 36) }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func symbol(_ s: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: s).font(.system(size: 14, weight: .semibold)).frame(minWidth: 40, minHeight: 38)
+            Image(systemName: s).font(.system(size: 14, weight: .semibold))
+                .composerCircle()
+                .frame(minWidth: 40, minHeight: 38)
         }
         .buttonStyle(.plain)
         .foregroundStyle(HC.fg)
         .contentShape(.rect(cornerRadius: 10))
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 10))
         .accessibilityLabel(label)
     }
 }
