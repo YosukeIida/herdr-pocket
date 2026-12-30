@@ -3,6 +3,18 @@ import HerdrKit
 
 // MARK: Status marks
 
+extension Attention {
+    var label: String {
+        switch self {
+        case .working: "Working"
+        case .blocked: "Needs you"
+        case .done: "Done"
+        case .idle: "Idle"
+        case .none: ""
+        }
+    }
+}
+
 /// Herdr's status mark: spinner (working), "Needs you" pill (blocked),
 /// filled dot (done), hollow ring (idle). `.none` draws nothing.
 struct StatusMark: View {
@@ -11,17 +23,7 @@ struct StatusMark: View {
     var compact = false
 
     var body: some View {
-        mark.accessibilityLabel(label)
-    }
-
-    var label: String {
-        switch attention {
-        case .working: "Working"
-        case .blocked: "Needs you"
-        case .done: "Done"
-        case .idle: "Idle"
-        case .none: ""
-        }
+        mark.accessibilityLabel(attention.label)
     }
 
     @ViewBuilder private var mark: some View {
@@ -138,16 +140,15 @@ struct TerminalAddress: View {
 
 /// Agent row: program icon, label, time since, status mark. 44pt touch row.
 struct AgentRowView: View {
-    var row: AgentRow
-    var indent = false
+    let row: SpaceTree.Agent
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // Accessibility sizes: time and status move under the name so it isn't squeezed to "OAu…".
         if typeSize.isAccessibilitySize {
             HStack(alignment: .top, spacing: 10) {
-                if indent { elbow }
-                ProgramIcon(program: row.program, size: indent ? 15 : 18).padding(.top, 3)
+                if row.isChild { elbow }
+                ProgramIcon(program: row.program, size: row.isChild ? 15 : 18).padding(.top, 3)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top, spacing: 10) {
                         name.lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -178,14 +179,14 @@ struct AgentRowView: View {
 
     private var name: some View {
         Text(row.label)
-            .font(HF.ui(indent ? 14.5 : 15.5, .medium))
+            .font(HF.ui(row.isChild ? 14.5 : 15.5, .medium))
             .foregroundStyle(row.attention == .idle ? HC.muted : HC.fg)
     }
 
     private var row1: some View {
         HStack(spacing: 10) {
-            if indent { elbow }
-            ProgramIcon(program: row.program, size: indent ? 15 : 18)
+            if row.isChild { elbow }
+            ProgramIcon(program: row.program, size: row.isChild ? 15 : 18)
             name.lineLimit(1)
             Spacer(minLength: 6)
             if let since = herdrSince(row.since) {
@@ -194,7 +195,7 @@ struct AgentRowView: View {
             StatusMark(attention: row.attention)
             TerminalAddress(address: row.address)
         }
-        .frame(minHeight: indent ? 38 : HM.rowHeight)
+        .frame(minHeight: row.isChild ? 38 : HM.rowHeight)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

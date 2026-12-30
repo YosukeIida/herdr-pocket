@@ -33,6 +33,73 @@ import Testing
         #expect(tree.paneName(of: "missing", terminals: [:]) == "missing")
     }
 
+    private func terminals(_ records: [JSONValue]) -> [String: TerminalRecord] {
+        Dictionary(uniqueKeysWithValues: records.map { raw in
+            let terminal = TerminalRecord(raw: raw)
+            return (terminal.address, terminal)
+        })
+    }
+
+    @Test func childrenFollowTheirListedParentAndKeepTheirOwnStatus() {
+        let terminals = terminals([
+            ["address": "t1", "state": "live", "status": ["state": "blocked"]],
+            ["address": "t2", "state": "live", "status": ["state": "idle"], "parent": "t1", "name": "Read"],
+            ["address": "t3", "state": "live", "status": ["state": "working"], "parent": "t1"],
+            ["address": "t4", "state": "live", "status": ["state": "working"]],
+            ["address": "t5", "state": "live", "status": ["state": "done"]],
+            ["address": "t6", "state": "live", "status": ["state": "done"], "parent": "gone"],
+        ])
+        let tracker = AttentionTracker(agents: ["t5": .init(word: "done", seen: false)])
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        #expect(agents.sections.map(\.attention) == [.blocked, .working, .done, .idle])
+        #expect(agents.sections.map { $0.rows.map(\.address) } == [["t1", "t3", "t2"], ["t4"], ["t5"], ["t6"]])
+        let rows = agents.sections.flatMap(\.rows)
+        #expect(rows.filter(\.isChild).map(\.address) == ["t3", "t2"])
+        #expect(rows.map(\.attention) == [.blocked, .working, .idle, .working, .done, .idle])
+        #expect(rows.first { $0.address == "t2" }?.label == "Read")
+        #expect(agents.count == 6)
+        #expect(agents.blocked == 3)
+        #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
+    @Test func recentAgentsFirstThenNaturalAddressOrder() {
+        let terminals = terminals(["t10", "t2", "t3", "t4"].map {
+            ["address": .string($0), "state": "live", "status": ["state": "working"], "status_ms": 1000]
+        })
+        let tracker = AttentionTracker(agents: ["t3": .init(word: "working", since: 2000), "t4": .init()])
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        let rows = agents.sections.flatMap(\.rows)
+        #expect(rows.map(\.address) == ["t3", "t2", "t10", "t4"])
+        #expect(rows.map { $0.since?.timeIntervalSince1970 } == [2, 1, 1, 1])
+        #expect(agents.sections.map(\.attention) == [.working, .idle])
+        #expect(rows.last?.attention == Attention.none)
+    }
+
+    @Test func labelsCountAgentsButOnlyPanesPlaceTerminals() {
+        var root = space("root", "/x")
+        let panes = ["t1", "t3"].map { PaneRef(id: $0, terminal: $0, mod: nil, modProps: .null) }
+        root.tabs = [TabRef(id: "tab", name: "Build", panes: panes)]
+        let tree = SpaceTree([root, space("other", "/a")])
+        let terminals = terminals([
+            ["address": "t1", "state": "live", "status": ["state": "working"], "labels": ["herdr.space": "other"]],
+            ["address": "t2", "state": "live", "status": ["state": "error"], "labels": ["herdr.space": "other", "herdr.tab": "tab"]],
+            ["address": "t3", "state": "live"],
+            ["address": "t4", "state": "live", "parent": "t1", "status": ["state": "blocked"], "labels": ["herdr.space": "root"]],
+            ["address": "t5", "state": "dead", "status": ["state": "blocked"]],
+            ["address": "t6", "state": "live", "parent": "gone"],
+            ["address": "t10", "state": "live"],
+        ])
+        let tracker = AttentionTracker()
+        let agents = tree.agents(terminals, tracker: tracker)
+        #expect(agents.count == 3)
+        #expect(agents.bySpace == ["root": 2, "other": 1])
+        #expect(agents.sections.flatMap(\.rows).map(\.address) == ["t2", "t1", "t4"])
+        #expect(tree.otherTerminals(terminals).map(\.address) == ["t2", "t10"])
+        #expect(tracker.display(root.tabs[0], terminals: terminals) == .working)
+        #expect(tracker.display(root, terminals: terminals) == .working)
+        #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
     @Test func firstMainGetsAllChildrenInDocumentOrder() {
         let x = space("first", "/x"), y = space("second", "/x"), other = space("other", "/other")
         let one = space("one", "/a"), two = space("two", "/b")

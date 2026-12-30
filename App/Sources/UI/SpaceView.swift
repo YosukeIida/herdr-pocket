@@ -115,7 +115,7 @@ struct TabChipBar: View {
     }
 
     private func chip(_ tab: TabRef, index: Int) -> some View {
-        let att = store.attention(ofTab: tab.id)
+        let att = store.attentionState.display(tab, terminals: store.terminals)
         let isSel = tab.id == selected
         let firstTerminal = tab.panes.lazy.compactMap(\.terminal).first
         return Button { onSelect(tab) } label: {

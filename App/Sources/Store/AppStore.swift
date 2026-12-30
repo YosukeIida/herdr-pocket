@@ -21,18 +21,6 @@ enum ConnectionPhase: Equatable {
     case failed(String)                // message shown to the user, with retry
 }
 
-/// One agent row in the agents list.
-struct AgentRow: Identifiable, Hashable {
-    var id: String { address }
-    var address: String
-    var label: String                  // Names: agent row label
-    var program: String?               // "claude", "codex", "shell", ...
-    var attention: Attention
-    var spaceID: String?
-    var parent: String?                // sub-agents are nested under parent
-    var since: Date?
-}
-
 @MainActor
 @Observable
 final class AppStore {
@@ -293,46 +281,7 @@ final class AppStore {
     }
 
     func attention(of address: String) -> Attention {
-        let a = attentionState.display(address)
-        if a != .none || attentionState.agents[address] != nil { return a }
-        // Not tracked yet (e.g. records set directly): first sighting counts as seen.
-        switch terminals[address]?.statusWord {
-        case nil: return .none
-        case "working": return .working
-        case "blocked", "error": return .blocked
-        default: return .idle
-        }
-    }
-    func attention(ofSpace id: String) -> Attention {
-        guard let s = tree.space(id) else { return .none }
-        return Attention.rollup(s.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).map { self.attention(of: $0) })
-    }
-    func attention(ofTab id: String) -> Attention {
-        guard let t = tree.spaces.lazy.flatMap(\.tabs).first(where: { $0.id == id }) else { return .none }
-        return Attention.rollup(t.panes.compactMap(\.terminal).map { attention(of: $0) })
-    }
-
-    /// All agents (status-reporting terminals), sorted blocked > done > working > idle, then recency.
-    func agentRows() -> [AgentRow] {
-        let rows: [AgentRow] = terminals.values.compactMap { t in
-            guard t.isLive, t.statusWord != nil else { return nil }
-            let since = attentionState.agents[t.address].flatMap { $0.since > 0 ? Date(timeIntervalSince1970: Double($0.since) / 1000) : nil }
-                ?? t.raw["status_ms"].double.map { Date(timeIntervalSince1970: $0 / 1000) }
-            return AgentRow(address: t.address, label: tree.displayName(of: t), program: Programs.identify(t).key,
-                            attention: attention(of: t.address), spaceID: tree.places[t.address]?.space.id ?? t.spaceID,
-                            parent: t.parent, since: since)
-        }
-        return rows.sorted { a, b in
-            if a.attention != b.attention { return a.attention > b.attention }
-            if a.since != b.since { return (a.since ?? .distantPast) > (b.since ?? .distantPast) }
-            return Self.addressOrder(a.address, b.address)
-        }
-    }
-
-    /// Live terminals in no tab and with no parent.
-    func otherTerminals() -> [TerminalRecord] {
-        return terminals.values.filter { $0.isLive && $0.parent == nil && tree.places[$0.address] == nil }
-            .sorted { Self.addressOrder($0.address, $1.address) }
+        attentionState.display(address, terminals: terminals)
     }
 
     /// The terminal last looked at in a tab, else its first.
@@ -941,11 +890,6 @@ final class AppStore {
         if fixed != selectedTabBySpace { selectedTabBySpace = fixed }
         let tabs = Set(tree.spaces.flatMap(\.tabs).map(\.id))
         if lastPaneByTab.keys.contains(where: { !tabs.contains($0) }) { lastPaneByTab = lastPaneByTab.filter { tabs.contains($0.key) } }
-    }
-
-    /// t2 < t10; machine-qualified addresses after local ones.
-    static func addressOrder(_ a: String, _ b: String) -> Bool {
-        a.localizedStandardCompare(b) == .orderedAscending
     }
 
     // MARK: Persistence

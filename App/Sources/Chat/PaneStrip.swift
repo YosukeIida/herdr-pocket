@@ -51,7 +51,7 @@ struct PaneStrip: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(name), pane \(index + 1) of \(tab.panes.count)")
-        .accessibilityValue(on ? "" : StatusMark(attention: attention).label)
+        .accessibilityValue(on ? "" : attention.label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("pane\(index + 1)")
     }
