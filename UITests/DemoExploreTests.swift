@@ -81,6 +81,33 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Charts"].exists)
     }
 
+    func testNewAgentWorktreeOrderAndSelection() {
+        launch(["HERDR_DEBUG_WORKTREES": "1", "HERDR_DEBUG_OPEN": "new"])
+        let sheet = app.scrollViews["newAgentSheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        func space(_ name: String) -> XCUIElement {
+            sheet.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        }
+        let main = space("~/projects/webapp")
+        let charts = space("Charts")
+        let heading = sheet.staticTexts["manual"]
+        let guides = space("Guides")
+        XCTAssertTrue(heading.exists)
+        XCTAssertFalse(sheet.buttons["manual"].exists)
+        XCTAssertTrue(charts.label.contains("webapp"))
+        XCTAssertTrue(charts.label.contains("feature/charts"))
+        XCTAssertTrue(guides.label.contains("manual"))
+        XCTAssertLessThan(main.frame.midY, charts.frame.midY)
+        XCTAssertLessThan(charts.frame.midY, heading.frame.midY)
+        XCTAssertLessThan(heading.frame.midY, guides.frame.midY)
+        main.tap()
+        XCTAssertTrue(main.isSelected)
+        XCTAssertFalse(charts.isSelected)
+        charts.tap()
+        XCTAssertTrue(charts.isSelected)
+        XCTAssertFalse(main.isSelected)
+    }
+
     func testAgentAndChildShowTerminalNumbers() {
         launch()
         for (title, number) in [("Global time slider", "t14"), ("Explore", "t21")] {

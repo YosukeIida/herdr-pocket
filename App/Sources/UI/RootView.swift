@@ -35,7 +35,9 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.3), value: stage)
         .overlay(alignment: .top) { ToastOverlay() }
-        .sensoryFeedback(trigger: blockedCount) { old, new in new > old ? .warning : nil }
+        .sensoryFeedback(trigger: store.attentionState.blockedRootCount(in: store.terminals)) { old, new in
+            new > old ? .warning : nil
+        }
         .tint(HC.accent)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .task {
@@ -44,11 +46,6 @@ struct RootView: View {
             #endif
             if store.phase == .idle, let m = store.activeMachine { store.connect(to: m) }
         }
-    }
-
-    /// Cheap: no names or pane index, just the attention words.
-    private var blockedCount: Int {
-        store.terminals.values.lazy.filter { $0.isLive && $0.parent == nil && store.attention(of: $0.address) == .blocked }.count
     }
 }
 

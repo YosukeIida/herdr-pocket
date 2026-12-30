@@ -1,6 +1,72 @@
 import Foundation
 
-public enum SpaceTree {
+extension TabRef {
+    public var firstTerminal: String? { panes.lazy.compactMap(\.terminal).first }
+
+    public func lastViewed(paneID: String?) -> String? {
+        panes.first { $0.id == paneID }?.terminal ?? firstTerminal
+    }
+}
+
+extension SpaceRef {
+    public func selectedTab(_ id: String?) -> TabRef? {
+        tabs.first { $0.id == id } ?? tabs.first
+    }
+
+    public func lastViewed(tabID: String?, lastPaneByTab: [String: String]) -> String? {
+        func terminal(_ tab: TabRef) -> String? { tab.lastViewed(paneID: lastPaneByTab[tab.id]) }
+        return selectedTab(tabID).flatMap(terminal) ?? tabs.lazy.compactMap(terminal).first
+    }
+}
+
+public struct SpaceTree: Sendable {
+    public struct Place: Sendable {
+        public let space: SpaceRef
+        let tabIndex: Int
+        let paneIndex: Int
+
+        public var tab: TabRef { space.tabs[tabIndex] }
+        public var pane: PaneRef { tab.panes[paneIndex] }
+        public var tabName: String { Names.tabName(tab, index: tabIndex) }
+    }
+
+    public let spaces: [SpaceRef]
+    public let places: [String: Place]
+
+    public init(_ spaces: [SpaceRef]) {
+        self.spaces = spaces
+        var places: [String: Place] = [:]
+        for space in spaces {
+            for (i, tab) in space.tabs.enumerated() {
+                for (j, pane) in tab.panes.enumerated() {
+                    if let address = pane.terminal, places[address] == nil {
+                        places[address] = Place(space: space, tabIndex: i, paneIndex: j)
+                    }
+                }
+            }
+        }
+        self.places = places
+    }
+
+    public func space(_ id: String) -> SpaceRef? {
+        spaces.first { $0.id == id }
+    }
+
+    public func displayName(of terminal: TerminalRecord) -> String {
+        if terminal.parent != nil { return Names.subAgentName(terminal) }
+        let place = places[terminal.address]
+        if place == nil, let name = terminal.name, !name.isEmpty { return name }
+        return Names.agentLabel(title: terminal.title, program: Programs.identify(terminal),
+                                tab: place?.tab, tabIndex: place?.tabIndex ?? 0)
+    }
+
+    public func paneName(of address: String, terminals: [String: TerminalRecord]) -> String {
+        if let place = places[address], place.tab.panes.count > 1 {
+            return Names.paneNames(place.tab.panes, terminals: terminals)[place.paneIndex]
+        }
+        return terminals[address].map(displayName) ?? address
+    }
+
     public struct Checkout: Decodable, Equatable, Sendable {
         public let top: String
         public let common: String
@@ -32,6 +98,17 @@ public enum SpaceTree {
             case .space(let space, _): "space:" + space.id
             }
         }
+
+        public var spaceID: String? {
+            guard case .space(let space, _) = self else { return nil }
+            return space.id
+        }
+    }
+
+    public static func initialSpaceID(in rows: [Row], preferred: String?) -> String? {
+        let ids = rows.lazy.compactMap(\.spaceID)
+        if let preferred, ids.contains(preferred) { return preferred }
+        return ids.first
     }
 
     public static func place(_ space: SpaceRef, terminals: [String: TerminalRecord]) -> String {

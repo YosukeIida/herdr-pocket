@@ -50,7 +50,8 @@ final class Navigator {
 
     /// A phone opens a space on the pane last looked at. iPad shows its panes side by side, as does a space without a terminal.
     func openSpace(_ id: String, in store: AppStore) {
-        if !split, let space = store.spaces.first(where: { $0.id == id }), let terminal = store.lastViewed(in: space) {
+        if !split, let space = store.tree.space(id),
+           let terminal = space.lastViewed(tabID: store.selectedTabBySpace[id], lastPaneByTab: store.lastPaneByTab) {
             open(.terminal(terminal))
         } else {
             open(.space(id))
@@ -100,14 +101,15 @@ struct MainView: View {
             store.pendingOpen = nil
             nav.showNewAgent = false; nav.showSettings = false; nav.modSheet = nil
             if let opened = nav.openedTerminal,
-               let space = store.place(of: nav.terminal(shownBy: opened))?.space, store.place(of: a)?.space.id == space.id {
+               let space = store.tree.places[nav.terminal(shownBy: opened)]?.space,
+               store.tree.places[a]?.space.id == space.id {
                 nav.show(a, in: opened)
             } else if nav.openedTerminal.map(nav.terminal(shownBy:)) != a {
                 nav.open(.terminal(a))
             }
         }
         #if DEBUG
-        .task(id: store.spaces.isEmpty) { debugOpen() }
+        .task(id: store.tree.spaces.isEmpty) { debugOpen() }
         #endif
     }
 
@@ -117,14 +119,14 @@ struct MainView: View {
     /// HERDR_DEBUG_OPEN_MOD=<mod> (full sheet of a mod)
     @State private var debugOpened = false
     private func debugOpen() {
-        guard !debugOpened, !store.spaces.isEmpty else { return }
+        guard !debugOpened, !store.tree.spaces.isEmpty else { return }
         let env = ProcessInfo.processInfo.environment
         debugOpened = true
         if let target = env["HERDR_DEBUG_OPEN"], !target.isEmpty {
             if target == "settings" { nav.showSettings = true }
             else if target == "new" { nav.showNewAgent = true }
             else if store.terminals[target] != nil { nav.open(.terminal(target)) }
-            else if let s = store.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.openSpace(s.id, in: store) }
+            else if let s = store.tree.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.openSpace(s.id, in: store) }
         }
         if let m = env["HERDR_DEBUG_OPEN_MOD"], let mod = ModCatalog.all().first(where: { $0.name == m }) {
             nav.modSheet = mod
@@ -193,45 +195,40 @@ struct HomeView: View {
     var sidebar = false
 
     var body: some View {
-        // One pass over the store's precomputed rows; grouping is O(n).
-        let model = HomeModel(store: store)
+        let agents = store.tree.agents(store.terminals, tracker: store.attentionState)
+        let spaces = store.spaceRows
+        let others = store.tree.otherTerminals(store.terminals)
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ConnectionBanner()
-                if model.isEmpty {
+                if agents.sections.isEmpty && spaces.isEmpty && others.isEmpty {
                     EmptyHome()
                 }
-                ForEach(model.sections) { section in
-                    SectionLabel(title: section.title, count: section.rows.count, tint: section.tint)
-                    CardList(items: section.rows, insetSeparator: 42) { item in
-                        Button { nav.open(.terminal(item.row.address)) } label: {
-                            AgentRowView(row: item.row, indent: item.isChild)
+                ForEach(agents.sections) { section in
+                    SectionLabel(title: section.attention.label, count: section.rows.count,
+                                 tint: section.attention == .blocked ? HC.blocked : nil)
+                    CardList(items: section.rows, insetSeparator: 42) { row in
+                        Button { nav.open(.terminal(row.address)) } label: {
+                            AgentRowView(row: row)
                         }
-                        .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(item.row.address)))
-                        .contextMenu { AgentMenu(address: item.row.address) }
+                        .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(row.address)))
+                        .contextMenu { AgentMenu(address: row.address) }
                     }
                 }
-                if !model.spaces.isEmpty {
-                    SectionLabel(title: "Spaces", count: store.spaces.count)
-                    CardList(items: model.spaces, insetSeparator: 46) { row in
-                        switch row {
-                        case .heading(let repo):
-                            Text(repo.name)
-                                .font(HF.ui(15.5, .semibold)).foregroundStyle(HC.fg)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .accessibilityAddTraits(.isHeader)
-                        case .space(let space, let worktree):
-                            Button { nav.openSpace(space.id, in: store) } label: {
-                                SpaceRowView(space: space, worktree: worktree, agents: model.agentsBySpace[space.id] ?? 0)
-                            }
-                            .buttonStyle(RowButtonStyle(selected: nav.selected == .space(space.id)))
+                if !spaces.isEmpty {
+                    SectionLabel(title: "Spaces", count: store.tree.spaces.count)
+                    CardList(items: spaces, insetSeparator: 46) { row in
+                        SpaceRowView(row: row, agentCounts: agents.bySpace, action: { nav.openSpace($0, in: store) }) { space in
+                            StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
                         }
+                        .buttonStyle(RowButtonStyle(selected: row.spaceID.map(Route.space) == nav.selected))
                     }
                 }
-                if !model.others.isEmpty {
-                    SectionLabel(title: "Other terminals", count: model.others.count)
-                    CardList(items: model.others, insetSeparator: 42) { t in
+                if !others.isEmpty {
+                    SectionLabel(title: "Other terminals", count: others.count)
+                    CardList(items: others, insetSeparator: 42) { t in
                         Button { nav.open(.terminal(t.address)) } label: { TerminalRowView(record: t) }
                             .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(t.address)))
                     }
@@ -242,9 +239,9 @@ struct HomeView: View {
             .padding(.horizontal, 16)
         }
         #if DEBUG
-        .task(id: store.spaces.count) {
+        .task(id: store.tree.spaces.count) {
             // HERDR_DEBUG_SCROLL=mods scrolls home to the mod cards (screenshots).
-            guard ProcessInfo.processInfo.environment["HERDR_DEBUG_SCROLL"] == "mods", !model.spaces.isEmpty else { return }
+            guard ProcessInfo.processInfo.environment["HERDR_DEBUG_SCROLL"] == "mods", !spaces.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1))
             proxy.scrollTo("mods", anchor: .top)
         }
@@ -261,45 +258,7 @@ struct HomeView: View {
                     .accessibilityLabel("Settings")
             }
         }
-        .safeAreaInset(edge: .bottom) { HomeBottomBar(model: model) }
-    }
-}
-
-/// Precomputed, cheap view model for the home list. Built once per render
-/// from the store's derived functions; rows are plain values.
-struct HomeModel {
-    struct Item: Identifiable { var id: String { row.address }; var row: AgentRow; var isChild: Bool }
-    struct Section: Identifiable { var id: String { title }; var title: String; var tint: Color?; var rows: [Item] }
-    var sections: [Section] = []
-    var spaces: [SpaceTree.Row] = []
-    var agentsBySpace: [String: Int] = [:]
-    var others: [TerminalRecord] = []
-    var blocked = 0
-    var agents = 0
-    var isEmpty: Bool { sections.isEmpty && spaces.isEmpty && others.isEmpty }
-
-    @MainActor init(store: AppStore) {
-        let rows = store.agentRows()
-        agents = rows.count
-        // Nest sub-agents under their parent (when the parent is listed).
-        let present = Set(rows.map(\.address))
-        var children: [String: [AgentRow]] = [:]
-        for r in rows { if let p = r.parent, present.contains(p) { children[p, default: []].append(r) } }
-        let groups: [(Attention, String, Color?)] = [(.blocked, "Needs you", HC.blocked), (.working, "Working", nil),
-                                                     (.done, "Done", nil), (.idle, "Idle", nil)]
-        for (att, title, tint) in groups {
-            var items: [Item] = []
-            for r in rows where (r.attention == att || (att == .idle && r.attention == .none)) {
-                if let p = r.parent, present.contains(p) { continue }
-                items.append(Item(row: r, isChild: false))
-                for c in children[r.address] ?? [] { items.append(Item(row: c, isChild: true)) }
-            }
-            if att == .blocked { blocked = items.count }
-            if !items.isEmpty { sections.append(Section(title: title, tint: tint, rows: items)) }
-        }
-        for r in rows { if let s = r.spaceID { agentsBySpace[s, default: 0] += 1 } }
-        spaces = SpaceTree.ordered(store.spaces, terminals: store.terminals, git: store.spaceGit)
-        others = store.otherTerminals()
+        .safeAreaInset(edge: .bottom) { HomeBottomBar(agents: agents) }
     }
 }
 
@@ -313,67 +272,6 @@ struct RowButtonStyle: ButtonStyle {
                         .padding(.horizontal, -8).padding(.vertical, 2)
                 }
             }
-    }
-}
-
-struct SpaceRowView: View {
-    @Environment(AppStore.self) private var store
-    var space: SpaceRef
-    var worktree: SpaceTree.Checkout?
-    var agents: Int
-    var body: some View {
-        let name = store.spaceName(space)
-        HStack(spacing: 12) {
-            if worktree != nil {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 15)).foregroundStyle(HC.dim)
-                    .frame(width: 22).accessibilityHidden(true)
-            } else {
-                SpaceBadge(name: name, colorKey: SpaceBadge.colorKey(for: space.id))
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                    .accessibilityLabel(worktree.map { "\(name), \($0.name)" } ?? name)
-                Text(subtitle(name)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            StatusMark(attention: store.attention(ofSpace: space.id), compact: true)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
-        }
-        .padding(.leading, worktree == nil ? 0 : 22)
-        .frame(minHeight: 52)
-        .contentShape(.rect)
-    }
-    private func subtitle(_ name: String) -> String {
-        let tabs = space.tabs.count
-        var parts: [String] = []
-        if let worktree {
-            if worktree.branch != name { parts.append(worktree.branch) }
-        } else {
-            let folder = store.tildePath(space.folder)
-            if !folder.isEmpty, folder != name { parts.append(folder) }
-        }
-        if tabs > 0 { parts.append(tabs == 1 ? "1 tab" : "\(tabs) tabs") }
-        if agents > 0 { parts.append(agents == 1 ? "1 agent" : "\(agents) agents") }
-        if tabs == 0 { parts.append("No tabs") }
-        return parts.joined(separator: " · ")
-    }
-}
-
-struct TerminalRowView: View {
-    @Environment(AppStore.self) private var store
-    var record: TerminalRecord
-    var body: some View {
-        HStack(spacing: 10) {
-            ProgramIcon(program: store.programKey(of: record.address), size: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(store.displayName(of: record.address)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            TerminalAddress(address: record.address)
-        }
-        .frame(minHeight: 50)
-        .contentShape(.rect)
     }
 }
 
@@ -444,7 +342,7 @@ struct ConnectionBanner: View {
 private struct HomeBottomBar: View {
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
-    var model: HomeModel
+    let agents: SpaceTree.Agents
     @Namespace private var ns
 
     var body: some View {
@@ -457,12 +355,12 @@ private struct HomeBottomBar: View {
                         status(icon: true, name: true, count: true)
                         status(icon: false, name: true, count: true)
                         status(icon: false, name: false, count: true)
-                        status(icon: false, name: false, count: model.blocked == 0)
+                        status(icon: false, name: false, count: agents.blocked == 0)
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 48)
                 }
-                .accessibilityLabel("\(store.machineTitle), \(summary)\(model.blocked > 0 ? ", \(model.blocked) need\(model.blocked == 1 ? "s" : "") you" : "")")
+                .accessibilityLabel("\(store.machineTitle), \(summary)\(agents.blocked > 0 ? ", \(agents.blocked) need\(agents.blocked == 1 ? "s" : "") you" : "")")
                 .buttonStyle(.plain)
                 .contentShape(.capsule)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -486,7 +384,7 @@ private struct HomeBottomBar: View {
     }
 
     private var summary: String {
-        model.agents == 1 ? "1 agent" : "\(model.agents) agents"
+        agents.count == 1 ? "1 agent" : "\(agents.count) agents"
     }
 
     private func status(icon: Bool, name: Bool, count: Bool) -> some View {
@@ -495,8 +393,8 @@ private struct HomeBottomBar: View {
             if icon { Image(systemName: "server.rack").font(.system(size: 12, weight: .medium)).foregroundStyle(HC.muted) }
             if name { Text(store.machineTitle).font(HF.ui(14.5, .semibold)).foregroundStyle(HC.fg).lineLimit(1) }
             if count { Text(summary).font(HF.ui(13)).foregroundStyle(HC.muted).lineLimit(1) }
-            if model.blocked > 0 {
-                Text("\(count || name ? "· " : "")\(model.blocked) need\(model.blocked == 1 ? "s" : "") you")
+            if agents.blocked > 0 {
+                Text("\(count || name ? "· " : "")\(agents.blocked) need\(agents.blocked == 1 ? "s" : "") you")
                     .font(HF.ui(13, .medium)).foregroundStyle(HC.blocked).lineLimit(1)
             }
         }

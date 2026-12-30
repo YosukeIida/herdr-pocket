@@ -97,7 +97,7 @@ final class ModHub {
     private func observeStore() {
         guard let store else { observing = false; return }
         withObservationTracking {
-            _ = store.spaces
+            _ = store.tree.spaces
             _ = store.selectedSpaceID
             _ = store.selectedTabBySpace
             _ = store.phase
@@ -184,12 +184,12 @@ final class ModHub {
         let machineName = store?.hello?.coreName ?? ""
         var spaces: [[String: Any]] = []
         let selected = store?.selectedSpaceID
-        for (i, s) in (store?.spaces ?? []).enumerated() {
+        for (i, s) in (store?.tree.spaces ?? []).enumerated() {
             spaces.append([
                 "id": s.id, "index": i, "name": store?.spaceName(s) ?? s.name, "named": !s.name.isEmpty,
                 "folder": s.folder, "machine": "devhub", "branch": NSNull(), "active": s.id == selected,
                 "status": "idle",
-                "tabs": s.tabs.enumerated().map { j, t in ["id": t.id, "name": store?.tabName(t, index: j) ?? t.name] },
+                "tabs": s.tabs.enumerated().map { j, t in ["id": t.id, "name": Names.tabName(t, index: j)] },
             ])
         }
         var focused: Any = NSNull()
@@ -396,7 +396,7 @@ extension ModHub: ModBridge {
 
     private func startTerminal(space: String?, argv: [String]?, task: String?, name: String?, folder: String? = nil) {
         guard let store else { return }
-        guard let spaceID = space ?? store.selectedSpaceID ?? store.spaces.first?.id else {
+        guard let spaceID = space ?? store.selectedSpaceID ?? store.tree.spaces.first?.id else {
             store.toast("No space to start in", body: "Create a space first.", level: "warning")
             return
         }

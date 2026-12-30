@@ -10,11 +10,9 @@ struct SpaceView: View {
     @State private var showFiles = false
     @State private var showChanges = false
 
-    private var space: SpaceRef? { store.spaces.first { $0.id == spaceID } }
-
     var body: some View {
         Group {
-            if let space {
+            if let space = store.tree.space(spaceID) {
                 content(space)
             } else {
                 ContentUnavailableView("Space closed", systemImage: "square.dashed",
@@ -25,18 +23,13 @@ struct SpaceView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func selectedTab(_ space: SpaceRef) -> TabRef? {
-        let id = store.selectedTabBySpace[space.id]
-        return space.tabs.first { $0.id == id } ?? space.tabs.first
-    }
-
     @ViewBuilder private func content(_ space: SpaceRef) -> some View {
         let name = store.spaceName(space)
-        let tab = selectedTab(space)
+        let tab = space.selectedTab(store.selectedTabBySpace[space.id])
         VStack(spacing: 0) {
-            TabChipBar(space: space, selected: tab?.id) { id in
+            TabChipBar(space: space, selected: tab?.id) { tab in
                 withAnimation(.smooth(duration: 0.25)) {
-                    store.selectedTabBySpace[space.id] = id
+                    store.selectedTabBySpace[space.id] = tab.id
                 }
             }
             if let tab {
@@ -46,7 +39,7 @@ struct SpaceView: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 14)], spacing: 14) {
                             ForEach(tab.panes) { pane in
-                                PaneCard(pane: pane, spaceName: name).frame(height: 360)
+                                PaneCard(pane: pane).frame(height: 360)
                             }
                         }
                         .padding(16)
@@ -66,8 +59,8 @@ struct SpaceView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
-                    SpaceBadge(name: name.isEmpty ? "~" : name, colorKey: SpaceBadge.colorKey(for: space.id), size: 20)
-                    Text(name.isEmpty ? "~" : name).font(HF.ui(16, .semibold)).foregroundStyle(HC.fg).lineLimit(1)
+                    SpaceBadge(name: name, spaceID: space.id, size: 20)
+                    Text(name).font(HF.ui(16, .semibold)).foregroundStyle(HC.fg).lineLimit(1)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -94,7 +87,7 @@ struct TabChipBar: View {
     @Environment(AppStore.self) private var store
     var space: SpaceRef
     var selected: String?
-    var onSelect: (String) -> Void
+    var onSelect: (TabRef) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -117,13 +110,12 @@ struct TabChipBar: View {
     }
 
     private func chip(_ tab: TabRef, index: Int) -> some View {
-        let att = store.attention(ofTab: tab.id)
+        let att = store.attentionState.display(tab, terminals: store.terminals)
         let isSel = tab.id == selected
-        let firstTerminal = tab.panes.lazy.compactMap(\.terminal).first
-        return Button { onSelect(tab.id) } label: {
+        return Button { onSelect(tab) } label: {
             HStack(spacing: 7) {
-                ProgramIcon(program: firstTerminal.flatMap { store.programKey(of: $0) }, size: 14)
-                Text(store.tabName(tab, index: index))
+                ProgramIcon(program: tab.firstTerminal.flatMap(store.programKey), size: 14)
+                Text(Names.tabName(tab, index: index))
                     .font(HF.ui(14, isSel ? .semibold : .medium))
                     .foregroundStyle(isSel ? HC.fg : HC.muted)
                     .lineLimit(1)
@@ -158,7 +150,6 @@ struct PaneCard: View {
     @Environment(Navigator.self) private var nav
     @Environment(\.dynamicTypeSize) private var typeSize
     var pane: PaneRef
-    var spaceName: String
 
     var body: some View {
         VStack(spacing: 0) {

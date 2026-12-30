@@ -11,6 +11,114 @@ import Testing
     private let a = SpaceTree.Checkout(top: "/a", common: "/x/.git", branch: "a")
     private let b = SpaceTree.Checkout(top: "/b", common: "/x/.git", branch: "b")
 
+    @Test func firstPaneInDocumentOrderNamesAndLocatesTheTerminal() throws {
+        let first = PaneRef(id: "p1", terminal: "t1", mod: nil, modProps: .null)
+        let second = PaneRef(id: "p2", terminal: "t2", mod: nil, modProps: .null)
+        var child = space("child", "/a"), root = space("root", "/x")
+        child.tabs = [TabRef(id: "empty", name: "", panes: []),
+                      TabRef(id: "split", name: "", panes: [first, second])]
+        root.tabs = [TabRef(id: "later", name: "Later", panes: [second])]
+        let tree = SpaceTree([child, root])
+        let place = try #require(tree.places["t2"])
+        #expect(tree.spaces == [child, root])
+        #expect(place.space.id == "child")
+        #expect(place.tab.id == "split")
+        #expect(place.tabName == "2")
+        #expect(place.pane == second)
+
+        let one = TerminalRecord(raw: ["address": "t1", "argv": ["bash"]])
+        let two = TerminalRecord(raw: ["address": "t2", "argv": ["bash"]])
+        #expect(tree.displayName(of: two) == "2")
+        #expect(tree.paneName(of: "t2", terminals: ["t1": one, "t2": two]) == "bash 2")
+        #expect(tree.paneName(of: "missing", terminals: [:]) == "missing")
+    }
+
+    @Test func openingASpaceRestoresItsPaneAndSkipsTabsWithoutTerminals() {
+        let mod = PaneRef(id: "mod", terminal: nil, mod: "files", modProps: .null)
+        let files = TabRef(id: "files", name: "", panes: [mod])
+        let split = TabRef(id: "split", name: "", panes: [
+            mod, PaneRef(id: "p1", terminal: "t1", mod: nil, modProps: .null),
+            PaneRef(id: "p2", terminal: "t2", mod: nil, modProps: .null),
+        ])
+        let shell = TabRef(id: "shell", name: "", panes: [PaneRef(id: "p3", terminal: "t3", mod: nil, modProps: .null)])
+        var s = space("root", "/x")
+        s.tabs = [files]
+        #expect(s.lastViewed(tabID: nil, lastPaneByTab: [:]) == nil)
+        s.tabs += [split, shell]
+        #expect(s.selectedTab("gone") == files)
+        #expect(split.firstTerminal == "t1")
+        #expect(split.lastViewed(paneID: "gone") == "t1")
+        #expect(s.lastViewed(tabID: "files", lastPaneByTab: ["split": "p2"]) == "t2")
+        #expect(s.lastViewed(tabID: "shell", lastPaneByTab: ["split": "p2"]) == "t3")
+    }
+
+    private func terminals(_ records: [JSONValue]) -> [String: TerminalRecord] {
+        Dictionary(uniqueKeysWithValues: records.map { raw in
+            let terminal = TerminalRecord(raw: raw)
+            return (terminal.address, terminal)
+        })
+    }
+
+    @Test func childrenFollowTheirListedParentAndKeepTheirOwnStatus() {
+        let terminals = terminals([
+            ["address": "t1", "state": "live", "status": ["state": "blocked"]],
+            ["address": "t2", "state": "live", "status": ["state": "idle"], "parent": "t1", "name": "Read"],
+            ["address": "t3", "state": "live", "status": ["state": "working"], "parent": "t1"],
+            ["address": "t4", "state": "live", "status": ["state": "working"]],
+            ["address": "t5", "state": "live", "status": ["state": "done"]],
+            ["address": "t6", "state": "live", "status": ["state": "done"], "parent": "gone"],
+        ])
+        let tracker = AttentionTracker(agents: ["t5": .init(word: "done", seen: false)])
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        #expect(agents.sections.map(\.attention) == [.blocked, .working, .done, .idle])
+        #expect(agents.sections.map { $0.rows.map(\.address) } == [["t1", "t3", "t2"], ["t4"], ["t5"], ["t6"]])
+        let rows = agents.sections.flatMap(\.rows)
+        #expect(rows.filter(\.isChild).map(\.address) == ["t3", "t2"])
+        #expect(rows.map(\.attention) == [.blocked, .working, .idle, .working, .done, .idle])
+        #expect(rows.first { $0.address == "t2" }?.label == "Read")
+        #expect(agents.count == 6)
+        #expect(agents.blocked == 3)
+        #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
+    @Test func recentAgentsFirstThenNaturalAddressOrder() {
+        let terminals = terminals(["t10", "t2", "t3", "t4"].map {
+            ["address": .string($0), "state": "live", "status": ["state": "working"], "status_ms": 1000]
+        })
+        let tracker = AttentionTracker(agents: ["t3": .init(word: "working", since: 2000), "t4": .init()])
+        let agents = SpaceTree([]).agents(terminals, tracker: tracker)
+        let rows = agents.sections.flatMap(\.rows)
+        #expect(rows.map(\.address) == ["t3", "t2", "t10", "t4"])
+        #expect(rows.map { $0.since?.timeIntervalSince1970 } == [2, 1, 1, 1])
+        #expect(agents.sections.map(\.attention) == [.working, .idle])
+        #expect(rows.last?.attention == Attention.none)
+    }
+
+    @Test func labelsCountAgentsButOnlyPanesPlaceTerminals() {
+        var root = space("root", "/x")
+        let panes = ["t1", "t3"].map { PaneRef(id: $0, terminal: $0, mod: nil, modProps: .null) }
+        root.tabs = [TabRef(id: "tab", name: "Build", panes: panes)]
+        let tree = SpaceTree([root, space("other", "/a")])
+        let terminals = terminals([
+            ["address": "t1", "state": "live", "status": ["state": "working"], "labels": ["herdr.space": "other"]],
+            ["address": "t2", "state": "live", "status": ["state": "error"], "labels": ["herdr.space": "other", "herdr.tab": "tab"]],
+            ["address": "t3", "state": "live"],
+            ["address": "t4", "state": "live", "parent": "t1", "status": ["state": "blocked"], "labels": ["herdr.space": "root"]],
+            ["address": "t5", "state": "dead", "status": ["state": "blocked"]],
+            ["address": "t6", "state": "live", "parent": "gone"],
+            ["address": "t10", "state": "live"],
+        ])
+        let tracker = AttentionTracker()
+        let agents = tree.agents(terminals, tracker: tracker)
+        #expect(agents.count == 3)
+        #expect(agents.bySpace == ["root": 2, "other": 1])
+        #expect(agents.sections.flatMap(\.rows).map(\.address) == ["t2", "t1", "t4"])
+        #expect(tree.otherTerminals(terminals).map(\.address) == ["t2", "t10"])
+        #expect(tracker.display(root.tabs[0], terminals: terminals) == .working)
+        #expect(tracker.display(root, terminals: terminals) == .working)
+        #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
     @Test func firstMainGetsAllChildrenInDocumentOrder() {
         let x = space("first", "/x"), y = space("second", "/x"), other = space("other", "/other")
         let one = space("one", "/a"), two = space("two", "/b")
@@ -33,6 +141,20 @@ import Testing
         #expect(SpaceTree.Checkout(top: "/a", common: "/project/.bare", branch: "a").name == "project")
     }
 
+    @Test func preselectionFollowsDisplayedSpacesAndSkipsHeadings() {
+        let child = space("child", "/a"), root = space("root", "/x")
+        let spaces = [child, root]
+        let rows = SpaceTree.ordered(spaces, terminals: [:], git: ["/a": a, "/x": main])
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: nil) == "root")
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: "child") == "child")
+        #expect(SpaceTree.initialSpaceID(in: rows, preferred: "gone") == "root")
+        let orphan = SpaceTree.ordered([child], terminals: [:], git: ["/a": a])
+        #expect(SpaceTree.initialSpaceID(in: orphan, preferred: nil) == "child")
+        let flat = SpaceTree.ordered(spaces, terminals: [:], git: [:])
+        #expect(SpaceTree.initialSpaceID(in: flat, preferred: nil) == "child")
+        #expect(SpaceTree.initialSpaceID(in: [], preferred: "child") == nil)
+    }
+
     @Test func firstLiveCwdOverridesFolder() {
         var s = space("one", "/x")
         let panes = ["empty", "dead", "live", "later"].map {
@@ -45,6 +167,28 @@ import Testing
                          "live": TerminalRecord(raw: ["state": "live", "cwd": "/x", "foreground": ["cwd": "/a"]]),
                          "later": TerminalRecord(raw: ["state": "live", "cwd": "/b"])]
         #expect(SpaceTree.place(s, terminals: terminals) == "/a")
+        s.name = ""
+        #expect(Names.spaceName(s, terminals: terminals, home: "/home") == "x")
+    }
+
+    @Test func subtitlesOmitRepeatedBranchesAndKeepCountsOnHome() {
+        var s = space("Charts", "/projects/charts")
+        func subtitle(_ worktree: SpaceTree.Checkout?, agents: Int? = nil) -> String {
+            Names.spaceSubtitle(s, name: s.name, worktree: worktree, home: "/projects", agents: agents)
+        }
+        #expect(subtitle(nil) == "~/charts")
+        #expect(subtitle(a) == "a")
+        #expect(subtitle(a, agents: 0) == "a · No tabs")
+        s.name = "a"
+        #expect(subtitle(a) == "")
+        s.tabs = [TabRef(id: "tab", name: "", panes: [])]
+        #expect(subtitle(a, agents: 1) == "1 tab · 1 agent")
+        #expect(subtitle(nil, agents: 2) == "~/charts · 1 tab · 2 agents")
+
+        let empty = space("", "")
+        let name = Names.spaceName(empty, terminals: [:], home: "/projects")
+        #expect(name == "~")
+        #expect(Names.spaceSubtitle(empty, name: name, worktree: nil, home: "/projects", agents: nil) == "")
     }
 
     @Test func invalidResultDoesNotHideOtherPlaces() {

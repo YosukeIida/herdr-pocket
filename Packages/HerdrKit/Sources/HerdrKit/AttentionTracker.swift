@@ -54,12 +54,27 @@ public struct AttentionTracker: Codable, Equatable, Sendable {
     }
 
     /// What the UI shows.
-    public func display(_ address: String) -> Attention {
-        guard let a = agents[address], let w = a.word else { return .none }
+    public func display(_ address: String, terminals: [String: TerminalRecord] = [:]) -> Attention {
+        let a = agents[address] ?? Agent(word: terminals[address]?.statusWord)
+        guard let w = a.word else { return .none }
         switch w {
         case "working": return .working
         case "blocked", "error": return .blocked
         default: return a.seen ? .idle : .done
+        }
+    }
+
+    public func display(_ tab: TabRef, terminals: [String: TerminalRecord]) -> Attention {
+        Attention.rollup(tab.panes.lazy.compactMap(\.terminal).map { display($0, terminals: terminals) })
+    }
+
+    public func display(_ space: SpaceRef, terminals: [String: TerminalRecord]) -> Attention {
+        Attention.rollup(space.tabs.lazy.map { display($0, terminals: terminals) })
+    }
+
+    public func blockedRootCount(in terminals: [String: TerminalRecord]) -> Int {
+        terminals.values.count {
+            $0.isLive && $0.parent == nil && display($0.address, terminals: terminals) == .blocked
         }
     }
 

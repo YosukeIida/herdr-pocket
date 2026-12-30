@@ -21,19 +21,6 @@ enum ConnectionPhase: Equatable {
     case failed(String)                // message shown to the user, with retry
 }
 
-/// One agent row in the agents list.
-struct AgentRow: Identifiable, Hashable {
-    var id: String { address }
-    var address: String
-    var label: String                  // Names: agent row label
-    var program: String?               // "claude", "codex", "shell", ...
-    var attention: Attention
-    var spaceID: String?
-    var tabID: String?
-    var parent: String?                // sub-agents are nested under parent
-    var since: Date?
-}
-
 @MainActor
 @Observable
 final class AppStore {
@@ -48,7 +35,7 @@ final class AppStore {
     // MARK: Live state
     var terminals: [String: TerminalRecord] = [:]
     var doc: LayoutDoc = LayoutDoc(value: .null, version: 0)
-    var spaces: [SpaceRef] = []
+    var tree = SpaceTree([])
     var spaceGit: [String: SpaceTree.Checkout] = [:]
     @ObservationIgnored private var gitPlaces: Set<String>?
     @ObservationIgnored private var spaceGitTask: Task<Void, Never>?
@@ -288,106 +275,34 @@ final class AppStore {
 
     // MARK: Derived views
 
-    func spaceName(_ s: SpaceRef) -> String {
-        let first = s.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).first
-        return Names.spaceName(s, firstTerminalCwd: first.flatMap { terminals[$0]?.cwd }.flatMap { $0.isEmpty ? nil : $0 }, home: home)
+    var spaceRows: [SpaceTree.Row] {
+        SpaceTree.ordered(tree.spaces, terminals: terminals, git: spaceGit)
     }
-    func tabName(_ t: TabRef, index: Int) -> String { Names.tabName(t, index: index) }
+
+    func spaceName(_ space: SpaceRef) -> String {
+        Names.spaceName(space, terminals: terminals, home: home)
+    }
+
+    func tildePath(_ path: String) -> String {
+        Names.tildePath(path, home: home)
+    }
 
     func attention(of address: String) -> Attention {
-        let a = attentionState.display(address)
-        if a != .none || attentionState.agents[address] != nil { return a }
-        // Not tracked yet (e.g. records set directly): first sighting counts as seen.
-        switch terminals[address]?.statusWord {
-        case nil: return .none
-        case "working": return .working
-        case "blocked", "error": return .blocked
-        default: return .idle
-        }
-    }
-    func attention(ofSpace id: String) -> Attention {
-        guard let s = spaces.first(where: { $0.id == id }) else { return .none }
-        return Attention.rollup(s.tabs.lazy.flatMap(\.panes).compactMap(\.terminal).map { self.attention(of: $0) })
-    }
-    func attention(ofTab id: String) -> Attention {
-        guard let t = spaces.lazy.flatMap(\.tabs).first(where: { $0.id == id }) else { return .none }
-        return Attention.rollup(t.panes.compactMap(\.terminal).map { attention(of: $0) })
-    }
-
-    /// All agents (status-reporting terminals), sorted blocked > done > working > idle, then recency.
-    func agentRows() -> [AgentRow] {
-        let places = paneIndex()
-        let rows: [AgentRow] = terminals.values.compactMap { t in
-            guard t.isLive, t.statusWord != nil else { return nil }
-            let place = places[t.address]
-            let since = attentionState.agents[t.address].flatMap { $0.since > 0 ? Date(timeIntervalSince1970: Double($0.since) / 1000) : nil }
-                ?? t.raw["status_ms"].double.map { Date(timeIntervalSince1970: $0 / 1000) }
-            return AgentRow(address: t.address, label: displayName(of: t.address), program: Programs.identify(t).key,
-                            attention: attention(of: t.address), spaceID: place?.space ?? t.spaceID, tabID: place?.tab ?? t.tabID,
-                            parent: t.parent, since: since)
-        }
-        return rows.sorted { a, b in
-            if a.attention != b.attention { return a.attention > b.attention }
-            if a.since != b.since { return (a.since ?? .distantPast) > (b.since ?? .distantPast) }
-            return Self.addressOrder(a.address, b.address)
-        }
-    }
-
-    /// Live terminals in no tab and with no parent.
-    func otherTerminals() -> [TerminalRecord] {
-        let inTabs = Set(spaces.lazy.flatMap(\.tabs).flatMap(\.panes).compactMap(\.terminal))
-        return terminals.values.filter { $0.isLive && $0.parent == nil && !inTabs.contains($0.address) }
-            .sorted { Self.addressOrder($0.address, $1.address) }
-    }
-
-    func displayName(of address: String) -> String {
-        guard let t = terminals[address] else { return address }
-        let program = Programs.identify(t)
-        if t.parent != nil { return Names.subAgentName(t) }
-        if let place = paneIndex()[address], let s = spaces.first(where: { $0.id == place.space }),
-           let ti = s.tabs.firstIndex(where: { $0.id == place.tab }) {
-            return Names.agentLabel(title: t.title, program: program, tab: s.tabs[ti], tabIndex: ti)
-        }
-        if let n = t.name, !n.isEmpty { return n }
-        return Names.agentLabel(title: t.title, program: program, tab: nil, tabIndex: 0)
-    }
-
-    /// The tab showing a terminal, and where it is.
-    func place(of address: String) -> (space: SpaceRef, tab: TabRef, tabIndex: Int, pane: PaneRef)? {
-        for s in spaces {
-            for (i, t) in s.tabs.enumerated() {
-                if let p = t.panes.first(where: { $0.terminal == address }) { return (s, t, i, p) }
-            }
-        }
-        return nil
-    }
-
-    /// The terminal last looked at in a tab, else its first.
-    func lastViewed(in tab: TabRef) -> String? {
-        tab.panes.first { $0.id == lastPaneByTab[tab.id] }?.terminal ?? tab.panes.lazy.compactMap(\.terminal).first
-    }
-
-    /// The terminal a space opens on; nil when it holds none.
-    func lastViewed(in space: SpaceRef) -> String? {
-        space.tabs.first { $0.id == selectedTabBySpace[space.id] }.flatMap(lastViewed(in:))
-            ?? space.tabs.lazy.compactMap { self.lastViewed(in: $0) }.first
+        attentionState.display(address, terminals: terminals)
     }
 
     func noteViewed(_ address: String) {
-        guard let place = place(of: address) else { return }
+        guard let place = tree.places[address] else { return }
         selectedSpaceID = place.space.id
         selectedTabBySpace[place.space.id] = place.tab.id
         lastPaneByTab[place.tab.id] = place.pane.id
     }
 
-    /// A terminal's name where the tab around it is known (its page, its card): one that tells the tab's panes apart.
     func paneName(of address: String) -> String {
-        guard let tab = place(of: address)?.tab, tab.panes.count > 1,
-              let i = tab.panes.firstIndex(where: { $0.terminal == address }) else { return displayName(of: address) }
-        return Names.paneNames(tab.panes, terminals: terminals)[i]
+        tree.paneName(of: address, terminals: terminals)
     }
 
-    func programName(of address: String) -> String? {
+    func programKey(of address: String) -> String? {
         terminals[address].map { Programs.identify($0).key }
     }
 
@@ -441,7 +356,7 @@ final class AppStore {
     /// As above, starting in `folder` when given (mods' run("tab.new", {folder})).
     func newTab(inSpace spaceID: String, argv: [String]?, task: String?, name: String?, folder: String?) async throws -> String {
         let c = try connectedClient()
-        guard let space = spaces.first(where: { $0.id == spaceID }) else { throw HerdrKit.Layout.EditError.notFound("That space") }
+        guard let space = tree.space(spaceID) else { throw HerdrKit.Layout.EditError.notFound("That space") }
         let tabID = HerdrKit.Layout.newID("tb"), paneID = HerdrKit.Layout.newID("p")
         let after = selectedTabBySpace[spaceID].flatMap { id in space.tabs.contains { $0.id == id } ? id : nil } ?? space.tabs.last?.id
         let folder = folder?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -485,7 +400,7 @@ final class AppStore {
     func closePane(_ paneID: String, killTerminal: Bool) async throws {
         let c = try connectedClient()
         let terminal = HerdrKit.Layout.locate(pane: paneID, in: doc.value).flatMap { loc in
-            spaces.first { $0.id == loc.space }?.tabs.first { $0.id == loc.tab }?.panes.first { $0.id == paneID }?.terminal
+            tree.space(loc.space)?.tabs.first { $0.id == loc.tab }?.panes.first { $0.id == paneID }?.terminal
         }
         if !killTerminal, let terminal {
             _ = try await c.call("terminal.label", ["terminal": .string(terminal), "labels": ["herdr.space": "", "herdr.tab": ""]])
@@ -575,7 +490,7 @@ final class AppStore {
 
     private func refreshSpaceGit() {
         guard phase == .connected, let client else { return }
-        let places = Set(spaces.map { SpaceTree.place($0, terminals: terminals) }).subtracting([""])
+        let places = Set(tree.spaces.map { SpaceTree.place($0, terminals: terminals) }).subtracting([""])
         guard places != gitPlaces else { return }
         gitPlaces = places
         spaceGitTask?.cancel()
@@ -731,7 +646,7 @@ final class AppStore {
     }
 
     private func clearLiveState() {
-        terminals = [:]; doc = LayoutDoc(value: .null, version: 0); spaces = []; hello = nil
+        terminals = [:]; doc = LayoutDoc(value: .null, version: 0); tree = SpaceTree([]); hello = nil
         attentionState = AttentionTracker()
     }
 
@@ -805,14 +720,13 @@ final class AppStore {
         if kept != terminalViews { terminalViews = kept }
 
         var tracker = attentionState
-        let places = alerts ? paneIndex() : [:]
         for t in records where t.isLive {
             let prev = tracker.agents[t.address]?.word
             let looking = isLooking(t.address)
             guard tracker.setWord(t.address, t.statusWord, looking: looking, turn: t.turn) else { continue }
-            guard alerts, t.parent == nil, places[t.address] != nil,
+            guard alerts, t.parent == nil, let place = tree.places[t.address],
                   let alert = AttentionTracker.alert(prev: prev, new: t.statusWord, looking: looking) else { continue }
-            raise(alert, for: t.address, place: places[t.address])
+            raise(alert, for: t, place: place)
         }
         if sceneActive, let v = visibleTerminal { tracker.markSeen([v]) }
         tracker.prune(keeping: Set(records.lazy.filter(\.isLive).map(\.address)))
@@ -828,13 +742,10 @@ final class AppStore {
         if let v = visibleTerminal { markSeen(v) }
     }
 
-    private func raise(_ alert: AttentionTracker.Alert, for address: String, place: HerdrKit.Layout.PaneLocation?) {
-        let name = displayName(of: address)
-        var body: String?
-        if let place, let s = spaces.first(where: { $0.id == place.space }),
-           let ti = s.tabs.firstIndex(where: { $0.id == place.tab }) {
-            body = "\(spaceName(s)) / \(tabName(s.tabs[ti], index: ti))"
-        }
+    private func raise(_ alert: AttentionTracker.Alert, for terminal: TerminalRecord, place: SpaceTree.Place) {
+        let address = terminal.address
+        let name = tree.displayName(of: terminal)
+        let body = "\(spaceName(place.space)) / \(place.tabName)"
         switch alert {
         case .blocked:
             toast("\(name) needs you", body: body, level: "blocked", address: address, duration: 12)
@@ -856,8 +767,8 @@ final class AppStore {
         docGeneration = generation
         doc = d
         let next = d.spaces
-        if next != spaces {
-            spaces = next
+        if next != tree.spaces {
+            tree = SpaceTree(next)
             refreshSpaceGit()
         }
         fixSelection()
@@ -939,8 +850,8 @@ final class AppStore {
 
     /// The selected tab's first terminal's live folder, else the space folder, else home.
     func startFolder(for space: SpaceRef) -> String {
-        let tab = selectedTabBySpace[space.id].flatMap { id in space.tabs.first { $0.id == id } } ?? space.tabs.first
-        if let addr = tab?.panes.compactMap(\.terminal).first, let cwd = terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
+        let tab = space.selectedTab(selectedTabBySpace[space.id])
+        if let addr = tab?.firstTerminal, let cwd = terminals[addr]?.cwd, !cwd.isEmpty { return cwd }
         return space.folder.isEmpty ? home : space.folder
     }
 
@@ -962,39 +873,17 @@ final class AppStore {
 
     /// Keeps the selection pointing at things that exist.
     private func fixSelection() {
-        guard !spaces.isEmpty else { return }
-        if selectedSpaceID == nil || !spaces.contains(where: { $0.id == selectedSpaceID }) {
-            selectedSpaceID = spaces.first?.id
+        guard !tree.spaces.isEmpty else { return }
+        if selectedSpaceID.flatMap(tree.space) == nil {
+            selectedSpaceID = tree.spaces.first?.id
         }
-        var fixed = selectedTabBySpace
-        for s in spaces {
-            if let t = fixed[s.id], s.tabs.contains(where: { $0.id == t }) { continue }
-            fixed[s.id] = s.tabs.first?.id
+        var fixed: [String: String] = [:]
+        for s in tree.spaces {
+            fixed[s.id] = s.selectedTab(selectedTabBySpace[s.id])?.id
         }
-        fixed = fixed.filter { k, _ in spaces.contains { $0.id == k } }
         if fixed != selectedTabBySpace { selectedTabBySpace = fixed }
-        let tabs = Set(spaces.flatMap(\.tabs).map(\.id))
+        let tabs = Set(tree.spaces.flatMap(\.tabs).map(\.id))
         if lastPaneByTab.keys.contains(where: { !tabs.contains($0) }) { lastPaneByTab = lastPaneByTab.filter { tabs.contains($0.key) } }
-    }
-
-    /// address -> where its first pane is.
-    private func paneIndex() -> [String: HerdrKit.Layout.PaneLocation] {
-        var out: [String: HerdrKit.Layout.PaneLocation] = [:]
-        for (si, s) in spaces.enumerated() {
-            for (ti, t) in s.tabs.enumerated() {
-                for p in t.panes {
-                    if let addr = p.terminal, out[addr] == nil {
-                        out[addr] = HerdrKit.Layout.PaneLocation(space: s.id, tab: t.id, pane: p.id, spaceIndex: si, tabIndex: ti)
-                    }
-                }
-            }
-        }
-        return out
-    }
-
-    /// t2 < t10; machine-qualified addresses after local ones.
-    static func addressOrder(_ a: String, _ b: String) -> Bool {
-        a.localizedStandardCompare(b) == .orderedAscending
     }
 
     // MARK: Persistence
