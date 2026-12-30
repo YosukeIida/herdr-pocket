@@ -291,23 +291,26 @@ struct TreeElbow: Shape {
     }
 }
 
-/// Grouped card container with hairline separators between rows.
 struct CardList<Item: Identifiable, Row: View>: View {
-    var items: [Item]
-    var insetSeparator: CGFloat = 40
-    @ViewBuilder var row: (Item) -> Row
+    let title: String
+    let count: Int
+    var tint: Color?
+    let items: [Item]
+    var rowInset: CGFloat = 14
+    var spacing: CGFloat = HM.hairline
+    @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                row(item)
-                    .padding(.horizontal, 14)
-                if i < items.count - 1 {
-                    Rectangle().fill(HC.border).frame(height: HM.hairline).padding(.leading, insetSeparator)
-                }
+        SheetCard {
+            SectionLabel(title: title, count: count, tint: tint, topInset: 10)
+                .padding(.horizontal, 8)
+            ForEach(items) { item in
+                if item.id != items.first?.id { SheetDivider().frame(height: spacing) }
+                row(item).padding(.horizontal, rowInset)
             }
         }
-        .herdrCard()
+        .clipShape(.rect(cornerRadius: sheetRadius))
+        .padding(.top, 8)
     }
 }
 
@@ -315,6 +318,7 @@ struct SectionLabel: View {
     var title: String
     var count: Int? = nil
     var tint: Color? = nil
+    var topInset: CGFloat = 18
     var body: some View {
         HStack(spacing: 6) {
             Text(title).herdrSectionHeader().foregroundStyle(tint ?? HC.dim)
@@ -322,7 +326,7 @@ struct SectionLabel: View {
             Spacer()
         }
         .padding(.horizontal, 6)
-        .padding(.top, 18)
+        .padding(.top, topInset)
         .padding(.bottom, 6)
         .accessibilityAddTraits(.isHeader)
     }
@@ -360,7 +364,7 @@ extension AppStore {
 
 // MARK: Sheets
 
-private let sheetRadius: CGFloat = 26
+let sheetRadius: CGFloat = 26
 
 struct SheetCard<Content: View>: View {
     @ViewBuilder let content: Content

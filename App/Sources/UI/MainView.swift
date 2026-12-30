@@ -206,9 +206,8 @@ struct HomeView: View {
                     EmptyHome()
                 }
                 ForEach(agents.sections) { section in
-                    SectionLabel(title: section.attention.label, count: section.rows.count,
-                                 tint: section.attention == .blocked ? HC.blocked : nil)
-                    CardList(items: section.rows, insetSeparator: 42) { row in
+                    CardList(title: section.attention.label, count: section.rows.count,
+                             tint: section.attention == .blocked ? HC.blocked : nil, items: section.rows) { row in
                         Button { nav.open(.terminal(row.address)) } label: {
                             AgentRowView(row: row)
                         }
@@ -217,8 +216,7 @@ struct HomeView: View {
                     }
                 }
                 if !spaces.isEmpty {
-                    SectionLabel(title: "Spaces", count: store.tree.spaces.count)
-                    CardList(items: spaces, insetSeparator: 46) { row in
+                    CardList(title: "Spaces", count: store.tree.spaces.count, items: spaces) { row in
                         SpaceRowView(row: row, agentCounts: agents.bySpace, action: { nav.openSpace($0, in: store) }) { space in
                             StatusMark(attention: store.attentionState.display(space, terminals: store.terminals), compact: true)
                             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
@@ -227,8 +225,7 @@ struct HomeView: View {
                     }
                 }
                 if !others.isEmpty {
-                    SectionLabel(title: "Other terminals", count: others.count)
-                    CardList(items: others, insetSeparator: 42) { t in
+                    CardList(title: "Other terminals", count: others.count, items: others) { t in
                         Button { nav.open(.terminal(t.address)) } label: { TerminalRowView(record: t) }
                             .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(t.address)))
                     }
@@ -316,7 +313,7 @@ struct ConnectionBanner: View {
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .herdrCard()
+            .background(HC.popover, in: .rect(cornerRadius: sheetRadius))
             .padding(.top, 8)
         case .failed(let msg):
             failed(msg)
@@ -333,7 +330,7 @@ struct ConnectionBanner: View {
             Button("Retry") { store.reconnect() }.buttonStyle(.glass).font(HF.ui(14, .semibold))
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-        .herdrCard()
+        .background(HC.popover, in: .rect(cornerRadius: sheetRadius))
         .padding(.top, 8)
     }
 }
@@ -411,19 +408,12 @@ struct ModCardsSection: View {
 
     var body: some View {
         if !mods.isEmpty {
-            SectionLabel(title: "Mods", count: mods.count)
-            VStack(spacing: 12) {
-                ForEach(mods) { mod in
-                    // The mod draws its own header (title, fold, expand ⤢); long-press
-                    // the card for the full view too.
-                    ModPanelView(mod: mod.name)
-                        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 300, alignment: .top)
-                        .clipShape(.rect(cornerRadius: HM.cardRadius))
-                        .contextMenu {
-                            Button("Open \(mod.title)", systemImage: "arrow.up.left.and.arrow.down.right") { nav.modSheet = mod }
-                        }
-                    .herdrCard()
-                }
+            CardList(title: "Mods", count: mods.count, items: mods, rowInset: 0, spacing: 12) { mod in
+                ModPanelView(mod: mod.name)
+                    .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 300, alignment: .top)
+                    .contextMenu {
+                        Button("Open \(mod.title)", systemImage: "arrow.up.left.and.arrow.down.right") { nav.modSheet = mod }
+                    }
             }
         }
     }
