@@ -4,7 +4,7 @@ title: 'Settings，New agent: 検証で見つかった小さい不具合'
 status: In Progress
 assignee: []
 created_date: '2026-12-30T18:28:29Z'
-updated_date: '2026-12-30T23:28:51Z'
+updated_date: '2026-12-30T23:40:13Z'
 labels:
   - unit:ui-leftovers
 dependencies: []
@@ -24,3 +24,9 @@ ordinal: 23000
 <!-- AC:BEGIN -->
 - [ ] #1 4つとも修正後の画面がある
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+4件とも直り，差分と画面を確認した．次はTASK-25と一緒に検証workerに渡す
+<!-- SECTION:NOTES:END -->
