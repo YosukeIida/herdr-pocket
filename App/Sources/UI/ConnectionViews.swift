@@ -80,7 +80,7 @@ struct MachineForm: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(HerdrProminentButtonStyle())
             .controlSize(.large)
             .disabled(machine.host.trimmingCharacters(in: .whitespaces).isEmpty || machine.user.isEmpty)
             .padding(.top, 22)
@@ -274,7 +274,7 @@ struct FailureView: View {
                         Button { store.reconnect() } label: {
                             Label(store.phase == .idle ? "Connect" : "Retry", systemImage: "arrow.clockwise").padding(.horizontal, 8)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(HerdrProminentButtonStyle())
                     }
                     .font(HF.ui(15.5, .semibold))
                     .controlSize(.large)
@@ -292,7 +292,7 @@ struct FailureView: View {
                         Button { store.trustHostKey(key) } label: {
                             Label("Trust and connect", systemImage: "checkmark.shield")
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(HerdrProminentButtonStyle())
                         .font(HF.ui(15, .medium))
                     }
                     .padding(14)
@@ -353,7 +353,7 @@ struct PairingCard: View {
                 Button { scanning = true } label: {
                     Label("Scan pairing code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(HerdrProminentButtonStyle())
             }
             HStack(spacing: 10) {
                 TextField("or paste herdr-pair:…", text: $code)

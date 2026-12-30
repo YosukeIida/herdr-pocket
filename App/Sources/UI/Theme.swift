@@ -176,6 +176,21 @@ enum HM {
 
 // MARK: Small shared styles
 
+struct HerdrProminentButtonStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            if isEnabled {
+                configuration.label.foregroundStyle(HC.accentFg)
+            } else {
+                configuration.label
+            }
+        }
+        .buttonStyle(.glassProminent)
+    }
+}
+
 extension View {
     /// Herdr card: background fill, hairline border, radius 10-ish. Content surface (no glass).
     func herdrCard(radius: CGFloat = HM.cardRadius, focused: Bool = false) -> some View {
