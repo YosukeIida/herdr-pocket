@@ -64,9 +64,9 @@ struct TerminalTitle: View {
                         .lineLimit(1)
                     StatusMark(attention: att, compact: true)
                 }
-                if let place = store.place(of: address) {
+                if let place = store.tree.places[address] {
                     let space = store.spaceName(place.space)
-                    let tab = place.space.tabs.count > 1 ? "" : " › " + store.tabName(place.tab, index: place.tabIndex)
+                    let tab = place.space.tabs.count > 1 ? "" : " › " + place.tabName
                     Text((space.isEmpty ? "~" : space) + tab)
                         .lineLimit(1)
                         .font(HF.ui(12)).foregroundStyle(HC.muted)

@@ -10,11 +10,9 @@ struct SpaceView: View {
     @State private var showFiles = false
     @State private var showChanges = false
 
-    private var space: SpaceRef? { store.spaces.first { $0.id == spaceID } }
-
     var body: some View {
         Group {
-            if let space {
+            if let space = store.tree.space(spaceID) {
                 content(space)
             } else {
                 ContentUnavailableView("Space closed", systemImage: "square.dashed",
@@ -34,9 +32,9 @@ struct SpaceView: View {
         let name = store.spaceName(space)
         let tab = selectedTab(space)
         VStack(spacing: 0) {
-            TabChipBar(space: space, selected: tab?.id) { id in
+            TabChipBar(space: space, selected: tab?.id) { tab in
                 withAnimation(.smooth(duration: 0.25)) {
-                    store.selectedTabBySpace[space.id] = id
+                    store.selectedTabBySpace[space.id] = tab.id
                 }
             }
             if let tab {
@@ -94,7 +92,7 @@ struct TabChipBar: View {
     @Environment(AppStore.self) private var store
     var space: SpaceRef
     var selected: String?
-    var onSelect: (String) -> Void
+    var onSelect: (TabRef) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -120,10 +118,10 @@ struct TabChipBar: View {
         let att = store.attention(ofTab: tab.id)
         let isSel = tab.id == selected
         let firstTerminal = tab.panes.lazy.compactMap(\.terminal).first
-        return Button { onSelect(tab.id) } label: {
+        return Button { onSelect(tab) } label: {
             HStack(spacing: 7) {
                 ProgramIcon(program: firstTerminal.flatMap { store.programKey(of: $0) }, size: 14)
-                Text(store.tabName(tab, index: index))
+                Text(Names.tabName(tab, index: index))
                     .font(HF.ui(14, isSel ? .semibold : .medium))
                     .foregroundStyle(isSel ? HC.fg : HC.muted)
                     .lineLimit(1)

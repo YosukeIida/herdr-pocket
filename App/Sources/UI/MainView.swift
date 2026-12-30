@@ -50,7 +50,7 @@ final class Navigator {
 
     /// A phone opens a space on the pane last looked at. iPad shows its panes side by side, as does a space without a terminal.
     func openSpace(_ id: String, in store: AppStore) {
-        if !split, let space = store.spaces.first(where: { $0.id == id }), let terminal = store.lastViewed(in: space) {
+        if !split, let space = store.tree.space(id), let terminal = store.lastViewed(in: space) {
             open(.terminal(terminal))
         } else {
             open(.space(id))
@@ -100,14 +100,15 @@ struct MainView: View {
             store.pendingOpen = nil
             nav.showNewAgent = false; nav.showSettings = false; nav.modSheet = nil
             if let opened = nav.openedTerminal,
-               let space = store.place(of: nav.terminal(shownBy: opened))?.space, store.place(of: a)?.space.id == space.id {
+               let space = store.tree.places[nav.terminal(shownBy: opened)]?.space,
+               store.tree.places[a]?.space.id == space.id {
                 nav.show(a, in: opened)
             } else if nav.openedTerminal.map(nav.terminal(shownBy:)) != a {
                 nav.open(.terminal(a))
             }
         }
         #if DEBUG
-        .task(id: store.spaces.isEmpty) { debugOpen() }
+        .task(id: store.tree.spaces.isEmpty) { debugOpen() }
         #endif
     }
 
@@ -117,14 +118,14 @@ struct MainView: View {
     /// HERDR_DEBUG_OPEN_MOD=<mod> (full sheet of a mod)
     @State private var debugOpened = false
     private func debugOpen() {
-        guard !debugOpened, !store.spaces.isEmpty else { return }
+        guard !debugOpened, !store.tree.spaces.isEmpty else { return }
         let env = ProcessInfo.processInfo.environment
         debugOpened = true
         if let target = env["HERDR_DEBUG_OPEN"], !target.isEmpty {
             if target == "settings" { nav.showSettings = true }
             else if target == "new" { nav.showNewAgent = true }
             else if store.terminals[target] != nil { nav.open(.terminal(target)) }
-            else if let s = store.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.openSpace(s.id, in: store) }
+            else if let s = store.tree.spaces.first(where: { $0.id == target || store.spaceName($0) == target }) { nav.openSpace(s.id, in: store) }
         }
         if let m = env["HERDR_DEBUG_OPEN_MOD"], let mod = ModCatalog.all().first(where: { $0.name == m }) {
             nav.modSheet = mod
@@ -213,7 +214,7 @@ struct HomeView: View {
                     }
                 }
                 if !model.spaces.isEmpty {
-                    SectionLabel(title: "Spaces", count: store.spaces.count)
+                    SectionLabel(title: "Spaces", count: store.tree.spaces.count)
                     CardList(items: model.spaces, insetSeparator: 46) { row in
                         switch row {
                         case .heading(let repo):
@@ -242,7 +243,7 @@ struct HomeView: View {
             .padding(.horizontal, 16)
         }
         #if DEBUG
-        .task(id: store.spaces.count) {
+        .task(id: store.tree.spaces.count) {
             // HERDR_DEBUG_SCROLL=mods scrolls home to the mod cards (screenshots).
             guard ProcessInfo.processInfo.environment["HERDR_DEBUG_SCROLL"] == "mods", !model.spaces.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -298,7 +299,7 @@ struct HomeModel {
             if !items.isEmpty { sections.append(Section(title: title, tint: tint, rows: items)) }
         }
         for r in rows { if let s = r.spaceID { agentsBySpace[s, default: 0] += 1 } }
-        spaces = SpaceTree.ordered(store.spaces, terminals: store.terminals, git: store.spaceGit)
+        spaces = SpaceTree.ordered(store.tree.spaces, terminals: store.terminals, git: store.spaceGit)
         others = store.otherTerminals()
     }
 }
@@ -366,7 +367,7 @@ struct TerminalRowView: View {
         HStack(spacing: 10) {
             ProgramIcon(program: store.programKey(of: record.address), size: 18)
             VStack(alignment: .leading, spacing: 1) {
-                Text(store.displayName(of: record.address)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
+                Text(store.tree.displayName(of: record)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
                 Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)

@@ -27,7 +27,7 @@ struct AgentScreen: View {
         let current = current
         let page = pages.first { $0.address == current }
         let showsChat = store.opensChat(current)
-        let place = store.place(of: current)
+        let place = store.tree.places[current]
         ZStack {
             ForEach(pages.filter { $0.address == current || store.terminals[$0.address] != nil }) {
                 AgentPageView(page: $0, shown: $0.address == current, still: keyboardLeaving)
@@ -37,15 +37,15 @@ struct AgentScreen: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if let place, place.space.tabs.count > 1 {
-                    TabChipBar(space: place.space, selected: place.tab.id) { id in
-                        guard id != place.tab.id, let tab = place.space.tabs.first(where: { $0.id == id }) else { return }
+                    TabChipBar(space: place.space, selected: place.tab.id) { tab in
+                        guard tab.id != place.tab.id else { return }
                         if let terminal = store.lastViewed(in: tab) { leave { nav.show(terminal, in: address) } }
                         else if let pane = tab.panes.first { modPane = pane }
                         else { store.toast("Empty tab") }
                     }
                 }
-                if let tab = place?.tab, tab.panes.count > 1 {
-                    PaneStrip(tab: tab, current: current) { pane in
+                if let place, place.tab.panes.count > 1 {
+                    PaneStrip(tab: place.tab, shown: place.pane.id) { pane in
                         if let terminal = pane.terminal { leave { nav.show(terminal, in: address) } } else { modPane = pane }
                     }
                 }
@@ -165,7 +165,7 @@ private struct AgentMore: View {
         // The agent process's folder: its own shell commands run in child shells, so it stays where the agent started.
         let folder = store.terminals[address]?.cwd ?? ""
         Menu("More", systemImage: "ellipsis") {
-            if let space = store.place(of: address)?.space.id {
+            if let space = store.tree.places[address]?.space.id {
                 Section {
                     Button("New agent in this space", systemImage: "plus") { nav.newAgentSpace = space; nav.showNewAgent = true }
                 }

@@ -11,6 +11,28 @@ import Testing
     private let a = SpaceTree.Checkout(top: "/a", common: "/x/.git", branch: "a")
     private let b = SpaceTree.Checkout(top: "/b", common: "/x/.git", branch: "b")
 
+    @Test func firstPaneInDocumentOrderNamesAndLocatesTheTerminal() throws {
+        let first = PaneRef(id: "p1", terminal: "t1", mod: nil, modProps: .null)
+        let second = PaneRef(id: "p2", terminal: "t2", mod: nil, modProps: .null)
+        var child = space("child", "/a"), root = space("root", "/x")
+        child.tabs = [TabRef(id: "empty", name: "", panes: []),
+                      TabRef(id: "split", name: "", panes: [first, second])]
+        root.tabs = [TabRef(id: "later", name: "Later", panes: [second])]
+        let tree = SpaceTree([child, root])
+        let place = try #require(tree.places["t2"])
+        #expect(tree.spaces == [child, root])
+        #expect(place.space.id == "child")
+        #expect(place.tab.id == "split")
+        #expect(place.tabName == "2")
+        #expect(place.pane == second)
+
+        let one = TerminalRecord(raw: ["address": "t1", "argv": ["bash"]])
+        let two = TerminalRecord(raw: ["address": "t2", "argv": ["bash"]])
+        #expect(tree.displayName(of: two) == "2")
+        #expect(tree.paneName(of: "t2", terminals: ["t1": one, "t2": two]) == "bash 2")
+        #expect(tree.paneName(of: "missing", terminals: [:]) == "missing")
+    }
+
     @Test func firstMainGetsAllChildrenInDocumentOrder() {
         let x = space("first", "/x"), y = space("second", "/x"), other = space("other", "/other")
         let one = space("one", "/a"), two = space("two", "/b")

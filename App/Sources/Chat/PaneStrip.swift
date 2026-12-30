@@ -4,13 +4,12 @@ import HerdrKit
 /// The tab's panes under the bar: each one's place in the desktop's split, its name and its status.
 struct PaneStrip: View {
     let tab: TabRef
-    let current: String
+    let shown: String
     let select: (PaneRef) -> Void
     @Environment(AppStore.self) private var store
 
     var body: some View {
         let names = Names.paneNames(tab.panes, terminals: store.terminals)
-        let shown = tab.panes.first { $0.terminal == current }?.id
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {

@@ -73,8 +73,8 @@ struct NewAgentSheet: View {
         .interactiveDismissDisabled(busy)
         .presentationDragIndicator(.visible)
         .onAppear {
-            if let s = initialSpace ?? store.selectedSpaceID, store.spaces.contains(where: { $0.id == s }) { target = .space(s) }
-            else if let s = store.spaces.first { target = .space(s.id) }
+            if let s = initialSpace ?? store.selectedSpaceID, store.tree.spaces.contains(where: { $0.id == s }) { target = .space(s) }
+            else if let s = store.tree.spaces.first { target = .space(s.id) }
         }
     }
 
@@ -128,7 +128,7 @@ struct NewAgentSheet: View {
 
     private var whereSection: some View {
         VStack(spacing: 0) {
-            ForEach(store.spaces) { s in
+            ForEach(store.tree.spaces) { s in
                 let name = store.spaceName(s)
                 Button { target = .space(s.id) } label: {
                     HStack(spacing: 12) {

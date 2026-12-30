@@ -1,6 +1,53 @@
 import Foundation
 
-public enum SpaceTree {
+public struct SpaceTree: Sendable {
+    public struct Place: Sendable {
+        public let space: SpaceRef
+        let tabIndex: Int
+        let paneIndex: Int
+
+        public var tab: TabRef { space.tabs[tabIndex] }
+        public var pane: PaneRef { tab.panes[paneIndex] }
+        public var tabName: String { Names.tabName(tab, index: tabIndex) }
+    }
+
+    public let spaces: [SpaceRef]
+    public let places: [String: Place]
+
+    public init(_ spaces: [SpaceRef]) {
+        self.spaces = spaces
+        var places: [String: Place] = [:]
+        for space in spaces {
+            for (i, tab) in space.tabs.enumerated() {
+                for (j, pane) in tab.panes.enumerated() {
+                    if let address = pane.terminal, places[address] == nil {
+                        places[address] = Place(space: space, tabIndex: i, paneIndex: j)
+                    }
+                }
+            }
+        }
+        self.places = places
+    }
+
+    public func space(_ id: String) -> SpaceRef? {
+        spaces.first { $0.id == id }
+    }
+
+    public func displayName(of terminal: TerminalRecord) -> String {
+        if terminal.parent != nil { return Names.subAgentName(terminal) }
+        let place = places[terminal.address]
+        if place == nil, let name = terminal.name, !name.isEmpty { return name }
+        return Names.agentLabel(title: terminal.title, program: Programs.identify(terminal),
+                                tab: place?.tab, tabIndex: place?.tabIndex ?? 0)
+    }
+
+    public func paneName(of address: String, terminals: [String: TerminalRecord]) -> String {
+        if let place = places[address], place.tab.panes.count > 1 {
+            return Names.paneNames(place.tab.panes, terminals: terminals)[place.paneIndex]
+        }
+        return terminals[address].map(displayName) ?? address
+    }
+
     public struct Checkout: Decodable, Equatable, Sendable {
         public let top: String
         public let common: String

@@ -73,7 +73,7 @@ extension AppStore {
         }
 
         func pane(_ t: String, _ rect: PaneRect = .whole) -> PaneRef { PaneRef(id: "p" + t, terminal: t, mod: nil, modProps: .null, rect: rect) }
-        spaces = [
+        var spaces = [
             SpaceRef(id: qd, name: "", folder: "\(h)/webapp", tabs: [
                 TabRef(id: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", name: "Global time slider", panes: [
                     pane("t14", PaneRect(x: 0, y: 0, width: 0.5, height: 1)),
@@ -108,6 +108,7 @@ extension AppStore {
                 docs: .init(top: docs, common: "\(h)/manual/.bare", branch: "Guides"),
             ]
         }
+        tree = SpaceTree(spaces)
         hello = HelloInfo(coreID: "c0ffee42deadbeef", coreName: "my-box", version: "0.1.14", methods: [])
         home = "/home/dev"
         if machines.isEmpty { machines = [MachineConfig(label: "my-box", host: "my-box.local", user: "dev")] }
