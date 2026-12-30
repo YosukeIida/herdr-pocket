@@ -1,10 +1,10 @@
 ---
 id: TASK-21
 title: '全画面: チャットのデザインに揃える'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T06:48:26Z'
-updated_date: '2026-12-30T07:15:35Z'
+updated_date: '2026-12-30T18:28:29Z'
 labels:
   - unit:design-unify
 dependencies:
@@ -23,9 +23,9 @@ ordinal: 21000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 シートの枠と閉じ方が全画面で同じ
-- [ ] #2 行の部品が1つになっている
-- [ ] #3 ownerの4つの決定どおりになっている
+- [x] #1 シートの枠と閉じ方が全画面で同じ
+- [x] #2 行の部品が1つになっている
+- [x] #3 ownerの4つの決定どおりになっている
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -34,4 +34,6 @@ ordinal: 21000
 3つのPRに分ける: シートの枠と行 → New agentと接続のフォーム → 端末の入力欄とホーム．1つ目をCodexが実装中
 
 3つとも実装済み（sheets，forms，home-look）．Claudeがシミュレータで検証中．次は指摘を直し，順にPRとmerge
+
+PR #33，#34，#35をmergeした．検証はiPhone 17のシミュレータ．実機とVoiceOverは未確認
 <!-- SECTION:NOTES:END -->
