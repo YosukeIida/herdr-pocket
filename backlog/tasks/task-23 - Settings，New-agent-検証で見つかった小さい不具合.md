@@ -1,9 +1,10 @@
 ---
 id: TASK-23
 title: 'Settings，New agent: 検証で見つかった小さい不具合'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T18:28:29Z'
+updated_date: '2026-12-30T23:28:51Z'
 labels:
   - unit:ui-leftovers
 dependencies: []
