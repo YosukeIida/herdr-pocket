@@ -209,6 +209,7 @@ final class TerminalController: NSObject, TerminalViewDelegate {
         #if DEBUG
         if AppStore.isDemo {
             feed(Data(DemoData.screen(for: address, record: rec)))
+            viewport.term.getTerminal().setCursorStyle(.steadyBlock)
             phase = .live
             return
         }
