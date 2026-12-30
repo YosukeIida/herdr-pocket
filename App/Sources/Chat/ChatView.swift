@@ -1285,20 +1285,7 @@ private struct ModeSheet: View {
     private func row(_ m: PermissionMode) -> some View {
         let refused = refusal(m)
         return Button { dismiss(); choose(m) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: m.symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(m.title).font(HF.ui(17, .medium))
-                    Text(refused?.reason ?? m.detail).font(HF.ui(14)).foregroundStyle(HC.muted)
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                if m == mode { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
-            }
-            .foregroundStyle(HC.fg)
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: 72)
-            .contentShape(.rect)
+            SheetRowLabel(title: m.title, subtitle: refused?.reason ?? m.detail, symbol: m.symbol, accessory: .choice(m == mode))
         }
         .buttonStyle(.plain)
         .disabled(refused != nil)
@@ -1350,18 +1337,8 @@ private struct PickerSheet: View {
         let current = name.hasSuffix(" (current)")
         let title = current ? String(name.dropLast(" (current)".count)) : name
         return Button { choose(option.key) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(HF.ui(17, .medium)).foregroundStyle(title == "Yes, continue anyway" ? HC.blocked : HC.fg)
-                    if parts.count > 1 { Text(parts[1]).font(HF.ui(14)).foregroundStyle(HC.muted) }
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                if current { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: parts.count > 1 ? 72 : 52)
-            .contentShape(.rect)
+            SheetRowLabel(title: title, subtitle: parts.count > 1 ? parts[1] : nil,
+                          titleColor: title == "Yes, continue anyway" ? HC.blocked : HC.fg, accessory: .choice(current))
         }
         .buttonStyle(.plain)
         .disabled(sent)
@@ -1509,18 +1486,7 @@ private struct ModelSheet: View {
 
     private func row(_ title: String, detail: String, on: Bool, id: String, _ action: @escaping () -> Void) -> some View {
         Button { dismiss(); if !on { action() } } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
-                    if !detail.isEmpty { Text(detail).font(HF.ui(14)).foregroundStyle(HC.muted) }
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                if on { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: detail.isEmpty ? 52 : 72)
-            .contentShape(.rect)
+            SheetRowLabel(title: title, subtitle: detail.isEmpty ? nil : detail, accessory: .choice(on))
         }
         .buttonStyle(.plain)
         .disabled(blocked || pending)
@@ -1531,15 +1497,7 @@ private struct ModelSheet: View {
 
     private func link(_ title: String, value: String?, to target: Page) -> some View {
         NavigationLink(value: target) {
-            HStack(spacing: 12) {
-                Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
-                Spacer(minLength: 0)
-                if let value { Text(value).font(HF.ui(16)).foregroundStyle(HC.muted) }
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: 52)
-            .contentShape(.rect)
+            SheetRowLabel(title: title, accessory: .link(value))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("link-\(title)")

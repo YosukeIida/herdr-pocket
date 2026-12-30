@@ -361,6 +361,47 @@ struct SheetDivider: View {
     var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
 }
 
+struct SheetRowLabel: View {
+    enum Accessory {
+        case choice(Bool)
+        case link(String?)
+    }
+
+    let title: String
+    var subtitle: String?
+    var symbol: String?
+    var titleColor = HC.fg
+    let accessory: Accessory
+
+    var body: some View {
+        let hasIconAndDetail = symbol != nil && subtitle != nil
+        HStack(spacing: hasIconAndDetail ? 14 : 12) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
+            }
+            VStack(alignment: .leading, spacing: hasIconAndDetail ? 2 : 4) {
+                Text(title).font(HF.ui(17, .medium)).foregroundStyle(titleColor)
+                if let subtitle { Text(subtitle).font(HF.ui(14)).foregroundStyle(HC.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            switch accessory {
+            case .choice(let selected):
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent)
+                }
+            case .link(let value):
+                if let value { Text(value).font(HF.ui(16)).foregroundStyle(HC.muted) }
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
+            }
+        }
+        .foregroundStyle(HC.fg)
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .frame(minHeight: subtitle == nil ? 52 : 72)
+        .contentShape(.rect)
+    }
+}
+
 struct SheetFrame<Content: View>: View {
     let title: String
     var close = SheetClose()

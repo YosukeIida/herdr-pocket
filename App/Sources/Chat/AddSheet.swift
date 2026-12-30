@@ -97,16 +97,7 @@ struct AddSheet: View {
 
     private func row(_ title: String, symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 26)
-                Text(title).font(HF.ui(17, .medium))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(HC.dim)
-            }
-            .foregroundStyle(HC.fg)
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: 52)
-            .contentShape(.rect)
+            SheetRowLabel(title: title, symbol: symbol, accessory: .link(nil))
         }
         .buttonStyle(.plain)
     }
