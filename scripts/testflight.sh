@@ -9,7 +9,7 @@ tag="v$version+$build"
 [ -z "$(git tag -l "$tag")" ] || { echo "$tag was already uploaded; commit or bump MARKETING_VERSION in project.yml" >&2; exit 1; }
 
 asc="${HERDR_POCKET_ASC:-$HOME/.config/herdr-pocket/asc/env}"
-[ -r "$asc" ] || { echo "no App Store Connect API key settings at $asc (see README, TestFlight)" >&2; exit 1; }
+[ -r "$asc" ] || { echo "no App Store Connect API key settings at $asc (see docs/development.md, TestFlight)" >&2; exit 1; }
 . "$asc"
 auth="-allowProvisioningUpdates -authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
 

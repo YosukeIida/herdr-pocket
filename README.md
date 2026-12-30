@@ -1,162 +1,168 @@
-# herdr-pocket
+<p align="center"><img src="docs/images/icon.png" width="112" height="112" alt=""></p>
 
-A fork of [zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios) that adds file preview; working rules are in `AGENTS.md`.
+<h1 align="center">Herdr Pocket</h1>
 
-A native iPhone and iPad client for [herdr](https://herdr.dev). See which of your coding agents need you, read and answer them, and open their live terminals. It connects over plain SSH to the `herdr-core` already running on your machine.
-
-<p>
-<img src="docs/demo.gif" width="300" alt="Demo: agents by attention, an agent's Chat, a space, starting an agent, and a 'needs you' notification" />
-<img src="docs/screenshots/notification.png" width="300" alt="A time-sensitive notification: OAuth needs you, with the agent's question and options" />
-</p>
-<p><a href="docs/demo.mp4">Full demo video (MP4, 53 s)</a> · demo data, recorded in the iOS simulator</p>
-
-<p>
-<img src="docs/screenshots/home-dark.png" width="240" alt="Home: agents grouped by Needs you, Working and Idle, then spaces" />
-<img src="docs/screenshots/chat-dark.png" width="240" alt="Chat: an agent's conversation as native messages, with folded work and a table" />
-<img src="docs/screenshots/new-dark.png" width="240" alt="New agent: pick a program, a space and an optional first task" />
-</p>
-<p>
-<img src="docs/screenshots/home-light.png" width="240" alt="Home in light mode" />
-<img src="docs/screenshots/chat-light.png" width="240" alt="Chat in light mode" />
+<p align="center">
+  A native iPhone and iPad app (SwiftUI) for <a href="https://herdr.dev">herdr</a>, the desktop terminal app and daemon (<code>herdr-core</code>) that runs coding agents such as Claude Code and Codex. Connect to your machine's <code>herdr-core</code> over SSH to check running agents, reply to them, and operate terminals.
 </p>
 
-## What it does
+<p align="center">
+  Build and install from source with Xcode; there is no App Store or public TestFlight distribution. Herdr Pocket is an unofficial app, forked from <a href="https://github.com/zzulanas/herdr-ios">zzulanas/herdr-ios</a> and not affiliated with the herdr project.
+</p>
 
-- **Agents, sorted by who needs you.** Every agent on the machine is grouped as Needs you, Working, Done or Idle, using herdr's own status words and "done while you weren't looking" rule. Sub-agents nest under their parent.
-- **Spaces and tabs.** The same spaces, tabs and panes as the desktop app, read live from the core's `herdr-app` layout document. Changes you make on one screen show up on the other.
-- **Chat** (Claude Code and Codex). An agent's conversation as native messages instead of a terminal:
-  - prompts appear as bubbles, replies as formatted text with tables;
-  - finished turns fold behind "Edited 2 files, ran 3 commands (1 failed) · 5m 18s";
-  - a ring in the header shows how full the context window is, and the box shows the model and effort (for Claude Code, tap it to switch);
-  - `+` attaches photos, and Paste in the text box attaches images from the clipboard: they are written to the project's `.herdr-pocket/attachments/` folder and sent as paths;
-  - for Claude Code, a button in the box shows the permission mode and opens a sheet to pick another;
-  - each tool call is one tappable line;
-  - a blocked agent's dialog becomes buttons.
-- **Files.** Browse the project (git repository) of the terminal on screen, or its current directory outside git, not the folder the space was created with, and search it by file name or by contents (in a git repository, .gitignore applies), and open PDFs, Word, Excel and PowerPoint documents, images (including HEIC) and text in Quick Look, on the phone; Markdown is rendered as formatted text. HTML and SVG open at phone width, with scripts on and network loads allowed, so pages that draw with JavaScript from a CDN show. An agent page opens Files and Changes at the agent's project root (its git repository). Files up to 256 MiB are read in chunks.
-- **Changes.** A space's uncommitted git changes, and each file's diff coloured by line, from the box's git (read-only).
-- **Terminal.** The real terminal (SwiftTerm), mirroring the desktop size by default with pinch-to-zoom. A "Fit to phone" toggle resizes it to the phone instead. A glass key bar adds esc, ctrl, arrows and ^C, and a compose box sends whole prompts.
-- **New agents.** Start Claude Code, Codex, a shell or any program from herdr's list, in an existing space or a new folder, with an optional first task.
-- **Notifications.** Get "OAuth needs you" (with the agent's question and options) or "Refactor finished", even when the app is closed; tap to open that agent. Your machine sends them straight to Apple, with no relay in between.
-- **Mods.** Your own herdr mods run on the phone. A small JavaScriptCore host implements the `herdr`, `gpui-kit` and `gpui-base` APIs they use and draws their element trees in SwiftUI. Their `exec` calls run on the box, except `open` and clipboard writes (`pbcopy`), which the phone handles itself.
-- **herdr's look.** It uses the Graphite and Paper themes, Geist and JetBrains Mono, and herdr's status marks, with iOS 26 Liquid Glass on the chrome only.
+<p align="center">
+  <a href="#installation"><strong>Build with Xcode</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#security">Security</a> ·
+  <a href="docs/development.md">Development</a> ·
+  <a href="README.ja.md">Japanese</a>
+</p>
 
-## How it connects
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-26%2B-blue" alt="iOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue" alt="Apache-2.0"></a>
+</p>
 
-The app opens an SSH exec channel to your machine and runs `herdr-core connect`. That's the same framed JSON-RPC stream the desktop app uses for remote machines (`ssh box hc connect`). Nothing else needs to be installed on the machine, and no server or relay is involved.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+    <img src="docs/images/home-light.webp" width="270" alt="Herdr Pocket Home screen listing agents grouped by Needs you, Working, and Idle, followed by Spaces">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp">
+    <img src="docs/images/chat-light.webp" width="270" alt="Herdr Pocket Chat screen showing formatted agent responses, a table, collapsed work summaries, and a context window indicator">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/permission-dark.webp">
+    <img src="docs/images/permission-light.webp" width="270" alt="Herdr Pocket permission prompt displaying a confirmation question with numbered action buttons">
+  </picture>
+</p>
 
-- **Pairing:** on the box, run `scripts/pair.sh` (it needs qrencode, or nix to fetch it). It makes an SSH key for the phone, authorizes it in `~/.ssh/authorized_keys` for `herdr-core connect` only (`restrict,command=…`), and shows a QR code with the key, the box's address and its host key; scan it in the app (or paste the code). The host key is pinned from the code, so there is no fingerprint to compare, and nothing listens or keeps running on the box. Remove a phone by deleting its line.
-- **Login without pairing:** the app generates an Ed25519 key in the Keychain. Add its public key to the box's `~/.ssh/authorized_keys`; onboarding shows a copyable one-liner. A password or a pasted private key also works.
-- **Host key:** on first connect the app stops before logging in and shows the box's host key fingerprint; it is pinned in the Keychain once you approve it. Pairing skips this: the code carries the host key, and a code never replaces a key already pinned.
-- **Network:** the box has to be reachable from the phone, for example over Tailscale.
-- **Chat:** reads Claude Code's transcript on the box with a short read-only `python3` script, run through the core's `machine.exec`. It finds the session from the terminal's process tree via `~/.claude/sessions`. It reads the last 16 MiB of the transcript but sends the phone only the last 150 entries, then new bytes; "Show earlier messages" fetches the 150 before those. On iPad, space cards show the last turns too. For Codex it reads the rollout the terminal's processes have open; a Codex on the shared app-server has none open, so its thread is looked up by the terminal title (the thread name) and folder in Codex's state database. A new Codex has no rollout until the first message.
-- **Opening Chat** never attaches to the terminal, so it doesn't resize anything on your desktop.
+## Features
 
-## Notifications
+Herdr Pocket is built with SwiftUI and supports both light and dark appearance.
 
-iOS closes the app's SSH connection in the background, so the phone can't see an agent start waiting. Your machine sends the notification instead:
-- **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key. It never starts a stopped herdr-core; it waits until the core runs again. Nothing restarts the notifier itself if it stops: Settings → Notifications then shows it as not running, and Set up starts it again.
-- **Your phone's address:** the app hands its push token to the machine over the open connection, in `~/.config/herdr-ios/devices/`.
+### Home
 
-Setup needs a paid Apple Developer account:
-1. Create an APNs key at developer.apple.com → Certificates, IDs & Profiles → Keys, with Apple Push Notifications service enabled.
-2. Install the notifier, either from the app (Settings → Notifications → Set up on <machine>, then choose the `.p8`) or from your Mac:
-   ```sh
-   scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>
-   ```
-3. Open Herdr Pocket while connected and allow notifications. Settings → Notifications → Send a test.
+Agents are organized by status into **Needs you** (waiting for a reply or in an error state), **Working**, **Done** (finished and not yet viewed), and **Idle**, with empty sections hidden and sub-agents nested under their parent. Below the agent list, **Spaces** displays the same spaces as the herdr desktop app and groups Git worktrees under their original checkout. Row tags on the right, such as `t14`, identify herdr terminal numbers.
 
-The key stays on your machine in `~/.config/herdr-ios`, readable only by you. Sub-agents and plain shells don't notify, and you can tune what does in `~/.config/herdr-ios/notify.json` (`{"on": ["blocked", "done"]}`).
+### Chat
 
-## Build and run
+Follow agent conversations as formatted messages with tables rather than raw terminal output. Completed work collapses into a single summary line (such as `Edited 2 files, ran 3 commands · 5m 18s`) that expands when tapped, and a ring in the header indicates context window usage when available. Opening Chat does not connect to the terminal, so the desktop terminal size stays unchanged.
 
-Requirements:
-- **Mac:** macOS with Xcode 26.2+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
-- **Phone:** iOS 26.
-- **Optional:** [bun](https://bun.sh), to bundle your mods.
-- **Your machine:** herdr-core 0.1.11+, reachable over SSH; python3 for Chat and Files.
+- **Supported agents**: Claude Code, Codex, OpenCode, Antigravity, and omp. Other programs are used through Terminal.
+- **Session controls**: Change permission mode, model, and effort directly from the app for Claude Code and Codex.
+- **Slash commands**: Type `/` in the input field to get command and skill suggestions for any of the 5 supported agents.
+- **Attachments**: Attach photos, camera captures, or files, or paste images from the clipboard (up to 20 MB per item). Files are saved to `.herdr-pocket/attachments/` in the machine's working directory and their paths are passed to the agent.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/slash-dark.webp">
+    <img src="docs/images/slash-light.webp" width="400" alt="Slash command and skill autocomplete list above the Chat input bar with model and effort controls">
+  </picture>
+</p>
+
+### Permission prompts
+
+When an agent requests confirmation, the question and choices appear as buttons. Confirmations that cannot be parsed as numbered options can be answered in Terminal.
+
+### New agent
+
+Choose Claude Code, Codex, Shell, or another supported agent and start it in a space or a new folder, with an optional initial prompt (except for Shell).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/new-dark.webp">
+    <img src="docs/images/new-light.webp" width="400" alt="Herdr Pocket New agent screen for choosing a program, space or folder, and optional initial task">
+  </picture>
+</p>
+
+### Terminal, Files, and Changes
+
+**Terminal** shows the live terminal and lets you operate it directly. It opens at the desktop terminal's dimensions; pinch to zoom, or select **Fit to phone** to match the iPhone screen width. An accessory bar above the keyboard provides `esc`, `tab`, `⇧tab`, `ctrl`, `alt`, arrow keys, and `^C`.
+
+**Files** lets you browse the agent's project directory and search by filename or contents. It opens PDF, Word, Excel, PowerPoint, images, and text files, and renders Markdown with formatting, up to 256 MiB.
+
+**Changes** displays uncommitted Git changes as color-coded, per-file diffs (read-only).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.webp">
+    <img src="docs/images/terminal-light.webp" width="270" alt="Herdr Pocket Terminal screen displaying live shell output with an accessory bar of terminal keys above the keyboard">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/files-dark.webp">
+    <img src="docs/images/files-light.webp" width="270" alt="Herdr Pocket Files screen listing project folders and files with a search bar">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/changes-dark.webp">
+    <img src="docs/images/changes-light.webp" width="270" alt="Herdr Pocket Changes screen displaying a color-coded Git diff for a modified file">
+  </picture>
+</p>
+
+### Notifications
+
+When an agent waits for a reply or finishes a task, a notification arrives even while the app is closed, and tapping it opens that agent. Notifications are sent directly from your machine to Apple (APNs) with no relay server in between. Replying directly from a notification is not supported.
+
+### Mods
+
+Custom mods written for the herdr desktop app can be bundled at build time to run on iPhone, with partial API support.
+
+## Installation
+
+### Requirements
+
+- **Mac**: Xcode 26.2 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- **iPhone or iPad**: iOS 26 or later
+- **Target machine (macOS or Linux)**: `herdr-core` 0.1.11 or later, an SSH server, and Python 3 (used by Chat, Files, and Changes). The machine must be reachable from your iPhone; to connect from outside your network, use a VPN such as Tailscale.
+
+### 1. Build
 
 ```sh
 git clone https://github.com/YosukeIida/herdr-pocket && cd herdr-pocket
-cp Config/Local.example.xcconfig Config/Local.xcconfig   # your team id and bundle id
+cp Config/Local.example.xcconfig Config/Local.xcconfig
 xcodegen generate
-open Herdr.xcodeproj                                     # run the Herdr scheme
+open Herdr.xcodeproj
 ```
 
-Command-line builds need `-skipPackagePluginValidation` (SwiftTerm ships a build plugin) and Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`; SwiftTerm has Metal shaders). For the simulator, sign ad hoc so the Keychain works:
+Set your Team ID and bundle ID in `Config/Local.xcconfig`, then run the `Herdr` scheme on your iPhone in Xcode. With a free Apple account, uncomment the `HERDR_ENTITLEMENTS` line in the same file; notifications are unavailable in this configuration.
 
-```sh
-xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=iOS Simulator,name=iPhone 18 Pro" \
-  -skipPackagePluginValidation CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-```
+### 2. Pairing
 
-The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresses, connect to the Mac's Tailscale IP rather than 127.0.0.1.
+Run `scripts/pair.sh` from this repository on the target machine to generate a QR code (requires `qrencode` or `nix`). In the app, go to **Add machine → Scan pairing code** to scan the QR code, or paste the code directly. The code grants access to the machine, so read [Security](#security) first.
 
-### TestFlight
+If you prefer not to use pairing, add the public key displayed in the app to `~/.ssh/authorized_keys`, or log in with a password or an existing SSH key. On the first connection, verify the host key fingerprint before proceeding.
 
-`scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
+### 3. Notifications (optional)
 
-It signs and uploads with an App Store Connect API key, not the account signed in to Xcode, so it needs no Xcode login. In App Store Connect, open Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the Admin role, and download its `.p8` (it can be downloaded only once). Keep it outside the repo, readable only by you, and write where it is to `~/.config/herdr-pocket/asc/env` (another file can be named with `HERDR_POCKET_ASC`):
+Notifications require an APNs key (`.p8`) created with a paid Apple Developer account. In the app, go to **Settings → Notifications → Set up on** `<machine>` and select the key to install a small notification program on the target machine.
 
-```sh
-ASC_KEY_PATH="$HOME/.config/herdr-pocket/asc/AuthKey_<key id>.p8"
-ASC_KEY_ID=<key id>
-ASC_ISSUER_ID=<issuer id shown above the key list>
-```
+## Security
 
-### Your mods
+> [!WARNING]
+> The pairing QR code contains an SSH private key. Anyone who obtains the code can execute commands on the target machine. Do not show it to others. To revoke access, remove that line from `~/.ssh/authorized_keys`.
 
-List the mods to bundle in `Config/mods.txt`, one per line. Each line has the folder name in `~/.config/herdr-app/mods`, plus the block id it uses in the desktop layout if that differs from the name:
+- The pairing key can only invoke `herdr-core connect`; however, `herdr-core` allows running commands and operating terminals.
+- Connections use direct SSH between your iPhone and the target machine with no relay server. Keys and host keys are stored in the iPhone Keychain.
+- Notification text may include project names and agent questions, and passes through Apple's APNs.
+- HTML file previews allow scripts and network loading.
 
-```
-linear
-prs
-my-drawer drawer
-```
+## Limitations
 
-The pre-build step bundles them with bun into `App/Resources/Mods`. That folder is gitignored, so each person ships their own mods. Machine-specific tweaks to a mod's `exec` go in `Config/host-local.js`, also gitignored:
+- Herdr Pocket is an early-stage application.
+- If two Codex conversations in the same folder share the same name, Chat may mix them up.
+- Other machines added to `herdr-core` via `hc machine add` are not visible; register each machine individually in the app.
 
-```js
-herdrIOS.onExec((cmd, args, on) => ({ cmd, args }))
-```
+## Development
 
-## Layout
+For developer documentation, see [docs/development.md](docs/development.md).
 
-```
-Packages/HerdrKit     protocol and model (SwiftPM, platform-independent, unit-tested)
-  HerdrClient         framing, JSON-RPC, terminal streams with credit, events
-  Layout / Names      the herdr-app layout doc: parse and edit, keeping unknown fields
-  herdr-probe         macOS CLI that speaks the protocol over `ssh <host>`
-App/Sources
-  Net                 Citadel SSH transport, Keychain key store, host-key pinning
-  Store               AppStore: connection, live terminals and layout, attention, actions
-  UI                  SwiftUI screens, theme, terminal (SwiftTerm)
-  Chat                transcript reader and Chat view
-  Mods                JavaScriptCore mod host and SwiftUI renderer
-  Notify              notification permission, device token hand-off to the box
-App/Resources/Notify  herdr-notify and its service setup, both run on the box
-scripts/              mod bundling, a headless mod test, pairing, notifier install
-```
+## Acknowledgments
 
-Tests:
-- **Protocol, model and repo conventions:** `cd Packages/HerdrKit && swift test`.
-- **UI:** the `HerdrUITests` target. `HerdrUITests` drives a real box in watch-only mode; each test's doc comment names the settings it needs, passed to the test runner with the `TEST_RUNNER_` prefix (e.g. `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`). `ChatDemoTests`, `DemoExploreTests` and `HerdrUITests/testDemoTour` use demo data and need no box.
-- **Demo data:** `HERDR_DEMO=1` launches with fake data, which is how these screenshots were made.
-
-## Status
-
-This is early. It's tested against herdr-core 0.1.14 on a real Linux machine. Known gaps:
-- Codex chat on the shared app-server matches its thread by name and folder; two threads with the same name in the same folder can be confused.
-- Replying straight from a notification (Yes/No) isn't built yet; tapping opens the agent.
-- Machines added inside herdr-core (`hc machine add`) aren't browsable yet.
-
-## Credits
-
-- [herdr](https://herdr.dev) and [herdr-app](https://github.com/herdrdev/herdr-app) by [ogulcancelik](https://github.com/ogulcancelik); this app's icon, themes and program icons come from herdr-app.
-- The Chat view was inspired by [Heeler](https://github.com/ZingerLittleBee/Heeler).
-- See [NOTICE](NOTICE) for third-party licenses.
-
-Not affiliated with or endorsed by the herdr project.
+- Forked from [zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios) by Zach Zulanas (`zzulanas`).
+- Icons, themes, and program icons originate from [herdr](https://herdr.dev) and [herdr-app](https://github.com/herdrdev/herdr-app).
+- The Chat interface drew inspiration from [Heeler](https://github.com/ZingerLittleBee/Heeler).
 
 ## License
 
-[Apache-2.0](LICENSE)
+Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for third-party licenses.

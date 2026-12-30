@@ -1,152 +1,168 @@
-# herdr-pocket
+<p align="center"><img src="docs/images/icon.png" width="112" height="112" alt=""></p>
 
-この文書は `README.md` の日本語訳である．内容が食い違うときは英語版に従う．
+<h1 align="center">Herdr Pocket</h1>
 
-[zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios) の fork であり，ファイルのプレビューを追加している．作業の規則は `AGENTS.md` にある．
-
-[herdr](https://herdr.dev) のネイティブの iPhone・iPad クライアントである．どの coding agent が user の対応を待っているかを確認し，その agent の発言を読んで答え，稼働中の terminal を開ける．接続は素の SSH で行い，相手は user のマシンですでに動いている `herdr-core` である．
-
-<p>
-<img src="docs/demo.gif" width="300" alt="Demo: agents by attention, an agent's Chat, a space, starting an agent, and a 'needs you' notification" />
-<img src="docs/screenshots/notification.png" width="300" alt="A time-sensitive notification: OAuth needs you, with the agent's question and options" />
-</p>
-<p><a href="docs/demo.mp4">デモ動画の全編（MP4，53秒）</a> · デモデータを iOS シミュレータで録画したもの</p>
-
-<p>
-<img src="docs/screenshots/home-dark.png" width="240" alt="Home: agents grouped by Needs you, Working and Idle, then spaces" />
-<img src="docs/screenshots/chat-dark.png" width="240" alt="Chat: an agent's conversation as native messages, with folded work and a table" />
-<img src="docs/screenshots/new-dark.png" width="240" alt="New agent: pick a program, a space and an optional first task" />
-</p>
-<p>
-<img src="docs/screenshots/home-light.png" width="240" alt="Home in light mode" />
-<img src="docs/screenshots/chat-light.png" width="240" alt="Chat in light mode" />
+<p align="center">
+  <a href="https://herdr.dev">herdr</a>は，Claude CodeやCodexなどのコーディングエージェントを動かすデスクトップ端末アプリおよびデーモン（<code>herdr-core</code>）です．Herdr Pocketは，自分のマシンの<code>herdr-core</code>にSSHで接続し，稼働中のエージェントの状態確認，返答，端末操作を行えるiPhone・iPad向けネイティブアプリ（SwiftUI）です．
 </p>
 
-## 機能
+<p align="center">
+  Xcodeでソースからビルドして導入します（App Storeや公開TestFlightでの一般配布はありません）．<a href="https://github.com/zzulanas/herdr-ios">zzulanas/herdr-ios</a>をフォークした非公式のアプリで，herdrプロジェクトとは提携していません．
+</p>
 
-- **agent を，対応を待っている順に並べる．** マシン上のすべての agent を Needs you，Working，Done，Idle に分ける．分類には herdr 自身の状態の語と，「見ていないあいだに終わった」の判定規則を使う．sub-agent は親の agent の下に入れ子で表示する．
-- **space と tab．** デスクトップアプリと同じ space，tab，pane を，herdr-core の `herdr-app` レイアウト文書から逐次読み込む．一方の画面で加えた変更は，もう一方の画面にも反映される．
-- **Chat**（Claude Code と Codex）．agent の会話を，terminal ではなくネイティブのメッセージとして表示する．
-  - プロンプトは吹き出しで，返答は表を含む整形済みのテキストで表示する．
-  - 終わったターンは「Edited 2 files, ran 3 commands (1 failed) · 5m 18s」の下に折りたたむ．
-  - ヘッダーの円はコンテキストの使用率を示し，入力欄はモデルとeffortを示す（Claude Codeでは，タップで切り替えられる）．
-  - `+` で写真を，入力欄の「ペースト」でクリップボードの画像を添付する．画像はprojectの `.herdr-pocket/attachments/` に書き込み，パスとして送る．
-  - Claude Codeでは，入力欄のボタンが権限モードを示し，タップすると一覧から選べる．
-  - 各ツール呼び出しは，タップできる1行で表示する．
-  - ブロックされた agent のダイアログはボタンになる．
-- **Files．** 画面に出ている端末の project（git の repo．git の外では端末の現在のディレクトリ．space を作ったときのフォルダではない）を閲覧し，ファイル名または中身で検索し（git の repo の中では .gitignore に従う），PDF，Word・Excel・PowerPoint の文書，画像（HEIC を含む），テキストを iPhone 上の Quick Look で開く．Markdown は整形して表示する．HTML と SVG は画面の幅で表示する．スクリプトとネットワークの読み込みを許可しているため，CDN の JavaScript で描く page も表示される．agent の画面からは，agent の project の root（git の repo）で Files と Changes を開く．256 MiB までのファイルを分割して読む．
-- **Changes．** space の git の未 commit の変更を一覧にし，ファイルごとの diff を色分けして表示する．git はマシン上で読み取り専用で実行する．
-- **Terminal．** 本物の terminal（SwiftTerm）である．既定ではデスクトップと同じサイズを映し，ピンチでズームできる．「Fit to phone」のトグルを使うと，代わりに iPhone の画面に合わせてサイズを変える．ガラス調のキーバーが esc，ctrl，矢印キー，^C を加え，入力欄からプロンプト全体を送れる．
-- **新しい agent．** Claude Code，Codex，shell，または herdr の一覧にある任意のプログラムを起動する．起動先は既存の space か新しいフォルダで，最初のタスクを任意で指定できる．
-- **通知．** 「OAuth needs you」（agent の質問と選択肢を含む）や「Refactor finished」を，アプリを閉じていても受け取れる．タップするとその agent を開く．通知は user のマシンから Apple へ直接送られ，間に relay は入らない．
-- **mod．** user 自身の herdr の mod が iPhone 上で動く．小さな JavaScriptCore のホストが，mod の使う `herdr`，`gpui-kit`，`gpui-base` の API を実装し，mod の要素ツリーを SwiftUI で描画する．mod の `exec` 呼び出しはマシン上で実行する．ただし `open` とクリップボードへの書き込み（`pbcopy`）は iPhone 側で処理する．
-- **herdr の外観．** Graphite と Paper のテーマ，Geist と JetBrains Mono のフォント，herdr の状態マークを使う．iOS 26の Liquid Glass はクローム（画面の枠部分）にだけ使う．
+<p align="center">
+  <a href="#インストール"><strong>Xcodeでビルド</strong></a> ·
+  <a href="#主な機能">主な機能</a> ·
+  <a href="#安全性">安全性</a> ·
+  <a href="docs/development.ja.md">開発</a> ·
+  <a href="README.md">English</a>
+</p>
 
-## 接続の仕組み
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-26%2B-blue" alt="iOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue" alt="Apache-2.0"></a>
+</p>
 
-アプリは user のマシンに SSH の exec チャネルを開き，`herdr-core connect` を実行する．これは，デスクトップアプリがリモートのマシンに使うのと同じ，フレーム化された JSON-RPC のストリームである（`ssh box hc connect`）．マシンに追加でインストールするものはなく，サーバも relay も介さない．
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+    <img src="docs/images/home-light.webp" width="270" alt="Needs you，Working，Idleごとにエージェントを分類し，下部にSpacesを表示するHerdr PocketのHome画面">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp">
+    <img src="docs/images/chat-light.webp" width="270" alt="表や書式付きの返答，折り畳まれた作業サマリー，ヘッダーのコンテキストウィンドウ使用量を表示するChat画面">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/permission-dark.webp">
+    <img src="docs/images/permission-light.webp" width="270" alt="質問と番号付きの選択ボタンを表示する許可の確認画面">
+  </picture>
+</p>
 
-- **ペアリング:** マシンで`scripts/pair.sh`を実行する（qrencodeか，それを取得するためのnixが必要）．スクリプトはiPhone用のSSHの鍵を作り，`herdr-core connect`だけに使える鍵として`~/.ssh/authorized_keys`に登録し（`restrict,command=…`），鍵・マシンのアドレス・host keyを入れたQRコードを表示する．アプリでそれを読み取る（またはコードを貼る）．host keyはコードからpinするので，fingerprintを見比べる手順は無い．マシンでは何も待ち受けず，常駐もしない．iPhoneの登録を外すときは，その行を消す．
-- **ペアリングを使わないログイン:** アプリは Ed25519の鍵を Keychain の中に生成する．その公開鍵をマシンの `~/.ssh/authorized_keys` に追加する．オンボーディングの画面に，コピーできる1行のコマンドが表示される．パスワードや，貼り付けた秘密鍵でもログインできる．
-- **host key:** 初回の接続では，アプリはログインの前に止まり，マシンの host key の fingerprint を表示する．user が承認すると，その host key を Keychain に pin する．ペアリングではこの手順を省く．コードが host key を持つためである．すでに pin された host key を，コードで置き換えることはない．
-- **ネットワーク:** マシンは iPhone から到達できる必要がある．たとえば Tailscale を経由する．
-- **Chat:** マシン上の Claude Code の transcript を，読み取り専用の短い `python3` スクリプトで読む．スクリプトは herdr-core の `machine.exec` を通して実行する．セッションは，terminal のプロセスツリーから `~/.claude/sessions` を介して特定する．transcript は末尾の16 MiB を読むが，iPhone へ送るのは最後の150件だけで，その後は新しく追加されたバイトだけを読む．「Show earlier messages」で，その前の150件を取得する．iPad では，space のカードにも直近の turn を表示する． Codex では，terminal のプロセスが開いている rollout を読む．共有の app-server につながった Codex は rollout を開いていないので，terminal の title（thread の名前）とフォルダから，Codex の state のデータベースで thread を引く．起動したばかりの Codex は，最初のメッセージを送るまで rollout を持たない．
-- **Chat を開くとき**は terminal に attach しない．そのため，デスクトップ側のサイズは何も変わらない．
+## 主な機能
 
-## 通知
+SwiftUIで構築されており，ライトとダークの両方の外観に対応しています．
 
-iOS はバックグラウンドでアプリの SSH 接続を閉じるため，iPhone は agent が待ち状態に入ったことを検知できない．代わりに user のマシンが通知を送る．
-- **notifier:** `herdr-notify` は短い Python スクリプトであり，サービスとして動く（macOS では launchd の agent `dev.herdr.notify`，Linux では systemd の user サービス，どちらも無い環境では nohup で起動する）．`hc events` を追い，agent がブロックされるかターンを終えると，user の APNs 鍵を使って HTTP/2で Apple へ push する．止まっている herdr-core を起動することはなく，core が動き出すまで待つ．notifier 自身が止まっても自動では起動し直さない．止まっている間は Settings → Notifications に not running と表示され，Set up で起動し直せる．
-- **iPhone の宛先:** アプリは，開いている接続を通して自身の push token をマシンの `~/.config/herdr-ios/devices/` に渡す．
+### Home
 
-設定には有料の Apple Developer アカウントが必要である．
-1. developer.apple.com → Certificates, IDs & Profiles → Keys で，Apple Push Notifications service を有効にした APNs 鍵を作成する．
-2. notifier をインストールする．方法は2つある．アプリから行う場合は Settings → Notifications → Set up on <machine> を開き，`.p8` を選ぶ．Mac から行う場合は次を実行する．
-   ```sh
-   scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>
-   ```
-3. 接続した状態で Herdr を開き，通知を許可する．Settings → Notifications → Send a test で試験の通知を送る．
+稼働中のエージェントを**Needs you**（返事待ちまたはエラー），**Working**，**Done**（完了済みで未確認），**Idle**に分類して並べます．空の区分は表示されず，サブエージェントは親エージェントの下に表示されます．続けてherdrのデスクトップアプリと同じ**Spaces**が並び，Git worktreeは元のチェックアウトの下にまとまります．各行の右に表示される`t14`などのラベルは，herdrの端末番号です．
 
-鍵は user のマシンの `~/.config/herdr-ios` に置かれ，user 本人だけが読める．sub-agent と素の shell は通知しない．何を通知するかは `~/.config/herdr-ios/notify.json`（`{"on": ["blocked", "done"]}`）で調整できる．
+### Chat
 
-## ビルドと実行
+エージェントとの会話を，端末画面そのままではなく表や書式付きのメッセージとして表示します．完了した作業は`Edited 2 files, ran 3 commands · 5m 18s`のように1行に折り畳まれており，タップすると展開できます．ヘッダーのリングには，取得できる場合にコンテキストウィンドウの使用量が表示されます．Chatを開いても端末には接続しないため，デスクトップ側の端末サイズは変わりません．
 
-要件:
-- **Mac:** Xcode 26.2以降と [XcodeGen](https://github.com/yonaskolb/XcodeGen) を入れた macOS．
-- **iPhone:** iOS 26．
-- **任意:** mod をバンドルするための [bun](https://bun.sh)．
-- **user のマシン:** SSH で到達できる herdr-core 0.1.11以降．Chat と Files には python3が必要である．
+- **対応エージェント**: Claude Code，Codex，OpenCode，Antigravity，ompの5種類に対応しています．その他のプログラムはTerminalで操作します．
+- **セッション設定**: 権限モード，モデル，effortをアプリから変更できます（Claude CodeとCodexのみ対応）．
+- **スラッシュコマンド**: 入力欄に`/`を入力すると，コマンドとスキルの候補が表示されます（対応する5種類すべてで利用できます）．
+- **添付ファイル**: 写真，カメラ撮影，ファイルを添付でき，クリップボードの画像も貼り付けられます（1件あたり20 MBまで）．添付ファイルはマシンの作業フォルダの`.herdr-pocket/attachments/`に保存され，そのパスがエージェントに渡されます．
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/slash-dark.webp">
+    <img src="docs/images/slash-light.webp" width="400" alt="Chat入力欄の上にコマンドとスキルの候補，下部にモデルとeffortの設定を表示する画面">
+  </picture>
+</p>
+
+### 許可の確認
+
+エージェントが確認を求めると，質問と選択肢がボタンとして表示されます．番号付きの選択肢として読み取れない確認は，Terminalで回答します．
+
+### New agent
+
+Claude Code，Codex，Shell，その他対応するエージェントを選び，spaceまたは新しいフォルダで起動できます．Shellを除き，最初の指示を付けて起動することもできます．
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/new-dark.webp">
+    <img src="docs/images/new-light.webp" width="400" alt="起動するプログラム，配置先のspaceまたはフォルダ，最初の指示を設定するNew agent画面">
+  </picture>
+</p>
+
+### Terminal，Files，Changes
+
+**Terminal**では，実際の端末画面をそのまま表示して操作できます．最初はデスクトップ側と同じサイズで表示され，ピンチ操作で拡大できます．**Fit to phone**を選ぶとiPhoneの画面幅に合わせて表示されます．キーボードの上部には`esc`，`tab`，`⇧tab`，`ctrl`，`alt`，矢印，`^C`の各キーが並びます．
+
+**Files**では，エージェントのプロジェクト内のファイルを参照し，ファイル名または中身で検索できます．PDF，Word，Excel，PowerPoint，画像，テキストファイルを開けるほか，Markdownは書式付きで表示できます（256 MiBまで対応）．
+
+**Changes**では，コミットしていないGitの変更をファイルごとの色付き差分として確認できます（読み取り専用）．
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.webp">
+    <img src="docs/images/terminal-light.webp" width="270" alt="端末出力とキーボード上部の拡張キーを表示するHerdr PocketのTerminal画面">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/files-dark.webp">
+    <img src="docs/images/files-light.webp" width="270" alt="検索欄とプロジェクト内のフォルダ・ファイル一覧を表示するHerdr PocketのFiles画面">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/changes-dark.webp">
+    <img src="docs/images/changes-light.webp" width="270" alt="変更されたファイルの色付きGit差分を表示するHerdr PocketのChanges画面">
+  </picture>
+</p>
+
+### 通知
+
+エージェントが返事を待つときや作業を終えたときに，アプリを閉じていても通知が届き，タップするとそのエージェントが開きます．通知は自分のマシンからApple（APNs）へ直接送信され，中継サーバーはありません．通知から直接返答することはできません．
+
+### Mods
+
+herdrのデスクトップアプリ用に作成した自作modをビルド時に同梱し，iPhoneで動作させられます．対応しているAPIは一部のみです．
+
+## インストール
+
+### 必要な環境
+
+- **Mac**: Xcode 26.2以降，[XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- **iPhoneまたはiPad**: iOS 26以降
+- **接続先マシン（macOSまたはLinux）**: `herdr-core` 0.1.11以降，SSHサーバー，Python 3（Chat，Files，Changesで使用）．iPhoneから到達できる環境で利用します（外部から接続する場合はTailscaleなどのVPNを使います）．
+
+### 1. ビルド
 
 ```sh
 git clone https://github.com/YosukeIida/herdr-pocket && cd herdr-pocket
-cp Config/Local.example.xcconfig Config/Local.xcconfig   # your team id and bundle id
+cp Config/Local.example.xcconfig Config/Local.xcconfig
 xcodegen generate
-open Herdr.xcodeproj                                     # run the Herdr scheme
+open Herdr.xcodeproj
 ```
 
-コマンドラインでのビルドには `-skipPackagePluginValidation`（SwiftTerm がビルドプラグインを含むため）と，Xcode の Metal Toolchain（`xcodebuild -downloadComponent MetalToolchain`．SwiftTerm が Metal シェーダを持つため）が必要である．シミュレータ向けには，Keychain が動くようにアドホック署名する．
+`Config/Local.xcconfig`に自分のTeam IDとbundle IDを設定し，Xcodeで`Herdr` schemeをiPhone向けに実行します．無料のAppleアカウントを使う場合は，同じファイル内の`HERDR_ENTITLEMENTS`の行のコメントを外します（この場合，通知は利用できません）．
 
-```sh
-xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=iOS Simulator,name=iPhone 18 Pro" \
-  -skipPackagePluginValidation CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-```
+### 2. ペアリング
 
-シミュレータは Mac 自身の sshd に接続する．sshd が Tailscale のアドレスだけを受け付ける設定なら，127.0.0.1ではなく Mac の Tailscale の IP に接続する．
+接続先マシンでこのリポジトリの`scripts/pair.sh`を実行すると，QRコードが表示されます（`qrencode`または`nix`が必要です）．アプリで**Add machine → Scan pairing code**を開いて読み取るか，コードを貼り付けます．QRコードの扱いについては[安全性](#安全性)を確認してください．
 
-### 自分の mod
+ペアリングを使わない場合は，アプリに表示される公開鍵を`~/.ssh/authorized_keys`に追加するか，パスワードまたは既存の鍵でログインします．初回接続時は，ホストキーのフィンガープリントを確認してから進みます．
 
-バンドルする mod を `Config/mods.txt` に1行に1つずつ書く．各行には `~/.config/herdr-app/mods` の中のフォルダ名を書き，デスクトップのレイアウトで使うブロック ID がフォルダ名と異なる場合は，その ID を続けて書く．
+### 3. 通知（任意）
 
-```
-linear
-prs
-my-drawer drawer
-```
+有料のApple Developerアカウントで作成するAPNsの鍵（`.p8`）が必要です．アプリで**Settings → Notifications → Set up on** `<マシン名>`を開いて鍵を選択すると，接続先マシンに通知用の小さなプログラムがインストールされます．
 
-ビルド前の手順で，これらの mod を bun で `App/Resources/Mods` にバンドルする．このフォルダは gitignore の対象であるため，各自が自分の mod を同梱して配布する．マシン固有の mod の `exec` の調整は `Config/host-local.js` に書く．このファイルも gitignore の対象である．
+## 安全性
 
-```js
-herdrIOS.onExec((cmd, args, on) => ({ cmd, args }))
-```
+> [!WARNING]
+> ペアリング用のQRコードにはSSHの秘密鍵が含まれています．このコードを入手した人は，接続先マシンでコマンドを実行できます．他者には見せないでください．アクセスを取り消すには，`~/.ssh/authorized_keys`から該当行を削除します．
 
-## 構成
+- ペアリング用の鍵で起動できるのは`herdr-core connect`のみですが，`herdr-core`を通じてコマンドの実行と端末の操作ができます．
+- 接続はiPhoneと接続先マシンの間のSSHのみで，中継サーバーはありません．鍵とホストキーはiPhoneのKeychainに保存されます．
+- 通知の本文にはプロジェクト名やエージェントの質問が含まれることがあり，AppleのAPNsを経由します．
+- HTMLファイルのプレビューでは，スクリプトとネットワークの読み込みが許可されます．
 
-```
-Packages/HerdrKit     protocol and model (SwiftPM, platform-independent, unit-tested)
-  HerdrClient         framing, JSON-RPC, terminal streams with credit, events
-  Layout / Names      the herdr-app layout doc: parse and edit, keeping unknown fields
-  herdr-probe         macOS CLI that speaks the protocol over `ssh <host>`
-App/Sources
-  Net                 Citadel SSH transport, Keychain key store, host-key pinning
-  Store               AppStore: connection, live terminals and layout, attention, actions
-  UI                  SwiftUI screens, theme, terminal (SwiftTerm)
-  Chat                transcript reader and Chat view
-  Mods                JavaScriptCore mod host and SwiftUI renderer
-  Notify              notification permission, device token hand-off to the box
-App/Resources/Notify  herdr-notify and its service setup, both run on the box
-scripts/              mod bundling, a headless mod test, pairing, notifier install
-```
+## 制限
 
-テスト:
-- **プロトコル，モデル，repoの規約:** `cd Packages/HerdrKit && swift test`．
-- **UI:** `HerdrUITests`ターゲット．`HerdrUITests`は実際のマシンに対してwatch-onlyモードで動く．各テストに必要な設定は，そのテストのdoc commentに書いてあり，`TEST_RUNNER_`の接頭辞を付けてテストランナーに渡す（例: `TEST_RUNNER_HERDR_DEBUG_KEY_PATH`）．`ChatDemoTests`，`DemoExploreTests`と`HerdrUITests/testDemoTour`はデモデータで動き，マシンを必要としない．
-- **デモデータ:** `HERDR_DEMO=1` を付けると偽のデータで起動する．上のスクリーンショットはこの方法で作成した．
+- 初期段階のアプリです．
+- 同じフォルダに同じ名前のCodexの会話が2つあると，Chatが取り違えることがあります．
+- `herdr-core`に追加したほかのマシン（`hc machine add`）は表示されません．アプリに1台ずつ登録する必要があります．
 
-## 状況
+## 開発
 
-本アプリは初期段階である．実機の Linux マシン上の herdr-core 0.1.14に対して試験している．既知の未対応点は次のとおりである．
-- 共有の app-server につながった Codex のチャットは，thread を名前とフォルダで照合する．同じフォルダに同じ名前の thread が2つあると，取り違えうる．
-- 通知から直接返答する機能（Yes/No）はまだ実装していない．タップすると agent を開く．
-- herdr-core の中で追加したマシン（`hc machine add`）は，まだ閲覧できない．
+開発者向けの情報は[docs/development.ja.md](docs/development.ja.md)を参照してください．
 
 ## クレジット
 
-- [herdr](https://herdr.dev) と [herdr-app](https://github.com/herdrdev/herdr-app) は [ogulcancelik](https://github.com/ogulcancelik) による．本アプリのアイコン，テーマ，プログラムのアイコンは herdr-app から取っている．
-- Chat の画面は [Heeler](https://github.com/ZingerLittleBee/Heeler) を参考にした．
-- サードパーティのライセンスは [NOTICE](NOTICE) を参照．
-
-本アプリは herdr プロジェクトと提携しておらず，その承認も受けていない．
+- Zach Zulanas（`zzulanas`）による[zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios)のフォークです．
+- アイコン，テーマ，プログラムのアイコンは[herdr](https://herdr.dev)および[herdr-app](https://github.com/herdrdev/herdr-app)を基にしています．
+- Chat画面は[Heeler](https://github.com/ZingerLittleBee/Heeler)を参考にしています．
 
 ## ライセンス
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE)ライセンスで公開しています．第三者のライセンスは[NOTICE](NOTICE)を参照してください．
