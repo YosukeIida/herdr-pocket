@@ -31,7 +31,7 @@ struct ChangesSheet: View {
                     NavigationLink(value: c) {
                         HStack(spacing: 12) {
                             Text(c.code.replacingOccurrences(of: " ", with: "·")).font(HF.mono(13, .semibold))
-                                .foregroundStyle(c.untracked ? HC.done : HC.working).frame(width: 26, alignment: .leading)
+                                .foregroundStyle(c.untracked ? HC.connected : HC.working).frame(width: 26, alignment: .leading)
                             Text(c.path).font(HF.ui(15)).foregroundStyle(HC.fg).lineLimit(2).truncationMode(.head)
                         }
                         .accessibilityElement(children: .combine)
@@ -147,14 +147,14 @@ struct DiffView: View {
     static func color(_ l: Substring) -> Color {
         if l.hasPrefix("@@") { return HC.working }
         if l.hasPrefix("+++") || l.hasPrefix("---") || l.hasPrefix("diff ") || l.hasPrefix("index ") || l.hasPrefix("rename ") || l.hasPrefix("similarity ") { return HC.dim }
-        if l.hasPrefix("+") { return HC.done }
+        if l.hasPrefix("+") { return HC.connected }
         if l.hasPrefix("-") { return HC.blocked }
         return HC.fg
     }
 
     static func background(_ l: Substring) -> Color {
         if l.hasPrefix("+++") || l.hasPrefix("---") { return .clear }
-        if l.hasPrefix("+") { return HC.done.opacity(0.12) }
+        if l.hasPrefix("+") { return HC.connected.opacity(0.12) }
         if l.hasPrefix("-") { return HC.blocked.opacity(0.12) }
         return .clear
     }
