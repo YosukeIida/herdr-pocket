@@ -135,7 +135,10 @@ struct NewAgentSheet: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 SheetDivider()
             }
-            Button { target = .newFolder; focus = .folder } label: {
+            Button {
+                target = .newFolder
+                DispatchQueue.main.async { focus = .folder }
+            } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "folder.badge.plus").font(.system(size: 17)).foregroundStyle(HC.muted)
                         .frame(width: 22).accessibilityHidden(true)
