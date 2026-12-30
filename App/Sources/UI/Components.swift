@@ -291,6 +291,39 @@ struct TreeElbow: Shape {
     }
 }
 
+struct SelectionChip<Icon: View>: View {
+    let name: String
+    let maxWidth: CGFloat
+    let selected: Bool
+    let tint: Color
+    let status: Attention?
+    @ViewBuilder let icon: Icon
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon
+                Text(name)
+                    .font(HF.ui(13.5, selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? HC.fg : HC.muted)
+                    .lineLimit(1)
+                    .frame(maxWidth: maxWidth)
+                    .fixedSize()
+                if let status { StatusMark(attention: status, compact: true) }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(tint, in: .rect(cornerRadius: HM.chipRadius))
+            .overlay(RoundedRectangle(cornerRadius: HM.chipRadius).strokeBorder(HC.border, lineWidth: 1))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 struct CardList<Item: Identifiable, Row: View>: View {
     let title: String
     let count: Int
