@@ -3,19 +3,23 @@ import Foundation
 extension SpaceTree {
     public struct Agent: Identifiable, Sendable {
         public let address: String
-        public let label: String
+        let name: String
         public let program: String
         public let attention: Attention
         public let since: Date?
         let parent: String?
 
         public var id: String { address }
-        public var isChild: Bool { parent != nil }
+        public fileprivate(set) var isChild = false
+        public var label: String { parent != nil && !isChild ? "Sub-agent: \(name)" : name }
+        var section: Attention { attention == .none ? .idle : attention }
+        var urgency: Int { attention == .blocked ? 2 : attention == .working ? 1 : 0 }
     }
 
     public struct Section: Identifiable, Sendable {
         public let attention: Attention
         public let rows: [Agent]
+        public let count: Int
         public var id: Attention { attention }
     }
 
@@ -24,7 +28,7 @@ extension SpaceTree {
         public let count: Int
         public let bySpace: [String: Int]
         public let tabless: [String?: [TerminalRecord]]
-        public var blocked: Int { sections.first { $0.attention == .blocked }?.rows.count ?? 0 }
+        public var blocked: Int { sections.first { $0.attention == .blocked }?.count ?? 0 }
     }
 
     public func agents(_ terminals: [String: TerminalRecord], tracker: AttentionTracker, git: [String: Checkout]) -> Agents {
@@ -40,7 +44,6 @@ extension SpaceTree {
             return repo.first { git[$0.path]?.linked == false }?.id ?? repo.first?.id
         }
         let live = terminals.values.filter { $0.isLive && $0.statusWord != nil }
-        let present = Set(live.map(\.address))
         var counts: [String: Int] = [:]
         for (id, records) in tabless {
             guard let id else { continue }
@@ -55,20 +58,44 @@ extension SpaceTree {
             }
             let since = tracker.agents[t.address]?.since ?? 0
             let ms = since > 0 ? Double(since) : t.raw["status_ms"].double
-            return Agent(address: t.address, label: displayName(of: t), program: Programs.identify(t).key,
+            return Agent(address: t.address, name: displayName(of: t), program: Programs.identify(t).key,
                          attention: tracker.display(t.address, terminals: terminals),
                          since: ms.map { Date(timeIntervalSince1970: $0 / 1000) },
-                         parent: t.parent.flatMap { present.contains($0) ? $0 : nil })
+                         parent: t.parent)
         }.sorted { a, b in
             if a.attention != b.attention { return a.attention > b.attention }
             if a.since != b.since { return (a.since ?? .distantPast) > (b.since ?? .distantPast) }
             return a.address.localizedStandardCompare(b.address) == .orderedAscending
         }
-        let byParent = Dictionary(grouping: rows, by: \.parent)
-        let roots = Dictionary(grouping: byParent[nil] ?? []) { $0.attention == .none ? .idle : $0.attention }
+        let listed = Dictionary(uniqueKeysWithValues: rows.map { ($0.address, $0) })
+        let byParent = Dictionary(grouping: rows) { row -> String? in
+            guard let id = row.parent, let parent = listed[id], parent.urgency >= row.urgency else { return nil }
+            return id
+        }
+        var placed = Set<String>()
+        var grouped: [Attention: [Agent]] = [:]
+        func appendTree(_ root: Agent) {
+            var stack = [root]
+            while var row = stack.popLast() {
+                guard placed.insert(row.address).inserted else { continue }
+                row.isChild = row.address != root.address
+                grouped[root.section, default: []].append(row)
+                stack.append(contentsOf: (byParent[row.address] ?? []).reversed())
+            }
+        }
+        for root in byParent[nil] ?? [] { appendTree(root) }
+        for row in rows where !placed.contains(row.address) {
+            var root = row
+            var path = Set<String>()
+            while path.insert(root.address).inserted, let id = root.parent, let parent = listed[id] {
+                root = parent
+            }
+            appendTree(root)
+        }
         let sections = [Attention.blocked, .working, .done, .idle].compactMap { attention -> Section? in
-            guard let parents = roots[attention] else { return nil }
-            return Section(attention: attention, rows: parents.flatMap { [$0] + (byParent[$0.address] ?? []) })
+            let count = rows.count { $0.section == attention }
+            guard count > 0 else { return nil }
+            return Section(attention: attention, rows: grouped[attention] ?? [], count: count)
         }
         return Agents(sections: sections, count: rows.count, bySpace: counts, tabless: tabless)
     }

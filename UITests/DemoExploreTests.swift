@@ -166,7 +166,7 @@ final class DemoExploreTests: XCTestCase {
 
     func testAgentAndChildShowTerminalNumbers() {
         launch()
-        for (title, number) in [("Global time slider", "t14"), ("Explore", "t21")] {
+        for (title, number) in [("Global time slider", "t14"), ("Explore", "t21"), ("Check axes", "t27")] {
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             XCTAssertTrue(row.isHittable)
             XCTAssertTrue(row.label.contains(number))

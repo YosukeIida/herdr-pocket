@@ -47,6 +47,7 @@ extension AppStore {
         let records = [
             rec("t14", title: "✻ Global time slider for analytics dashboard", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: "working", agoMin: 1),
             rec("t21", title: "Explore chart components", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: "working", parent: "t14", agoMin: 0.5, name: "Explore"),
+            rec("t27", title: "Check chart axes", cwd: "\(h)/webapp", space: qd, tab: nil, status: "working", parent: "t21", agoMin: 0.2, name: "Check axes"),
             rec("t23", title: "dev@my-box: ~/projects/webapp", cwd: "\(h)/webapp", space: qd, tab: "tbe1c617622ecfb9c2bc24abdb3c5c02e3", status: nil, app: nil, argv: ["bash"], cols: 66, rows: 16),
             rec("t15", title: "Migrate auth to OAuth device flow", cwd: "\(h)/herdr-ios", space: hi, tab: "tb11aa22bb33cc44dd55ee66ff77889900", status: "blocked", agoMin: 4),
             rec("t16", title: "Fix flaky e2e tests in CI", cwd: "\(h)/webapp", space: qd, tab: "tb2b3c4d5e6f708192a3b4c5d6e7f80910", status: "done", app: "codex", argv: ["codex"], agoMin: 12),
