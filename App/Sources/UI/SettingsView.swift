@@ -12,17 +12,18 @@ struct SettingsView: View {
     var body: some View {
         SheetFrame(title: "Settings") {
             Form {
-                Section("Machines") {
+                SheetSection(title: "Machines") {
                     ForEach(store.machines) { m in
                         HStack(spacing: 12) {
                             Image(systemName: "server.rack").foregroundStyle(HC.muted).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(m.label).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg)
-                                Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(11.5)).foregroundStyle(HC.dim)
+                                Text(m.label).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                                Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(14)).foregroundStyle(HC.muted)
                             }
                             Spacer()
                             if m.id == store.activeMachine?.id { ConnectionDot(phase: store.phase) }
                         }
+                        .frame(minHeight: 48)
                         .contentShape(.rect)
                         .onTapGesture { editing = m }
                         .swipeActions {
@@ -42,9 +43,10 @@ struct SettingsView: View {
                     }
                     if let m = store.activeMachine, let fp = store.hostKeyFingerprint(m) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Host key").font(HF.ui(13, .medium)).foregroundStyle(HC.muted)
-                            Text(fp).font(HF.mono(11)).foregroundStyle(HC.fg).textSelection(.enabled).lineLimit(2)
+                            Text("Host key").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
+                            Text(fp).font(HF.mono(14)).foregroundStyle(HC.muted).textSelection(.enabled)
                         }
+                        .frame(minHeight: 48)
                         Button("Forget host key", role: .destructive) { confirmForget = m }
                     }
                 }
@@ -57,7 +59,7 @@ struct SettingsView: View {
 
                 NotificationSection()
 
-                Section("Appearance") {
+                SheetSection(title: "Appearance") {
                     Picker("Theme", selection: $appearance) {
                         Text("System").tag("system")
                         Text("Graphite (dark)").tag("dark")
@@ -78,12 +80,12 @@ struct SettingsView: View {
                             .minimumScaleFactor(0.5)
                     }
                     Text("Terminals mirror the desktop's size and scale down to fit (min 7 pt). Pinch to zoom; use Fit to phone in a terminal's menu to resize the program instead.")
-                        .font(HF.ui(12.5)).foregroundStyle(HC.dim)
+                        .font(HF.ui(14)).foregroundStyle(HC.muted)
                 }
 
                 ModSettingsView()
 
-                Section("About") {
+                SheetSection(title: "About") {
                     LabeledContent("Herdr Pocket", value: appVersion)
                     if let h = store.hello {
                         LabeledContent("Core", value: h.coreName)
@@ -95,8 +97,7 @@ struct SettingsView: View {
                     NavigationLink("Licenses") { LicensesView() }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .font(HF.ui(15.5))
+            .sheetForm()
             .sheet(item: $editing) { m in
                 SheetFrame(title: m.host.isEmpty ? "Add machine" : m.label, close: SheetClose(label: "Cancel")) {
                     ScrollView { MachineForm(machine: m).padding(16) }
@@ -135,19 +136,20 @@ struct LicensesView: View {
     }
 
     var body: some View {
-        List(entries) { e in
-            NavigationLink(e.title) {
-                ScrollView {
-                    Text(e.text).font(HF.mono(11.5)).foregroundStyle(HC.muted).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        List {
+            SheetSection {
+                ForEach(entries) { e in
+                    NavigationLink(e.title) {
+                        ScrollView {
+                            Text(e.text).font(HF.mono(11.5)).foregroundStyle(HC.muted).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                        }
+                        .sheetPage(e.title)
+                    }
                 }
-                .background(HC.canvas)
-                .navigationTitle(e.title)
-                .navigationBarTitleDisplayMode(.inline)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(HC.canvas)
-        .navigationTitle("Licenses")
+        .sheetForm()
+        .sheetPage("Licenses")
     }
 }

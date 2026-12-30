@@ -352,13 +352,49 @@ extension AppStore {
 
 // MARK: Sheets
 
+private let sheetRadius: CGFloat = 26
+
 struct SheetCard<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { VStack(spacing: 0) { content }.background(HC.popover, in: .rect(cornerRadius: 26)) }
+    var body: some View { VStack(spacing: 0) { content }.background(HC.popover, in: .rect(cornerRadius: sheetRadius)) }
 }
 
 struct SheetDivider: View {
     var body: some View { HC.border.frame(height: 1).padding(.horizontal, 20) }
+}
+
+struct SheetSection<Content: View>: View {
+    var title: String?
+    var footer: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Section {
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    let top = row.id == rows.first?.id ? sheetRadius : 0
+                    let bottom = row.id == rows.last?.id ? sheetRadius : 0
+                    row
+                        .font(HF.ui(17, .medium))
+                        .listRowInsets(.horizontal, 20)
+                        .listRowInsets(.vertical, 12)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                                   bottomTrailingRadius: bottom, topTrailingRadius: top)
+                                .fill(HC.popover)
+                                .overlay(alignment: .bottom) {
+                                    if bottom == 0 { SheetDivider() }
+                                }
+                        )
+                }
+            }
+        } header: {
+            if let title { Text(title).font(HF.ui(14, .medium)).foregroundStyle(HC.muted) }
+        } footer: {
+            if let footer { Text(footer).font(HF.ui(14)).foregroundStyle(HC.muted) }
+        }
+    }
 }
 
 struct LazySheetCard<Item: Identifiable, Row: View>: View {
@@ -442,6 +478,12 @@ struct SheetFrame<Content: View>: View {
 }
 
 extension View {
+    func sheetForm() -> some View {
+        scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 52)
+            .listSectionSpacing(16)
+    }
+
     func sheetRow(hasSubtitle: Bool = false) -> some View {
         padding(.horizontal, 20).padding(.vertical, 12)
             .frame(minHeight: hasSubtitle ? 72 : 52)

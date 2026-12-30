@@ -14,7 +14,7 @@ struct NotificationSection: View {
     enum NotifierState: Equatable { case unknown, notInstalled, noKey, stopped, running }
 
     var body: some View {
-        Section {
+        SheetSection(title: "Notifications", footer: "\(store.machineTitle) sends the notifications: it pushes to Apple directly when an agent needs you or finishes, so they arrive even when Herdr is closed.") {
             row("Permission", value: permissionText, ok: push.authorization == .authorized)
             row("This phone", value: push.registered(on: store.activeMachine) ? "Registered on \(store.machineTitle)" : (push.token == nil ? "No push token yet" : "Not registered"),
                 ok: push.registered(on: store.activeMachine))
@@ -35,10 +35,6 @@ struct NotificationSection: View {
                 }
                 .disabled(testing || !push.registered(on: store.activeMachine))
             }
-        } header: {
-            Text("Notifications")
-        } footer: {
-            Text("\(store.machineTitle) sends the notifications: it pushes to Apple directly when an agent needs you or finishes, so they arrive even when Herdr is closed.")
         }
         .task(id: store.phase) {
             await push.refreshAuthorization()
@@ -66,7 +62,7 @@ struct NotificationSection: View {
 
     private func row(_ title: String, value: String, ok: Bool) -> some View {
         HStack {
-            Text(title).font(HF.ui(15.5)).foregroundStyle(HC.fg)
+            Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
             Spacer()
             Text(value).font(HF.ui(14)).foregroundStyle(ok ? HC.done : HC.muted).multilineTextAlignment(.trailing)
         }
@@ -115,40 +111,35 @@ private struct NotifierSetup: View {
     var body: some View {
         SheetFrame(title: "Notifications", close: SheetClose(label: "Cancel")) {
             Form {
-                Section {
+                SheetSection(title: "APNs key", footer: "Create one at developer.apple.com → Certificates, IDs & Profiles → Keys, with Apple Push Notifications service enabled. It's stored only on \(store.machineTitle) (~/.config/herdr-ios, readable by you alone).") {
                     Button { picking = true } label: {
                         HStack {
                             Label(keyName ?? "Choose AuthKey_….p8", systemImage: "key")
                             Spacer()
-                            if keyPEM != nil { Image(systemName: "checkmark").foregroundStyle(HC.done) }
+                            if keyPEM != nil { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
                         }
                     }
                     TextField("Key ID", text: $keyID)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        .font(HF.mono(15))
+                        .font(HF.mono(17, .medium))
                     TextField("Team ID", text: $teamID)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        .font(HF.mono(15))
-                } header: {
-                    Text("APNs key")
-                } footer: {
-                    Text("Create one at developer.apple.com → Certificates, IDs & Profiles → Keys, with Apple Push Notifications service enabled. It's stored only on \(store.machineTitle) (~/.config/herdr-ios, readable by you alone).")
+                        .font(HF.mono(17, .medium))
                 }
-                Section {
+                SheetSection(footer: "Copies herdr-notify (a short Python script) to \(store.machineTitle), runs it as a service (launchd on macOS, systemd on Linux), and sends a test notification.") {
                     Button { install() } label: {
                         HStack {
                             Text("Install on \(store.machineTitle)")
-                            if let step { Spacer(); Text(step).foregroundStyle(HC.muted); ProgressView() }
+                            if let step { Spacer(); Text(step).font(HF.ui(14)).foregroundStyle(HC.muted); ProgressView() }
                         }
                     }
                     .disabled(!canInstall)
                     if let error {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(HC.blocked).font(HF.ui(13.5))
+                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(HC.blocked).font(HF.ui(14))
                     }
-                } footer: {
-                    Text("Copies herdr-notify (a short Python script) to \(store.machineTitle), runs it as a service (launchd on macOS, systemd on Linux), and sends a test notification.")
                 }
             }
+            .sheetForm()
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "p8") ?? .data, .data]) { result in
                 guard case .success(let url) = result else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
