@@ -111,6 +111,16 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Charts"].exists)
     }
 
+    func testNewAgentFolderFocus() {
+        launch(["HERDR_DEBUG_OPEN": "new"])
+        let sheet = app.scrollViews["newAgentSheet"]
+        sheet.buttons["New space in a folder"].tap()
+        let folder = sheet.textFields["~/projects/my-app"]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.typeText("projects")
+        XCTAssertEqual(folder.value as? String, "projects")
+    }
+
     func testNewAgentProgramSelection() {
         launch(["HERDR_DEBUG_OPEN": "new"])
         let sheet = app.scrollViews["newAgentSheet"]
