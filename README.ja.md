@@ -3,11 +3,11 @@
 <h1 align="center">Herdr Pocket</h1>
 
 <p align="center">
-  <a href="https://herdr.dev">herdr</a>は，Claude CodeやCodexなどのコーディングエージェントを動かすデスクトップ端末アプリおよびデーモン（<code>herdr-core</code>）です．Herdr Pocketは，自分のマシンの<code>herdr-core</code>にSSHで接続し，稼働中のエージェントの状態確認，返答，端末操作を行えるiPhone・iPad向けネイティブアプリ（SwiftUI）です．
+  <a href="https://herdr.dev">herdr</a>は、Claude CodeやCodexなどのコーディングエージェントを動かすデスクトップ端末アプリおよびデーモン（<code>herdr-core</code>）です。Herdr Pocketは、自分のマシンの<code>herdr-core</code>にSSHで接続し、稼働中のエージェントの状態確認、返答、端末操作を行えるiPhone・iPad向けネイティブアプリ（SwiftUI）です。
 </p>
 
 <p align="center">
-  Xcodeでソースからビルドして導入します（App Storeや公開TestFlightでの一般配布はありません）．<a href="https://github.com/zzulanas/herdr-ios">zzulanas/herdr-ios</a>をフォークした非公式のアプリで，herdrプロジェクトとは提携していません．
+  Xcodeでソースからビルドして導入します（App Storeや公開TestFlightでの一般配布はありません）。<a href="https://github.com/zzulanas/herdr-ios">zzulanas/herdr-ios</a>をフォークした非公式のアプリで、herdrプロジェクトとは提携していません。
 </p>
 
 <p align="center">
@@ -26,11 +26,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-    <img src="docs/images/home-light.webp" width="270" alt="Needs you，Working，Idleごとにエージェントを分類し，下部にSpacesを表示するHerdr PocketのHome画面">
+    <img src="docs/images/home-light.webp" width="270" alt="Needs you、Working、Idleごとにエージェントを分類し、下部にSpacesを表示するHerdr PocketのHome画面">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp">
-    <img src="docs/images/chat-light.webp" width="270" alt="表や書式付きの返答，折り畳まれた作業サマリー，ヘッダーのコンテキストウィンドウ使用量を表示するChat画面">
+    <img src="docs/images/chat-light.webp" width="270" alt="表や書式付きの返答、折り畳まれた作業サマリー、ヘッダーのコンテキストウィンドウ使用量を表示するChat画面">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/permission-dark.webp">
@@ -40,50 +40,50 @@
 
 ## 主な機能
 
-SwiftUIで構築されており，ライトとダークの両方の外観に対応しています．
+SwiftUIで構築されており、ライトとダークの両方の外観に対応しています。
 
 ### Home
 
-稼働中のエージェントを**Needs you**（返事待ちまたはエラー），**Working**，**Done**（完了済みで未確認），**Idle**に分類して並べます．空の区分は表示されず，サブエージェントは親エージェントの下に表示されます．続けてherdrのデスクトップアプリと同じ**Spaces**が並び，Git worktreeは元のチェックアウトの下にまとまります．各行の右に表示される`t14`などのラベルは，herdrの端末番号です．
+稼働中のエージェントを**Needs you**（返事待ちまたはエラー）、**Working**、**Done**（完了済みで未確認）、**Idle**に分類して並べます。空の区分は表示されず、サブエージェントは親エージェントの下に表示されます。続けてherdrのデスクトップアプリと同じ**Spaces**が並び、Git worktreeは元のチェックアウトの下にまとまります。各行の右に表示される`t14`などのラベルは、herdrの端末番号です。
 
 ### Chat
 
-エージェントとの会話を，端末画面そのままではなく表や書式付きのメッセージとして表示します．完了した作業は`Edited 2 files, ran 3 commands · 5m 18s`のように1行に折り畳まれており，タップすると展開できます．ヘッダーのリングには，取得できる場合にコンテキストウィンドウの使用量が表示されます．Chatを開いても端末には接続しないため，デスクトップ側の端末サイズは変わりません．
+エージェントとの会話を、端末画面そのままではなく表や書式付きのメッセージとして表示します。完了した作業は`Edited 2 files, ran 3 commands · 5m 18s`のように1行に折り畳まれており、タップすると展開できます。ヘッダーのリングには、取得できる場合にコンテキストウィンドウの使用量が表示されます。Chatを開いても端末には接続しないため、デスクトップ側の端末サイズは変わりません。
 
-- **対応エージェント**: Claude Code，Codex，OpenCode，Antigravity，ompの5種類に対応しています．その他のプログラムはTerminalで操作します．
-- **セッション設定**: 権限モード，モデル，effortをアプリから変更できます（Claude CodeとCodexのみ対応）．
-- **スラッシュコマンド**: 入力欄に`/`を入力すると，コマンドとスキルの候補が表示されます（対応する5種類すべてで利用できます）．
-- **添付ファイル**: 写真，カメラ撮影，ファイルを添付でき，クリップボードの画像も貼り付けられます（1件あたり20 MBまで）．添付ファイルはマシンの作業フォルダの`.herdr-pocket/attachments/`に保存され，そのパスがエージェントに渡されます．
+- **対応エージェント**: Claude Code、Codex、OpenCode、Antigravity、ompの5種類に対応しています。その他のプログラムはTerminalで操作します。
+- **セッション設定**: 権限モード、モデル、effortをアプリから変更できます（Claude CodeとCodexのみ対応）。
+- **スラッシュコマンド**: 入力欄に`/`を入力すると、コマンドとスキルの候補が表示されます（対応する5種類すべてで利用できます）。
+- **添付ファイル**: 写真、カメラ撮影、ファイルを添付でき、クリップボードの画像も貼り付けられます（1件あたり20 MBまで）。添付ファイルはマシンの作業フォルダの`.herdr-pocket/attachments/`に保存され、そのパスがエージェントに渡されます。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/slash-dark.webp">
-    <img src="docs/images/slash-light.webp" width="400" alt="Chat入力欄の上にコマンドとスキルの候補，下部にモデルとeffortの設定を表示する画面">
+    <img src="docs/images/slash-light.webp" width="400" alt="Chat入力欄の上にコマンドとスキルの候補、下部にモデルとeffortの設定を表示する画面">
   </picture>
 </p>
 
 ### 許可の確認
 
-エージェントが確認を求めると，質問と選択肢がボタンとして表示されます．番号付きの選択肢として読み取れない確認は，Terminalで回答します．
+エージェントが確認を求めると、質問と選択肢がボタンとして表示されます。番号付きの選択肢として読み取れない確認は、Terminalで回答します。
 
 ### New agent
 
-Claude Code，Codex，Shell，その他対応するエージェントを選び，spaceまたは新しいフォルダで起動できます．Shellを除き，最初の指示を付けて起動することもできます．
+Claude Code、Codex、Shell、その他対応するエージェントを選び、spaceまたは新しいフォルダで起動できます。Shellを除き、最初の指示を付けて起動することもできます。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/new-dark.webp">
-    <img src="docs/images/new-light.webp" width="400" alt="起動するプログラム，配置先のspaceまたはフォルダ，最初の指示を設定するNew agent画面">
+    <img src="docs/images/new-light.webp" width="400" alt="起動するプログラム、配置先のspaceまたはフォルダ、最初の指示を設定するNew agent画面">
   </picture>
 </p>
 
-### Terminal，Files，Changes
+### Terminal、Files、Changes
 
-**Terminal**では，実際の端末画面をそのまま表示して操作できます．最初はデスクトップ側と同じサイズで表示され，ピンチ操作で拡大できます．**Fit to phone**を選ぶとiPhoneの画面幅に合わせて表示されます．キーボードの上部には`esc`，`tab`，`⇧tab`，`ctrl`，`alt`，矢印，`^C`の各キーが並びます．
+**Terminal**では、実際の端末画面をそのまま表示して操作できます。最初はデスクトップ側と同じサイズで表示され、ピンチ操作で拡大できます。**Fit to phone**を選ぶとiPhoneの画面幅に合わせて表示されます。キーボードの上部には`esc`、`tab`、`⇧tab`、`ctrl`、`alt`、矢印、`^C`の各キーが並びます。
 
-**Files**では，エージェントのプロジェクト内のファイルを参照し，ファイル名または中身で検索できます．PDF，Word，Excel，PowerPoint，画像，テキストファイルを開けるほか，Markdownは書式付きで表示できます（256 MiBまで対応）．
+**Files**では、エージェントのプロジェクト内のファイルを参照し、ファイル名または中身で検索できます。PDF、Word、Excel、PowerPoint、画像、テキストファイルを開けるほか、Markdownは書式付きで表示できます（256 MiBまで対応）。
 
-**Changes**では，コミットしていないGitの変更をファイルごとの色付き差分として確認できます（読み取り専用）．
+**Changes**では、コミットしていないGitの変更をファイルごとの色付き差分として確認できます（読み取り専用）。
 
 <p align="center">
   <picture>
@@ -102,19 +102,19 @@ Claude Code，Codex，Shell，その他対応するエージェントを選び�
 
 ### 通知
 
-エージェントが返事を待つときや作業を終えたときに，アプリを閉じていても通知が届き，タップするとそのエージェントが開きます．通知は自分のマシンからApple（APNs）へ直接送信され，中継サーバーはありません．通知から直接返答することはできません．
+エージェントが返事を待つときや作業を終えたときに、アプリを閉じていても通知が届き、タップするとそのエージェントが開きます。通知は自分のマシンからApple（APNs）へ直接送信され、中継サーバーはありません。通知から直接返答することはできません。
 
 ### Mods
 
-herdrのデスクトップアプリ用に作成した自作modをビルド時に同梱し，iPhoneで動作させられます．対応しているAPIは一部のみです．
+herdrのデスクトップアプリ用に作成した自作modをビルド時に同梱し、iPhoneで動作させられます。対応しているAPIは一部のみです。
 
 ## インストール
 
 ### 必要な環境
 
-- **Mac**: Xcode 26.2以降，[XcodeGen](https://github.com/yonaskolb/XcodeGen)
+- **Mac**: Xcode 26.2以降、[XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - **iPhoneまたはiPad**: iOS 26以降
-- **接続先マシン（macOSまたはLinux）**: `herdr-core` 0.1.11以降，SSHサーバー，Python 3（Chat，Files，Changesで使用）．iPhoneから到達できる環境で利用します（外部から接続する場合はTailscaleなどのVPNを使います）．
+- **接続先マシン（macOSまたはLinux）**: `herdr-core` 0.1.11以降、SSHサーバー、Python 3（Chat、Files、Changesで使用）。iPhoneから到達できる環境で利用します（外部から接続する場合はTailscaleなどのVPNを使います）。
 
 ### 1. ビルド
 
@@ -125,44 +125,44 @@ xcodegen generate
 open Herdr.xcodeproj
 ```
 
-`Config/Local.xcconfig`に自分のTeam IDとbundle IDを設定し，Xcodeで`Herdr` schemeをiPhone向けに実行します．無料のAppleアカウントを使う場合は，同じファイル内の`HERDR_ENTITLEMENTS`の行のコメントを外します（この場合，通知は利用できません）．
+`Config/Local.xcconfig`に自分のTeam IDとbundle IDを設定し、Xcodeで`Herdr` schemeをiPhone向けに実行します。無料のAppleアカウントを使う場合は、同じファイル内の`HERDR_ENTITLEMENTS`の行のコメントを外します（この場合、通知は利用できません）。
 
 ### 2. ペアリング
 
-接続先マシンでこのリポジトリの`scripts/pair.sh`を実行すると，QRコードが表示されます（`qrencode`または`nix`が必要です）．アプリで**Add machine → Scan pairing code**を開いて読み取るか，コードを貼り付けます．QRコードの扱いについては[安全性](#安全性)を確認してください．
+接続先マシンでこのリポジトリの`scripts/pair.sh`を実行すると、QRコードが表示されます（`qrencode`または`nix`が必要です）。アプリで**Add machine → Scan pairing code**を開いて読み取るか、コードを貼り付けます。QRコードの扱いについては[安全性](#安全性)を確認してください。
 
-ペアリングを使わない場合は，アプリに表示される公開鍵を`~/.ssh/authorized_keys`に追加するか，パスワードまたは既存の鍵でログインします．初回接続時は，ホストキーのフィンガープリントを確認してから進みます．
+ペアリングを使わない場合は、アプリに表示される公開鍵を`~/.ssh/authorized_keys`に追加するか、パスワードまたは既存の鍵でログインします。初回接続時は、ホストキーのフィンガープリントを確認してから進みます。
 
 ### 3. 通知（任意）
 
-有料のApple Developerアカウントで作成するAPNsの鍵（`.p8`）が必要です．アプリで**Settings → Notifications → Set up on** `<マシン名>`を開いて鍵を選択すると，接続先マシンに通知用の小さなプログラムがインストールされます．
+有料のApple Developerアカウントで作成するAPNsの鍵（`.p8`）が必要です。アプリで**Settings → Notifications → Set up on** `<マシン名>`を開いて鍵を選択すると、接続先マシンに通知用の小さなプログラムがインストールされます。
 
 ## 安全性
 
 > [!WARNING]
-> ペアリング用のQRコードにはSSHの秘密鍵が含まれています．このコードを入手した人は，接続先マシンでコマンドを実行できます．他者には見せないでください．アクセスを取り消すには，`~/.ssh/authorized_keys`から該当行を削除します．
+> ペアリング用のQRコードにはSSHの秘密鍵が含まれています。このコードを入手した人は、接続先マシンでコマンドを実行できます。他者には見せないでください。アクセスを取り消すには、`~/.ssh/authorized_keys`から該当行を削除します。
 
-- ペアリング用の鍵で起動できるのは`herdr-core connect`のみですが，`herdr-core`を通じてコマンドの実行と端末の操作ができます．
-- 接続はiPhoneと接続先マシンの間のSSHのみで，中継サーバーはありません．鍵とホストキーはiPhoneのKeychainに保存されます．
-- 通知の本文にはプロジェクト名やエージェントの質問が含まれることがあり，AppleのAPNsを経由します．
-- HTMLファイルのプレビューでは，スクリプトとネットワークの読み込みが許可されます．
+- ペアリング用の鍵で起動できるのは`herdr-core connect`のみですが、`herdr-core`を通じてコマンドの実行と端末の操作ができます。
+- 接続はiPhoneと接続先マシンの間のSSHのみで、中継サーバーはありません。鍵とホストキーはiPhoneのKeychainに保存されます。
+- 通知の本文にはプロジェクト名やエージェントの質問が含まれることがあり、AppleのAPNsを経由します。
+- HTMLファイルのプレビューでは、スクリプトとネットワークの読み込みが許可されます。
 
 ## 制限
 
-- 初期段階のアプリです．
-- 同じフォルダに同じ名前のCodexの会話が2つあると，Chatが取り違えることがあります．
-- `herdr-core`に追加したほかのマシン（`hc machine add`）は表示されません．アプリに1台ずつ登録する必要があります．
+- 初期段階のアプリです。
+- 同じフォルダに同じ名前のCodexの会話が2つあると、Chatが取り違えることがあります。
+- `herdr-core`に追加したほかのマシン（`hc machine add`）は表示されません。アプリに1台ずつ登録する必要があります。
 
 ## 開発
 
-開発者向けの情報は[docs/development.ja.md](docs/development.ja.md)を参照してください．
+開発者向けの情報は[docs/development.ja.md](docs/development.ja.md)を参照してください。
 
 ## クレジット
 
-- Zach Zulanas（`zzulanas`）による[zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios)のフォークです．
-- アイコン，テーマ，プログラムのアイコンは[herdr](https://herdr.dev)および[herdr-app](https://github.com/herdrdev/herdr-app)を基にしています．
-- Chat画面は[Heeler](https://github.com/ZingerLittleBee/Heeler)を参考にしています．
+- Zach Zulanas（`zzulanas`）による[zzulanas/herdr-ios](https://github.com/zzulanas/herdr-ios)のフォークです。
+- アイコン、テーマ、プログラムのアイコンは[herdr](https://herdr.dev)および[herdr-app](https://github.com/herdrdev/herdr-app)を基にしています。
+- Chat画面は[Heeler](https://github.com/ZingerLittleBee/Heeler)を参考にしています。
 
 ## ライセンス
 
-[Apache-2.0](LICENSE)ライセンスで公開しています．第三者のライセンスは[NOTICE](NOTICE)を参照してください．
+[Apache-2.0](LICENSE)ライセンスで公開しています。第三者のライセンスは[NOTICE](NOTICE)を参照してください。
