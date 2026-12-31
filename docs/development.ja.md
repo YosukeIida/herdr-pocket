@@ -17,6 +17,10 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
 
 `scripts/testflight.sh`は，Releaseビルドをarchiveし，App Store Connectにアップロードする．iPhoneへの導入と更新はTestFlightが行う．有料のApple Developerアカウントと，自分のbundle idのアプリをApp Store Connectに登録しておく必要がある．バージョンは`project.yml`の`MARKETING_VERSION`，build番号はHEADのcommit数なので，先にcommitする．アップロードのたびに`v<version>+<build>`のtagを付ける．TestFlightのビルドは90日で期限が切れる．
 
+exportの前に，スクリプトは同梱のmodを含め，archive内の`.app`の全ファイルを検査する．ホームディレクトリのパスやビルドしたMacのアカウント名を検出した場合，またはファイルやディレクトリを読み取れない場合は，アップロードを中止する．Apple Developerの登録名（`TeamName`）にMacのアカウント名が含まれることがあるため，`.app`直下の`embedded.mobileprovision`に限り，内容はパスだけを検査する．検出時はファイル名と一致件数だけを表示する．
+
+archive時に`-fmacro-prefix-map`でCとC++の`__FILE__`からホームディレクトリのパスを除く．`-ffile-prefix-map`を使うと，デバッグ情報のパスも変わり，`dsymutil`がプリコンパイル済みモジュールを参照できなくなる．
+
 署名とアップロードには，Xcodeにサインインしたアカウントではなく，App Store ConnectのAPIキーを使う．App Store Connectで「Users and Access → Integrations → App Store Connect API → Team Keys」を開き，Admin権限のキーを作成して`.p8`をダウンロードする（ダウンロードは1回だけできる）．キーはrepoの外に，自分だけが読める権限で置き，その場所を`~/.config/herdr-pocket/asc/env`に書く（別のファイルは`HERDR_POCKET_ASC`で指定できる）．
 
 ```sh

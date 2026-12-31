@@ -17,7 +17,10 @@ out="build.noindex/testflight/$version-$build"
 xcodegen generate
 xcodebuild archive -project Herdr.xcodeproj -scheme Herdr -configuration Release \
   -destination generic/platform=iOS -archivePath "$out/Herdr.xcarchive" \
-  -skipPackagePluginValidation $auth CURRENT_PROJECT_VERSION="$build"
+  -skipPackagePluginValidation $auth CURRENT_PROJECT_VERSION="$build" \
+  'OTHER_CFLAGS=$(inherited) "-fmacro-prefix-map=$(HOME)=."'
+
+python3 scripts/check-build-paths.py "$out/Herdr.xcarchive/Products/Applications/Herdr.app"
 
 team="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:Team' "$out/Herdr.xcarchive/Info.plist")"
 cat > "$out/ExportOptions.plist" <<EOF
