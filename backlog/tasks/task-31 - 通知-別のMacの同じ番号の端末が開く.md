@@ -1,9 +1,10 @@
 ---
 id: TASK-31
 title: '通知: 別のMacの同じ番号の端末が開く'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-31T03:10:32Z'
+updated_date: '2026-12-31T03:28:09Z'
 labels:
   - unit:origin
 dependencies:

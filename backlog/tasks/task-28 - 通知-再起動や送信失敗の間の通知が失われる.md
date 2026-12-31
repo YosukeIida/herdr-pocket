@@ -1,10 +1,10 @@
 ---
 id: TASK-28
 title: '通知: 再起動や送信失敗の間の通知が失われる'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-31T03:10:15Z'
-updated_date: '2026-12-31T03:17:09Z'
+updated_date: '2026-12-31T03:28:09Z'
 labels:
   - unit:notifier
 dependencies: []
@@ -24,7 +24,7 @@ ordinal: 28000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 停止中の変化を1回だけ通知し，一時的な失敗は再送する
+- [x] #1 停止中の変化を1回だけ通知し，一時的な失敗は再送する
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -32,3 +32,9 @@ ordinal: 28000
 <!-- SECTION:NOTES:BEGIN -->
 検証workerに渡した．次は判定を待ってmergeする
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+状態を保存して比べ，失敗した端末にだけ再送する（PR #40）．Macで動いているnotifierの入れ替えはTASK-31の後
+<!-- SECTION:FINAL_SUMMARY:END -->

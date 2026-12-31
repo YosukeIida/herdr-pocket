@@ -1,10 +1,10 @@
 ---
 id: TASK-30
 title: 保存したマシンの一覧が，読めないと空で上書きされる
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-31T03:10:15Z'
-updated_date: '2026-12-31T03:16:31Z'
+updated_date: '2026-12-31T03:28:09Z'
 labels:
   - unit:store
 dependencies: []
@@ -24,7 +24,7 @@ ordinal: 30000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 読めないデータを退避し，空で上書きしない
+- [x] #1 読めないデータを退避し，空で上書きしない
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -32,3 +32,9 @@ ordinal: 30000
 <!-- SECTION:NOTES:BEGIN -->
 検証workerに渡した．次は判定を待ってmergeする
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+読めるマシンを残し，元のデータを別のキーに退避する．前回選んだMacにも戻る（PR #41）
+<!-- SECTION:FINAL_SUMMARY:END -->
