@@ -102,7 +102,8 @@ final class AppStore {
     @ObservationIgnored private var client: HerdrClient?
     @ObservationIgnored private var subscription: EventSubscription?
     /// Bumped per connection attempt; callbacks from older ones are dropped.
-    @ObservationIgnored private(set) var generation = 0
+    private(set) var generation = 0
+    @ObservationIgnored private var inputs: [String: AgentInput] = [:]
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: Task<Void, Never>?
@@ -488,12 +489,69 @@ final class AppStore {
         try await writeDoc { v in try HerdrKit.Layout.renameSpace(v, space: spaceID, to: name) }
     }
 
-    func send(_ address: String, text: String) async throws {
-        #if DEBUG
-        if Self.isDemo { try await demoSend(address, text: text); return }
-        #endif
-        _ = try await connectedClient().call("terminal.send", ["terminal": .string(address), "text": .string(text)], timeout: 15)
+    func input(_ address: String) -> AgentInput {
+        let key = "\(activeMachineID?.uuidString ?? "")/\(address)"
+        if let existing = inputs[key] { return existing }
+        let input = AgentInput()
+        inputs[key] = input
+        return input
     }
+
+    func screen(_ address: String, generation expected: Int) async -> PromptScreen? {
+        guard expected == generation, let text = try? await read(address, lines: 0),
+              expected == generation, !Task.isCancelled else { return nil }
+        let screen = PromptScreen(text: text, record: terminals[address], generation: expected)
+        guard let visible = screen?.question, visible.beginningOffscreen else { return screen }
+        guard let history = try? await read(address, lines: 2000), expected == generation, !Task.isCancelled,
+              let expanded = PromptScreen(text: history, record: terminals[address], generation: expected),
+              let question = expanded.question, question.content.hasSuffix(visible.content) else { return nil }
+        if !question.beginningOffscreen { return expanded }
+        return PromptScreen(text: text, record: terminals[address], generation: expected)
+    }
+
+    func watchQuestion(_ address: String) async {
+        let input = input(address)
+        while !Task.isCancelled, input === self.input(address), terminals[address]?.statusWord == "blocked" {
+            if !input.sending {
+                let current = await screen(address, generation: generation)
+                if !Task.isCancelled, !input.sending { input.observe(current) }
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    func answer(_ address: String, shown: PromptScreen, key: String, inPicker: Bool = false) {
+        let input = input(address)
+        guard !input.sending else { return }
+        Task {
+            do {
+                try await input.answer(key, shown: shown, inPicker: inPicker) {
+                    await self.screen(address, generation: shown.generation)
+                } send: { key in
+                    guard self.generation == shown.generation else { throw InputFailure.unreadable }
+                    try await self.keys(address, [key])
+                }
+            } catch InputFailure.changed where !inPicker && opensChat(address) && terminals[address]?.statusWord == "blocked" {
+                return
+            } catch { reportInputFailure(error) }
+        }
+    }
+
+    func reportInputFailure(_ error: Error) {
+        toast(error as? InputFailure == .uncertain ? "May have been sent" : "Not sent", body: error.localizedDescription, level: "error")
+    }
+
+    func send(_ address: String, text: String, generation expected: Int, shown: PromptScreen?) async throws {
+        guard let current = await screen(address, generation: expected) else { throw InputFailure.unreadable }
+        let params = try current.messageParameters(text, terminal: address, shown: shown)
+        do {
+            #if DEBUG
+            if Self.isDemo { try await demoSend(address, text: text); return }
+            #endif
+            _ = try await connectedClient().call("terminal.send", params, timeout: 15)
+        } catch { throw InputFailure.delivery(error) }
+    }
+
     func writeFile(_ path: String, _ data: Data, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         #if DEBUG
         if Self.isDemo { try await demoWriteFile(progress); return }

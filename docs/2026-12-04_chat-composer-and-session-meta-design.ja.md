@@ -136,7 +136,8 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - Q-08: `terminal.send` で `/effort bogus` を送ると，「Unknown option: bogus. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]」と出た．`claude --help` はlow，medium，high，xhigh，maxを挙げる．メニューにはこの5つを出し，`auto` と `ultracode` は出さない．Codex: `models_cache.json` は，多くのモデルでlow，medium，high，xhigh，max，ultraを挙げる．Codexのメニューは今の値だけを出す．
 - Q-09: パスと質問を `terminal.send` で送ると，Claude Code（Haiku 5.5，auto mode）はパスを `[Image #1]` に変え，transcriptのuserのレコードに `image` のブロックが入った．ツールは動かず，許可も求めなかった．画像に描いた符号を読み取った．Codexはパスを文のまま受け取り，computer useで開こうとして2つの操作とも失敗し，画像を開けなかったと答えた．許可は求めなかった．Q-04は決めたとおりにする．
 - このMacで動くagentに対して，iOSシミュレータで確認した（`HERDR_DEBUG_ATTACH` を付けた `testChatSendGetsReply`）: アプリは2048×1536のJPEG（83KB）を1枚，使い捨てのClaude Codeのagentの `.herdr-pocket/attachments/` に書き込み，そのパスと質問を送った．agent（Haiku 5.5）は画像に描いた符号を答えた．円は21（400,000トークンのうち85,493）で，その後に同じagentで `/context` を実行すると「85.5k/400k tokens (21%)」と出た．モデルの表示は「Haiku 5.5 · Medium」であった．吹き出しには，パスではなくClaude Codeが記録したメッセージ（`[Image #2]…`）が出る．
-- 入力待ちのカードの案内を「Show terminal from the ••• menu to answer it, or send a reply below.」に変えた．モックは「Open Terminal」のままだが，これはこの設計で外したヘッダーのボタンの名前である．
+- カードの選択肢の上に承認対象のコマンド，ファイル，アドレスを表示し，収まらない部分は省略記号で示す．「Read full question」で選択肢を含む全文を開く．先頭が欠けているときは「Read visible lines」で取得できた部分だけを開く．選択肢は折り返し，収まらない場合はカード内をスクロールできる．
+- キー入力を待つ質問では下書きを残す．送信直前に画面を再取得し，同じ質問のテキスト欄にカーソルがあると確認できた場合に限り，`terminal.send`に`force`を指定する．入力途中のテキストは番号で回答できる選択肢に含めない．
 - hcの端末の中から `hc send` で送ると，本文が `<hc from="…">` で囲まれ，スラッシュコマンドとして動かない．アプリの `terminal.send` では囲まれない．
 
 ## 作業中の操作（2026-12-24）

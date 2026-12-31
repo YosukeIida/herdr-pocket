@@ -70,6 +70,7 @@ public struct TerminalRecord: Identifiable, Equatable, Sendable {
         return raw["records"].object?.first { $0.key.hasPrefix("startup/") }?.value ?? .null
     }
     public var statusWord: String? { status["state"].string }
+    public var statusMessage: String? { status["msg"].string }
     public var statusApp: String? { status["app"].string }
     public var parent: String? { raw["parent"].string }
     public var name: String? { raw["name"].string }

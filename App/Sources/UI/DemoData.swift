@@ -138,6 +138,7 @@ extension AppStore {
     /// Lets the composer → turns → reply path run in the simulator without a box.
     func demoSend(_ address: String, text: String) async throws {
         try await Task.sleep(for: .milliseconds(300))
+        if text == "timeout-send" { throw HerdrError(kind: "timeout", message: "Demo timeout") }
         if text.contains("fail-send") { throw DemoError() }
         if Self.demoPicker[address] == .fullAccess { try demoKeys(address, ["1"]); return }
         let now = Date()
@@ -172,6 +173,8 @@ extension AppStore {
     private static var demoPermission: [String: String] = [:]
     private static var demoBypass: Bool { ProcessInfo.processInfo.environment["HERDR_DEBUG_BYPASS"] == "1" }
 
+    private static var changeQuestion = ProcessInfo.processInfo.environment["HERDR_DEBUG_CHANGE_QUESTION"] == "1"
+
     func demoRead(_ address: String, lines: Int) throws -> String {
         if lines == 0, terminals[address]?.raw["records"]["startup/trust"].isNull == false {
             return """
@@ -188,6 +191,22 @@ extension AppStore {
               2. Back to Agent Command Center
 
               enter continue · esc back · ⌃c quit
+            """
+        }
+        if address == "t15", terminals[address]?.statusWord == "blocked" {
+            if let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] { return question }
+            if input(address).sending { Self.changeQuestion = false }
+            let long = ProcessInfo.processInfo.environment["HERDR_DEBUG_CHANGE_QUESTION"] == "1" && !Self.changeQuestion
+            let command = Self.changeQuestion ? "npm run lint" : "npm run test -- --runInBand"
+            let details = long ? "\nRun the test suite\nWorking directory: webapp\nPackage manager: npm" : ""
+            return """
+            Bash command
+            \(command)\(details)
+
+            Do you want to proceed?
+            ❯ 1. Yes
+              2. Yes, and don't ask again for npm run test commands
+              3. No, and tell Claude what to do differently (esc)
             """
         }
         guard lines == 0, terminals[address]?.statusWord != "blocked" else { throw DemoError() }
@@ -231,6 +250,10 @@ extension AppStore {
     }
 
     func demoKeys(_ address: String, _ keys: [String]) throws {
+        if address == "t15", terminals[address]?.statusWord == "blocked" {
+            setDemoStatus(address, "working")
+            return
+        }
         if terminals[address]?.raw["records"]["startup/trust"].isNull == false, keys == ["1"] || keys == ["2"] {
             terminals[address]?.raw["records"] = [:]
             terminals[address]?.raw["status"] = ["app": "codex", "state": "idle"]
@@ -272,6 +295,9 @@ extension AppStore {
 enum DemoData {
     /// A plausible first paint for the terminal screen (VT bytes).
     static func screen(for address: String, record: TerminalRecord?) -> [UInt8] {
+        if address == "t15", record?.statusWord == "blocked", let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] {
+            return Array(question.replacingOccurrences(of: "\n", with: "\r\n").utf8)
+        }
         let cols = record?.cols ?? 133
         let e = "\u{1b}["
         let dim = "\(e)38;5;8m", reset = "\(e)0m", orange = "\(e)38;2;217;119;87m", bold = "\(e)1m"
