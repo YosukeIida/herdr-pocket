@@ -300,6 +300,43 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(no.waitForNonExistence(timeout: 5))
     }
 
+    func testBlockedTextFieldKeepsDraft() {
+        let app = launchChat("t15", draft: "medium", ["HERDR_DEBUG_QUESTION": """
+        Ask · Size
+
+        Which size?
+          1. Small
+          2. Large
+        ❯ 3. Type something else
+
+        ↑/↓ to navigate · enter to submit · ctrl+g to edit in nano · esc to cancel
+        """])
+        XCTAssertTrue(app.staticTexts["Which size?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Open Terminal to answer this question."].exists)
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Not sent"].waitForExistence(timeout: 5))
+        XCTAssertEqual(composerValue(app), "medium")
+    }
+
+    func testClippedPlanShowsVisibleSteps() {
+        let app = launchChat("t15", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        Ready to code?
+        Here is Claude's plan:
+        ╌╌╌╌╌╌╌╌
+        1. Check alpha.txt
+        2. Update beta.txt
+        ↓
+        ────────
+        Would you like to proceed?
+        ❯ 1. Yes, manually approve edits
+          2. Tell Claude what to change
+        """])
+        XCTAssertTrue(app.buttons["Read visible lines"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1. Check alpha.txt'")).firstMatch.isHittable)
+        app.buttons["Read visible lines"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Update beta.txt' AND label CONTAINS 'Would you like to proceed?'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testOffscreenQuestionAndQuickReplies() {
         let app = launchChat("t15", draft: nil, ["HERDR_DEBUG_QUESTION": """
         touch row-150.tmp
@@ -311,7 +348,7 @@ final class ChatDemoTests: XCTestCase {
         ↑ 45 more lines
         tab to amend · esc to cancel
         """])
-        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'The beginning is off screen'"))
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Part of this prompt is off screen'"))
         XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Read visible lines"].exists)
         app.buttons["Show terminal"].tap()

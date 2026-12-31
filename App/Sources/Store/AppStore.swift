@@ -501,11 +501,11 @@ final class AppStore {
         guard expected == generation, let text = try? await read(address, lines: 0),
               expected == generation, !Task.isCancelled else { return nil }
         let screen = PromptScreen(text: text, record: terminals[address], generation: expected)
-        guard let visible = screen?.question, visible.beginningOffscreen else { return screen }
+        guard let visible = screen?.question, visible.missing == .beginning else { return screen }
         guard let history = try? await read(address, lines: 2000), expected == generation, !Task.isCancelled,
               let expanded = PromptScreen(text: history, record: terminals[address], generation: expected),
               let question = expanded.question, question.content.hasSuffix(visible.content) else { return nil }
-        if !question.beginningOffscreen { return expanded }
+        if !question.incomplete { return expanded }
         return PromptScreen(text: text, record: terminals[address], generation: expected)
     }
 
@@ -541,9 +541,9 @@ final class AppStore {
         toast(error as? InputFailure == .uncertain ? "May have been sent" : "Not sent", body: error.localizedDescription, level: "error")
     }
 
-    func send(_ address: String, text: String, generation expected: Int, shown: PromptScreen?) async throws {
+    func send(_ address: String, text: String, generation expected: Int) async throws {
         guard let current = await screen(address, generation: expected) else { throw InputFailure.unreadable }
-        let params = try current.messageParameters(text, terminal: address, shown: shown)
+        let params = try current.messageParameters(text, terminal: address)
         do {
             #if DEBUG
             if Self.isDemo { try await demoSend(address, text: text); return }

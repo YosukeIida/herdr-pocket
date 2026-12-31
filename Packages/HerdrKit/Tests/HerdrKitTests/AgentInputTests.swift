@@ -15,16 +15,15 @@ import Testing
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    @Test func forceOnlyForVerifiedField() throws {
+    @Test func blockedTextNeverProducesASend() throws {
         let field = screen(try capture("cc-ask-other-selected"))
-        #expect(try field.messageParameters("medium", terminal: "t1", shown: field)["force"] == true)
-        #expect(throws: InputFailure.changed) { try field.messageParameters("medium", terminal: "t1", shown: nil) }
         let edited = screen(try capture("cc-ask-typed"))
-        #expect(throws: InputFailure.changed) { try edited.messageParameters("medium", terminal: "t1", shown: field) }
         let plain = screen("Describe your changes", message: "answer: describe")
-        #expect(try plain.messageParameters("hello", terminal: "t1", shown: plain)["force"].isNull)
+        for current in [field, edited, plain] {
+            #expect(throws: InputFailure.choice) { try current.messageParameters("medium", terminal: "t1") }
+        }
         for state in ["idle", "working"] {
-            #expect(try screen("❯", state: state).messageParameters("hello", terminal: "t1", shown: nil)["force"].isNull)
+            #expect(try screen("❯", state: state).messageParameters("hello", terminal: "t1")["force"].isNull)
         }
     }
 
@@ -39,9 +38,36 @@ import Testing
             let text = try capture(name)
             let shown = screen(text)
             #expect(shown.allows("1", inPicker: false))
-            #expect(shown.question?.beginningOffscreen == (name == "cc-long"))
+            #expect(shown.question?.missing == (name == "cc-long" ? .beginning : nil))
             #expect(shown != screen(text.replacingOccurrences(of: "row-41", with: "different")))
             #expect(shown != screen(text, message: "new command"))
+        }
+    }
+
+    @Test func clippedPlanAt100By30() throws {
+        let rule = String(repeating: "─", count: 100)
+        let fence = String(repeating: "╌", count: 100)
+        let steps = (1...40).map { "\($0). Check file-\($0).txt" }
+        let header = ["Ready to code?", "Here is Claude's plan:", "", fence]
+        let footer = ["↓", rule, "Would you like to proceed?", "", "❯ 1. Yes, and use auto mode",
+                      "  2. Yes, manually approve edits", "  3. Tell Claude what to change",
+                      "     shift+tab to approve with this feedback", "", "ctrl+g to edit · esc to cancel"]
+        let visible = steps.prefix(30 - header.count - footer.count)
+        let text = (header + visible + footer).joined(separator: "\n")
+        let shown = screen(text)
+        let dialog = try #require(shown.question)
+        #expect(dialog.context.hasPrefix("1. Check file-1.txt"))
+        #expect(dialog.context.contains("16. Check file-16.txt"))
+        #expect(dialog.missing == .end)
+        #expect(shown.allows("1", inPicker: false))
+        #expect(shown != screen(text.replacingOccurrences(of: "file-16", with: "other")))
+    }
+
+    @Test func missingApprovalSubjectIsMarked() throws {
+        for question in ["Would you like to proceed?", "Do you want to proceed?", "Allow this action?"] {
+            let dialog = try #require(screen("Previous conversation\n────────\n\(question)\n❯ 1. Allow once\n  2. Deny").question)
+            #expect(dialog.missing == .subject)
+            #expect(!dialog.content.contains("Previous conversation"))
         }
     }
 
@@ -65,8 +91,8 @@ import Testing
 
     @Test func messageAfterNumberedUserInput() throws {
         let history = "❯ 1. Fix this\n⏺ Done\n\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)"
-        try screen(history, state: "idle").checkMessage(shown: nil)
-        try screen("❯ 1. Fix this\n⏺ Done", state: "working").checkMessage(shown: nil)
+        try screen(history, state: "idle").checkMessage()
+        try screen("❯ 1. Fix this\n⏺ Done", state: "working").checkMessage()
     }
 
     @Test func approvalIncludesTheWholeSubjectAndTheInput() throws {
@@ -77,16 +103,13 @@ import Testing
             let changed = screen(body.replacingOccurrences(of: "first line", with: "other command") + divider + options)
             #expect(original != changed.question)
             #expect(original.context.contains("first line"))
-            #expect(!original.beginningOffscreen)
+            #expect(!original.incomplete)
             let noHeading = body.components(separatedBy: "Bash command\n").last! + divider + options
-            #expect(screen(noHeading).question?.beginningOffscreen == true)
+            #expect(screen(noHeading).question?.incomplete == true)
             #expect(screen("last line\n╌╌╌╌╌╌╌╌" + divider + options).question?.choices.count == 2)
         }
         let field = "What next?\n  1. Stop\n❯ 2. Type something.\n     "
         #expect(screen(field + "one") != screen(field + "two"))
-        let initial = screen("old\n────────\nDescribe changes\n\n⠋ 5s", message: "answer: describe")
-        let now = screen("new\n────────\nDescribe changes\n\n⠸ 6s", message: "answer: describe")
-        try now.checkMessage(shown: initial)
     }
 
     @Test func checkboxOptionsAreReadableButNotDigitReplies() throws {
@@ -178,18 +201,17 @@ import Testing
 
     @Test func messagesAndQuickReplies() throws {
         let error = screen("❯ ", state: "error")
-        try error.checkMessage(shown: nil)
+        try error.checkMessage()
         #expect(screen(prompt, state: "error").question == nil)
         #expect(screen("Something went wrong").question == nil)
-        #expect(throws: InputFailure.choice) { try screen(prompt, state: "idle").checkMessage(shown: nil) }
-        #expect(throws: InputFailure.choice) { try screen("Allow? [y/n]").checkMessage(shown: nil) }
-        #expect(throws: InputFailure.choice) { try screen("Allow? [Y/n]", state: "idle").checkMessage(shown: nil) }
+        #expect(throws: InputFailure.choice) { try screen(prompt, state: "idle").checkMessage() }
+        #expect(throws: InputFailure.choice) { try screen("Allow? [y/n]").checkMessage() }
+        #expect(throws: InputFailure.choice) { try screen("Allow? [Y/n]", state: "idle").checkMessage() }
         let field = screen("What next?\n  1. Stop\n❯ 2. Type something.")
         #expect(field.question?.choices.isEmpty == true)
-        try field.checkMessage(shown: field)
-        #expect(throws: InputFailure.changed) { try field.checkMessage(shown: screen(prompt)) }
+        #expect(throws: InputFailure.choice) { try field.checkMessage() }
         let picker = screen(prompt + "\nenter select · esc back", state: "idle")
-        #expect(throws: InputFailure.picker) { try picker.checkMessage(shown: nil) }
+        #expect(throws: InputFailure.picker) { try picker.checkMessage() }
         #expect(picker.allows("1", inPicker: true))
         #expect(!picker.allows("7", inPicker: true))
     }
@@ -201,9 +223,9 @@ import Testing
         #expect(screen(prompt + "\n› 3. Always").question == nil)
         #expect(screen(prompt + "\n  4. Missing option").question == nil)
         let answer = screen("Describe your changes", message: "answer: describe")
-        try answer.checkMessage(shown: answer)
+        #expect(throws: InputFailure.choice) { try answer.checkMessage() }
         let menu = screen(prompt, message: "answer: describe")
-        #expect(throws: InputFailure.choice) { try menu.checkMessage(shown: menu) }
+        #expect(throws: InputFailure.choice) { try menu.checkMessage() }
         let long = String(repeating: "Detail\n", count: 20) + prompt
         #expect(screen(long).question?.content == long)
     }

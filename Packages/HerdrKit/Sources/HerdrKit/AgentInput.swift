@@ -5,7 +5,6 @@ public struct PromptScreen: Equatable, Sendable {
     public let generation: Int
     public let dialog: AgentDialog?
     public let picker: AgentDialog?
-    private let textQuestion: String?
     private let yesNo: Bool
     private let state: String?
     private let message: String?
@@ -22,7 +21,6 @@ public struct PromptScreen: Equatable, Sendable {
         dialog = AgentDialog.parse(text)
         picker = AgentDialog.picker(text)
         yesNo = text.contains(#/(?i)[\[(]\s*(?:y/n|n/y|yes/no)\s*[\])]\s*[:?]?\s*$/#)
-        textQuestion = state == "blocked" && dialog == nil && message?.hasPrefix("answer:") == true ? AgentDialog.textQuestion(text) : nil
     }
 
     public var question: AgentDialog? { state == "blocked" ? dialog : nil }
@@ -33,25 +31,14 @@ public struct PromptScreen: Equatable, Sendable {
         return menu?.choices.contains { $0.key == key } == true
     }
 
-    public func messageParameters(_ text: String, terminal: String, shown: PromptScreen?) throws -> JSONValue {
-        try checkMessage(shown: shown)
-        var params: JSONValue = ["terminal": .string(terminal), "text": .string(text)]
-        if question?.takingText == true { params["force"] = true }
-        return params
+    public func messageParameters(_ text: String, terminal: String) throws -> JSONValue {
+        try checkMessage()
+        return ["terminal": .string(terminal), "text": .string(text)]
     }
 
-    func checkMessage(shown: PromptScreen?) throws {
+    func checkMessage() throws {
         if picker != nil && state != "blocked" { throw InputFailure.picker }
-        if yesNo { throw InputFailure.choice }
-        if state == "blocked" {
-            guard dialog?.takingText == true || textQuestion != nil else {
-                throw InputFailure.choice
-            }
-            guard self == shown else { throw InputFailure.changed }
-        } else {
-            if shown?.state == "blocked" { throw InputFailure.changed }
-            if dialog != nil { throw InputFailure.choice }
-        }
+        if state == "blocked" || yesNo || dialog != nil { throw InputFailure.choice }
     }
 }
 
@@ -62,7 +49,7 @@ public enum InputFailure: LocalizedError, Equatable {
         switch self {
         case .changed: "Question changed. Check the new screen."
         case .unreadable: "Could not verify the agent’s screen."
-        case .choice: "Answer the question on screen first."
+        case .choice: "Choose an option or use the keyboard in Terminal."
         case .picker: "Choose an option in Codex or close the list first."
         case .uncertain: "Check the terminal before sending again."
         }

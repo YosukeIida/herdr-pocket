@@ -602,7 +602,7 @@ private struct BlockedCard: View {
             if input.changed {
                 Text("Question changed. Not sent.").font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
             }
-            if dialog?.beginningOffscreen == true { OffscreenNotice() }
+            if dialog?.incomplete == true { OffscreenNotice() }
             heading(dialog, limited: true)
                 .background {
                     GeometryReader { box in
@@ -612,8 +612,8 @@ private struct BlockedCard: View {
                             .onGeometryChange(for: Bool.self) { $0.size.height > box.size.height + 0.5 } action: { clipped = $0 }
                     }
                 }
-            if let dialog, clipped || dialog.beginningOffscreen {
-                Button(dialog.beginningOffscreen ? "Read visible lines" : "Read full question") { showFull = true }
+            if let dialog, clipped || dialog.incomplete {
+                Button(dialog.incomplete ? "Read visible lines" : "Read full question") { showFull = true }
                     .font(HF.ui(14, .medium))
             }
             if let shown, let dialog, !dialog.choices.isEmpty {
@@ -635,7 +635,7 @@ private struct BlockedCard: View {
                 }
                 .id(dialog.content)
             } else {
-                Text(dialog?.takingText == true ? "Type your answer below." : "Open Terminal to answer this question.")
+                Text("Open Terminal to answer this question.")
                     .font(HF.ui(13)).foregroundStyle(HC.muted)
             }
         }
@@ -648,7 +648,7 @@ private struct BlockedCard: View {
         .glassEffect(.regular.tint(HC.blocked.opacity(0.12)), in: .rect(cornerRadius: 22))
         .task(id: onScreen && !showFull) { if onScreen && !showFull { await store.watchQuestion(address) } }
         .sheet(isPresented: $showFull) {
-            SheetFrame(title: dialog?.beginningOffscreen == true ? "Visible lines" : "Full question") {
+            SheetFrame(title: dialog?.incomplete == true ? "Visible lines" : "Full question") {
                 ScrollView { Text(dialog?.content ?? "").font(HF.mono(14)).textSelection(.enabled).padding() }
             }
         }
@@ -715,7 +715,7 @@ private struct ChatComposer: View {
             }
             HStack(spacing: 8) {
                 if !expanded { attachButton }
-                ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $input.draft, focused: $focused,
+                ComposerField(placeholder: "Message \(store.paneName(of: address))", text: $input.draft, focused: $focused,
                               takesImages: takesAttachments, onScreen: onScreen) { $0.forEach(add) }
                     .padding(.top, expanded ? 4 : 0).padding(.horizontal, 4).padding(.bottom, expanded ? 20 : 0)
                 if !expanded { sendButton(empty: empty) }
@@ -983,6 +983,7 @@ private struct ChatComposer: View {
     }
 
     private func send() {
+        guard store.terminals[address]?.statusWord != "blocked" else { return store.reportInputFailure(InputFailure.choice) }
         let original = input.draft
         let trimmed = input.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let text: String
@@ -994,7 +995,6 @@ private struct ChatComposer: View {
         let batch = Set(attachments.map(\.id))
         guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading, input.begin() else { return }
         let generation = store.generation
-        let shown = store.terminals[address]?.statusWord == "blocked" ? input.screen : nil
         pending = .message
         Task {
             defer { input.finish() }
@@ -1017,13 +1017,13 @@ private struct ChatComposer: View {
                     // Codex takes a path as an image only when it is all that is pasted, and quoted if the folder has a space.
                     for image in attachments where batch.contains(image.id) && image.name == nil {
                         guard let path = image.path else { continue }
-                        try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'", generation: generation, shown: shown)
+                        try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'", generation: generation)
                         attachments.removeAll { $0.id == image.id }
                     }
                 }
                 let message = attachments.filter { batch.contains($0.id) }.compactMap(\.path) + (text.isEmpty ? [] : [text])
                 if !message.isEmpty {
-                    try await store.send(address, text: message.joined(separator: "\n"), generation: generation, shown: shown)
+                    try await store.send(address, text: message.joined(separator: "\n"), generation: generation)
                 }
                 if input.draft == original { input.draft = "" }
                 attachments.removeAll { batch.contains($0.id) }
@@ -1052,7 +1052,7 @@ private struct ChatComposer: View {
         Task {
             defer { input.finish() }
             do {
-                try await store.send(address, text: text, generation: generation, shown: nil)
+                try await store.send(address, text: text, generation: generation)
                 if assumed.model != nil { try await confirmModelSwitch(generation) }
                 model.assume(assumed)
                 store.toast(title, body: "New Claude Code sessions start with it too.")
@@ -1070,7 +1070,7 @@ private struct ChatComposer: View {
         Task {
             defer { input.finish() }
             do {
-                try await store.send(address, text: "/effort ultracode \(on ? "on" : "off")", generation: generation, shown: nil)
+                try await store.send(address, text: "/effort ultracode \(on ? "on" : "off")", generation: generation)
                 store.setUltracode(address, on)
             } catch {
                 showModels = false
@@ -1105,7 +1105,7 @@ private struct ChatComposer: View {
         Task {
             defer { input.finish() }
             do {
-                try await store.send(address, text: command, generation: generation, shown: nil)
+                try await store.send(address, text: command, generation: generation)
                 showPicker = true
             } catch InputFailure.picker {
                 showPicker = true

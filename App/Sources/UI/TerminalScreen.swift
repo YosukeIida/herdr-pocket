@@ -176,7 +176,7 @@ private struct TerminalBottomBar: View {
                 KeyBar(controller: controller)
             } else {
                 if blocked, let shown = input.screen, let dialog = shown.question, !dialog.choices.isEmpty {
-                    if dialog.beginningOffscreen { OffscreenNotice() }
+                    if dialog.incomplete { OffscreenNotice() }
                     ScrollView(.horizontal) {
                         HStack {
                             ForEach(dialog.choices, id: \.key) { choice in
@@ -230,7 +230,7 @@ private struct TerminalBottomBar: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "text.bubble")
-                        Text(blocked ? "Reply" : "Send prompt").lineLimit(1)
+                        Text(blocked ? "Show draft" : "Send prompt").lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .font(HF.ui(15, .medium))
@@ -284,18 +284,18 @@ private struct TerminalBottomBar: View {
     /// Keeps the draft until the text is delivered; on failure it stays in the
     /// field and a toast says so (the phone may be reconnecting).
     private func submit() {
+        guard store.terminals[address]?.statusWord != "blocked" else { return store.reportInputFailure(InputFailure.choice) }
         let original = input.draft
         let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, input.begin() else { return }
         let generation = store.generation
         let record = store.terminals[address]
-        let shown = record?.statusWord == "blocked" ? input.screen : nil
         let agent = ProgramCatalog.info(store.programKey(of: address))?.isAgent == true
         Task {
             do {
                 switch AgentInput.route(record: record, agent: agent, live: controller.phase == .live) {
                 case .agent:
-                    try await store.send(address, text: text, generation: generation, shown: shown)
+                    try await store.send(address, text: text, generation: generation)
                 case .shell:
                     guard generation == store.generation else { throw InputFailure.unreadable }
                     controller.send(text)
@@ -405,7 +405,7 @@ struct KeyBar: View {
 
 struct OffscreenNotice: View {
     var body: some View {
-        Text("The beginning is off screen. Make the terminal taller on your computer to see more.")
+        Text("Part of this prompt is off screen. Make the terminal taller on your computer to see more.")
             .font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
             .fixedSize(horizontal: false, vertical: true)
     }
