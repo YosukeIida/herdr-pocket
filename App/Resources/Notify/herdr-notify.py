@@ -110,7 +110,8 @@ class APNs:
         r = subprocess.run(cmd, input=config.encode(), capture_output=True)
         body, _, code = r.stdout.decode(errors="replace").rpartition("\n")
         if code == "200":
-            log(f"push to {d.get('name') or d['token'][:8]} sent: {payload.get('herdr', {}).get('t', 'test')} {payload['aps']['alert']['title']}")
+            title = "".join(c for c in payload["aps"]["alert"]["title"] if c.isprintable())
+            log(f"push to {d.get('name') or d['token'][:8]} sent: {payload.get('herdr', {}).get('t', 'test')} {title}")
             return False
         detail = body or r.stderr.decode(errors="replace")
         log(f"push to {d.get('name') or d['token'][:8]} failed: {code} {detail[:200]}")

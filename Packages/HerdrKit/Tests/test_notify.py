@@ -203,21 +203,24 @@ class NotifyTests(unittest.TestCase):
 
     def test_log_names_each_delivery_result(self):
         self.responses["one"] = ["500"]
-        device, payload = {"token": "one", "name": "Phone"}, {"aps": {"alert": {"title": "Work finished"}}, "herdr": {"t": "t7"}}
+        device, payload = {"token": "one", "name": "Phone"}, {"aps": {"alert": {"title": "Work \x1b\nfinished é"}}, "herdr": {"t": "t7"}}
         apns = self.module["APNs"]()
+        apns.token = Mock(return_value="jwt")
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertTrue(apns.send(device, payload))
             self.assertFalse(apns.send(device, payload))
         failed, sent = output.getvalue().splitlines()
         self.assertIn("push to Phone failed: 500", failed)
-        self.assertTrue(sent.endswith("push to Phone sent: t7 Work finished"))
+        self.assertTrue(sent.endswith("push to Phone sent: t7 Work finished é"))
 
     def test_unwritable_log_does_not_resend(self):
-        payload = {"aps": {"alert": {"title": "Work \ud83d finished"}}}
+        payload = {"aps": {"alert": {"title": "Work finished"}}}
+        apns = self.module["APNs"]()
+        apns.token = Mock(return_value="jwt")
         with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), "utf-8")):
-            self.assertFalse(self.module["APNs"]().send({"token": "one"}, payload))
+            self.assertFalse(apns.send({"token": "one", "name": "Phone \ud83d"}, payload))
         with patch("builtins.print", side_effect=OSError):
-            self.assertFalse(self.module["APNs"]().send({"token": "one"}, payload))
+            self.assertFalse(apns.send({"token": "one"}, payload))
 
     def test_answer_or_removal_before_retry(self):
         for action in ("idle", "removed", "finished"):
