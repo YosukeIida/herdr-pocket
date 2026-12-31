@@ -710,7 +710,8 @@ final class AppStore {
                 self.perform(self.recovery.retry(now: .now))
             }
         }
-        if sceneActive, let deadline = recovery.deadline, deadlineTask == nil {
+        if sceneActive, let deadline = recovery.deadline {
+            deadlineTask?.cancel()
             deadlineTask = Task { [weak self] in
                 try? await Task.sleep(until: deadline, clock: .continuous)
                 guard !Task.isCancelled, let self else { return }

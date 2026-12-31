@@ -6,13 +6,14 @@ public struct Reconnection {
         case none, connect, probe, wait(Duration), fail
     }
 
-    private enum State {
-        case stopped, connecting, moved, waiting, expired, connected, probing
+    private enum State: Equatable {
+        case stopped, connecting, moved, waiting, expired(Duration), connected, probing
     }
 
     private var state = State.stopped
     private var delay = 1
     private var expediteAfter: ContinuousClock.Instant?
+    private var retryLimit: ContinuousClock.Instant?
     public private(set) var deadline: ContinuousClock.Instant?
 
     public init() {}
@@ -44,7 +45,7 @@ public struct Reconnection {
             self = Self()
             return .fail
         }
-        if deadline == nil { deadline = now + .seconds(180) }
+        if deadline == nil { renew(now) }
         if let deadline, now >= deadline { return expire() }
         let previous = state
         state = .waiting
@@ -57,9 +58,9 @@ public struct Reconnection {
     }
 
     public mutating func expire() -> Action {
-        guard deadline != nil else { return .none }
+        guard let deadline, let retryLimit else { return .none }
         self = Self()
-        state = .expired
+        state = .expired(deadline.duration(to: retryLimit))
         return .fail
     }
 
@@ -76,22 +77,37 @@ public struct Reconnection {
         return true
     }
 
+    private mutating func renew(_ now: ContinuousClock.Instant) {
+        let limit = retryLimit ?? now + .seconds(360)
+        retryLimit = limit
+        deadline = min(limit, now + .seconds(180))
+    }
+
     public mutating func resume(foreground: Bool, now: ContinuousClock.Instant) -> Action {
         switch state {
         case .stopped, .probing: return .none
-        case .connecting, .moved:
-            if !foreground { state = .moved }
-            else if deadline != nil { deadline = now + .seconds(180) }
-            return .none
         case .connected: return check()
-        case .expired, .waiting:
-            if foreground || state == .expired {
+        case .expired(let remaining):
+            guard foreground || remaining > .zero else { return .none }
+            if !foreground { retryLimit = now + remaining }
+            renew(now)
+            state = .connecting
+            return .connect
+        case .connecting, .moved, .waiting:
+            if foreground {
+                let retrying = deadline != nil || state == .waiting
                 begin()
-                deadline = now + .seconds(180)
+                if retrying { renew(now) }
                 return .connect
             }
-            guard expedite(now) else { return .none }
-            return retry(now: now)
+            if let retryLimit, now >= retryLimit { return expire() }
+            if deadline != nil || state == .waiting { renew(now) }
+            if state == .waiting {
+                guard expedite(now) else { return .none }
+                return retry(now: now)
+            }
+            state = .moved
+            return .none
         }
     }
 
@@ -110,13 +126,16 @@ public struct Reconnection {
 }
 
 public func dialDirectly(_ host: String) -> Bool {
+    guard !host.utf8.contains(0), !host.contains("%") else { return false }
     if let ip = IPv4Address(host) {
         let bytes = ip.rawValue
+        guard bytes.map(String.init).joined(separator: ".") == host else { return false }
         switch (bytes[0], bytes[1]) {
         case (10, _), (127, _), (100, 64...127), (172, 16...31), (192, 168): return true
         default: return false
         }
     }
-    guard let ip = IPv6Address(host) else { return false }
+    var address = in6_addr()
+    guard inet_pton(AF_INET6, host, &address) == 1, let ip = IPv6Address(host) else { return false }
     return ip.isLoopback || ip.rawValue[0] & 0xfe == 0xfc
 }

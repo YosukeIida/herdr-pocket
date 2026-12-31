@@ -97,7 +97,7 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
                 lock.withLock {
                     guard !closed else { return channel.eventLoop.makeFailedFuture(ChannelError.ioOnClosedChannel) }
                     channels.append(channel)
-                    return channel.eventLoop.makeSucceededVoidFuture()
+                    return channel.pipeline.addHandler(LoginEOF())
                 }
             }
         if dialDirectly(host) {
@@ -135,6 +135,9 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
             return HerdrError(code: -1, kind: "auth", message: "\(host) didn't accept the login for \(user)",
                               hint: "add this app's public key to ~/.ssh/authorized_keys, or use a password")
         }
+        if let channelError = error as? ChannelError, case .eof = channelError {
+            return HerdrError(kind: "ssh", message: "\(host) closed the SSH connection before login")
+        }
         let text = String(describing: error)
         if text.contains("connectTimeout") || text.contains("timeout") || text.contains("Timeout") {
             return HerdrError(code: -1, kind: "unreachable", message: "Couldn't reach \(host)", hint: "is Tailscale connected?")
@@ -146,6 +149,15 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
             return HerdrError(code: -1, kind: "unreachable", message: "Couldn't reach \(host)", hint: "check the address and your network")
         }
         return HerdrError(code: -1, kind: "ssh", message: "SSH to \(host) failed", hint: text)
+    }
+}
+
+private final class LoginEOF: ChannelInboundHandler, Sendable {
+    typealias InboundIn = ByteBuffer
+
+    func channelInactive(context: ChannelHandlerContext) {
+        context.fireErrorCaught(ChannelError.eof)
+        context.fireChannelInactive()
     }
 }
 

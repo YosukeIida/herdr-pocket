@@ -48,7 +48,8 @@ public final class HerdrClient: @unchecked Sendable {
     private var early: [UInt32: [Frame]] = [:]
     /// Channels we closed: drop their frames, swallow the CLOSE echo.
     private var closing: Set<UInt32> = []
-    private var lastReceive = Date()
+    private var lastReceive = ContinuousClock.now
+    private var uploads = 0
     private var stderrBuf = Data()
     private var closedByUs = false
 
@@ -74,7 +75,7 @@ public final class HerdrClient: @unchecked Sendable {
     public func connect(helloTimeout: TimeInterval = 20) async throws -> HelloInfo {
         let started: Bool = lock.withLock {
             guard mode == .idle else { return false }
-            mode = .plain; lastReceive = Date(); return true
+            mode = .plain; lastReceive = .now; return true
         }
         guard started else { throw HerdrError(kind: "state", message: "Client already used; make a new one") }
 
@@ -165,7 +166,10 @@ public final class HerdrClient: @unchecked Sendable {
     /// kind). Cancelling the task sends `$/cancelRequest`.
     @discardableResult
     public func call(_ method: String, _ params: JSONValue = [:], timeout: TimeInterval = 10) async throws -> JSONValue {
-        try await request(method, params, timeout: timeout, onTimeout: onTimeout)
+        let uploading = method == "file.write" || (method == "machine.exec" && !params["input"].isNull)
+        if uploading { lock.withLock { uploads += 1 } }
+        defer { if uploading { lock.withLock { uploads -= 1 } } }
+        return try await request(method, params, timeout: timeout, onTimeout: onTimeout)
     }
 
     private func request(_ method: String, _ params: JSONValue, timeout: TimeInterval,
@@ -208,6 +212,11 @@ public final class HerdrClient: @unchecked Sendable {
     public func probe() async -> Bool {
         let received = lock.withLock { lastReceive }
         _ = try? await request("server.status", [:], timeout: 4, onTimeout: nil)
+        let limit = received + .seconds(livenessTimeout)
+        while lock.withLock({ mode == .framed && lastReceive == received && uploads > 0 }), ContinuousClock.now < limit {
+            do { try await Task.sleep(until: min(limit, .now + .seconds(1)), tolerance: .zero, clock: .continuous) }
+            catch { return false }
+        }
         return lock.withLock { mode == .framed && lastReceive != received }
     }
 
@@ -339,7 +348,7 @@ public final class HerdrClient: @unchecked Sendable {
         var actions: [() -> Void] = []
         var protocolError: HerdrError?
         lock.withLock {
-            lastReceive = Date()
+            lastReceive = .now
             switch mode {
             case .idle, .closed:
                 return
@@ -482,15 +491,19 @@ public final class HerdrClient: @unchecked Sendable {
         if let cb { queue.async { cb(lost) } }
     }
 
+    private var receiveDeadline: ContinuousClock.Instant {
+        lock.withLock { lastReceive + .seconds(livenessTimeout) }
+    }
+
     private func startLiveness() {
         livenessTask = Task.detached { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                guard let self else { return }
-                let idle = self.lock.withLock { Date().timeIntervalSince(self.lastReceive) }
-                if idle > self.livenessTimeout {
+                guard let deadline = self?.receiveDeadline else { return }
+                do { try await Task.sleep(until: deadline, tolerance: .zero, clock: .continuous) }
+                catch { return }
+                if let self, self.receiveDeadline <= .now {
                     self.fail(HerdrError(code: -1, kind: "lost", message: "Lost the core",
-                                         hint: "no data for \(Int(idle)) s"))
+                                         hint: "no data for \(Int(self.livenessTimeout)) s"))
                     self.transport.close()
                     return
                 }

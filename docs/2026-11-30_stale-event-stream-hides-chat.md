@@ -55,7 +55,7 @@ Credit exhaustion from the client failing to replenish consumed credit is ruled 
 
 ## Workaround until fixed
 
-Leave the app in the background for more than 8 seconds and then return. The app closes a live connection after 8 seconds in the background. On return it reconnects and reads a fresh snapshot. Returning also restarts retries after the 180-second limit. A manual disconnect, SSH authentication failure or unverified host key blocks automatic reconnection.
+Leave the app in the background for more than 8 seconds and then return. The app closes a live connection after 8 seconds in the background. On return it reconnects and reads a fresh snapshot. If you return during a connection attempt, the app cancels that attempt and starts another. Returning also restarts retries after the timeout. A network change resets the 180-second timer. Retries stop after a total of 360 seconds, excluding time between a timeout and the next network change. A manual disconnect, SSH authentication failure or unverified host key blocks automatic reconnection.
 
 ## A separate cause of "fewer agents" on the same day
 

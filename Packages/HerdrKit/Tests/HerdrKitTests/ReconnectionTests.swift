@@ -67,16 +67,51 @@ final class ReconnectionTests: XCTestCase {
         XCTAssertEqual(link.resume(foreground: false, now: now), .none)
     }
 
-    func testForegroundDuringRetryKeepsOneAttemptAndRenewsDeadline() {
+    func testForegroundDuringRetryRestartsAttemptAndRenewsDeadline() {
         link.begin()
         XCTAssertEqual(link.resume(foreground: false, now: now), .none)
         XCTAssertEqual(link.failed(known: true, kind: "lost", now: now), .wait(.milliseconds(300)))
         XCTAssertEqual(link.retry(now: now + .seconds(1)), .connect)
         let later = now + .seconds(200)
-        XCTAssertEqual(link.resume(foreground: true, now: later), .none)
+        XCTAssertEqual(link.resume(foreground: true, now: later), .connect)
         XCTAssertEqual(link.deadline, later + .seconds(180))
         XCTAssertEqual(link.connected(), .none)
         XCTAssertEqual(link.expire(), .none)
+    }
+
+    func testForegroundRestartsInitialDial() {
+        link.begin()
+        XCTAssertEqual(link.resume(foreground: true, now: now), .connect)
+        XCTAssertNil(link.deadline)
+        XCTAssertEqual(link.failed(known: false, kind: "lost", now: now), .fail)
+    }
+
+    func testTimeOfflineAfterExpiryDoesNotConsumeTheNextRound() {
+        link.begin()
+        _ = link.failed(known: true, kind: "lost", now: now)
+        XCTAssertEqual(link.retry(now: now + .seconds(180)), .fail)
+        let online = now + .seconds(3600)
+        XCTAssertEqual(link.resume(foreground: false, now: online), .connect)
+        XCTAssertEqual(link.deadline, online + .seconds(180))
+        XCTAssertEqual(link.expire(), .fail)
+        XCTAssertEqual(link.resume(foreground: false, now: online + .seconds(181)), .none)
+    }
+
+    func testNetworkRenewsWaitingAndRunningRetriesWithinSixMinutes() {
+        for running in [false, true] {
+            link.begin()
+            _ = link.failed(known: true, kind: "lost", now: now)
+            if running { XCTAssertEqual(link.retry(now: now + .seconds(174)), .connect) }
+            XCTAssertEqual(link.resume(foreground: false, now: now + .seconds(175)), running ? .none : .connect)
+            XCTAssertEqual(link.deadline, now + .seconds(355))
+            for second in stride(from: 180, to: 360, by: 5) {
+                XCTAssertEqual(link.resume(foreground: false, now: now + .seconds(second)), .none)
+            }
+            XCTAssertEqual(link.deadline, now + .seconds(360))
+            XCTAssertEqual(link.expire(), .fail)
+            XCTAssertEqual(link.resume(foreground: false, now: now + .seconds(361)), .none)
+            XCTAssertEqual(link.resume(foreground: true, now: now + .seconds(362)), .connect)
+        }
     }
 
     func testTimeoutChecksBeforeDropping() {
@@ -96,7 +131,7 @@ final class ReconnectionTests: XCTestCase {
             XCTAssertTrue(dialDirectly(host), host)
         }
         for host in ["100.63.255.255", "100.128.0.0", "172.15.0.1", "172.32.0.1", "8.8.8.8",
-                     "2606:4700:4700::1111", "box.ts.net", "localhost", "10.invalid"] {
+                     "2606:4700:4700::1111", "box.ts.net", "localhost", "10.invalid", "127.1", "010.0.0.1", "127.0.00.1", "fd00::1%en0"] {
             XCTAssertFalse(dialDirectly(host), host)
         }
     }

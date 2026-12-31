@@ -42,9 +42,10 @@ final class FakeTransport: ByteTransport, @unchecked Sendable {
 final class ClientTests: XCTestCase {
     static let helloLine = Data((#"{"id":0,"jsonrpc":"2.0","result":{"core":{"id":"abc","name":"devhub"},"framed":true,"generation":1,"version":"0.1.14","methods":["hello","terminal.run","terminal.list","terminal.kill","terminal.label","terminal.attach","terminal.keep","doc.get","doc.set","events.subscribe","machine.exec","terminal.get","terminal.read","terminal.send","terminal.keys","terminal.interrupt","machine.list","server.status"]}}"# + "\n").utf8)
 
-    func connected() async throws -> (HerdrClient, FakeTransport) {
+    func connected(livenessTimeout: TimeInterval = 45) async throws -> (HerdrClient, FakeTransport) {
         let t = FakeTransport()
         let c = HerdrClient(transport: t)
+        c.livenessTimeout = livenessTimeout
         c.callbackQueue = DispatchQueue(label: "test")
         async let hello = c.connect()
         try await Task.sleep(for: .milliseconds(50))
@@ -136,6 +137,37 @@ final class ClientTests: XCTestCase {
         do { _ = try await pending; XCTFail() } catch let e as HerdrError { XCTAssertEqual(e.kind, "lost") }
         await fulfillment(of: [disconnected], timeout: 2)
         do { _ = try await c.call("x"); XCTFail() } catch {}
+    }
+
+    func testProbeWaitsForCoreDuringUpload() async throws {
+        let (client, transport) = try await connected()
+        defer { client.close() }
+        async let upload: Void = client.upload(Data(count: 100_000), to: "test")
+        _ = try await transport.waitFor { !$0.isEmpty }
+        async let check = client.probe()
+        _ = try await transport.waitFor { $0.count == 2 }
+        try await Task.sleep(for: .milliseconds(4200))
+        transport.feed(Frame.credit(1, 100))
+        let alive = await check
+        XCTAssertTrue(alive)
+        transport.reply(1, [:])
+        try await upload
+    }
+
+    func testBufferedUploadCannotKeepSilentConnectionAlive() async throws {
+        let (client, transport) = try await connected(livenessTimeout: 0.5)
+        defer { client.close() }
+        async let upload: Void = client.upload(Data(count: 100_000), to: "test")
+        _ = try await transport.waitFor { !$0.isEmpty }
+        let alive = await client.probe()
+        XCTAssertFalse(alive)
+        XCTAssertFalse(client.isConnected)
+        do {
+            try await upload
+            XCTFail("Silent peer accepted upload")
+        } catch let error as HerdrError {
+            XCTAssertEqual(error.kind, "lost")
+        }
     }
 
     func testProbeAcceptsReplyAndDoesNotProbeItsOwnTimeout() async throws {
