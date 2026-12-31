@@ -188,7 +188,7 @@ private struct TerminalBottomBar: View {
                         }
                     }
                     .scrollIndicators(.hidden)
-                    .id(dialog.screen)
+                    .id(dialog.content)
                     .disabled(input.sending || input.answered == shown)
                 }
                 actions(isAgent: isAgent, blocked: blocked, working: attention == .working)

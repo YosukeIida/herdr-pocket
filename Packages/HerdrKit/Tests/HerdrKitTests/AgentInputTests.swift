@@ -9,6 +9,56 @@ import Testing
         return PromptScreen(text: text, record: record, generation: generation)!
     }
 
+    @Test func answerIgnoresActivityOutsideTheDialog() async throws {
+        let input = AgentInput()
+        let shown = screen("⠋ 4s\n────────\n" + prompt + "\n\nesc to cancel · 40s")
+        let current = screen("Added a message\n⠸ 5s\n────────\n" + prompt + "\n\nesc to cancel · 39s")
+        var keys = [String]()
+        try await input.answer("2", shown: shown, inPicker: false) { current } send: { keys.append($0) }
+        #expect(keys == ["2"])
+    }
+
+    @Test func messageAfterNumberedUserInput() throws {
+        let history = "❯ 1. Fix this\n⏺ Done\n\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)"
+        try screen(history, state: "idle").checkMessage(shown: nil)
+        try screen("❯ 1. Fix this\n⏺ Done", state: "working").checkMessage(shown: nil)
+    }
+
+    @Test func approvalIncludesTheWholeSubjectAndTheInput() throws {
+        let options = "\nProceed?\n❯ 1. Yes\n  2. No"
+        let body = "────────\nBash command\n╌╌╌╌╌╌╌╌\nfirst line\n\nlast line\n╌╌╌╌╌╌╌╌"
+        for divider in ["", "\n────────"] {
+            let original = try #require(screen(body + divider + options).question)
+            let changed = screen(body.replacingOccurrences(of: "first line", with: "other command") + divider + options)
+            #expect(original != changed.question)
+            #expect(original.context.contains("first line"))
+            #expect(screen("last line\n╌╌╌╌╌╌╌╌" + divider + options).question == nil)
+        }
+        let field = "What next?\n  1. Stop\n❯ 2. Type something.\n     "
+        #expect(screen(field + "one") != screen(field + "two"))
+        let initial = screen("old\n────────\nDescribe changes\n\n⠋ 5s", message: "answer: describe")
+        let now = screen("new\n────────\nDescribe changes\n\n⠸ 6s", message: "answer: describe")
+        try now.checkMessage(shown: initial)
+    }
+
+    @Test func checkboxOptionsAreReadableButNotDigitReplies() throws {
+        let menu = screen("Which checks?\n❯ 1. [ ] Build\n  2. [✔] Test\n\nspace to toggle · esc to cancel")
+        let dialog = try #require(menu.question)
+        #expect(dialog.options.map(\.label) == ["[ ] Build", "[✔] Test"])
+        #expect(dialog.choices.isEmpty)
+        #expect(!menu.allows("1", inPicker: false))
+    }
+
+    @Test func restartedProcessAndNewTurnInvalidateAnAnswer() throws {
+        var record = TerminalRecord(raw: ["state": "live", "status": ["state": "blocked"], "pid": 12, "turn": 1])
+        let shown = try #require(PromptScreen(text: prompt, record: record, generation: 1))
+        record.raw["pid"] = 13
+        #expect(shown != PromptScreen(text: prompt, record: record, generation: 1))
+        record.raw["pid"] = 12
+        record.raw["turn"] = 2
+        #expect(shown != PromptScreen(text: prompt, record: record, generation: 1))
+    }
+
     @Test func staleAnswersNeverSend() async {
         let shown = screen(prompt)
         let changes = [
@@ -90,7 +140,7 @@ import Testing
 
     @Test func incompleteAndStaleListsOfferNoKeys() throws {
         #expect(screen(prompt).question?.context == "command A")
-        #expect(screen(prompt + "\n\nNext command").question == nil)
+        #expect(screen(prompt + "\n\n⏺ Next command").question == nil)
         #expect(screen(prompt + "\n› Another prompt").question == nil)
         #expect(screen(prompt + "\n› 3. Always").question == nil)
         #expect(screen(prompt + "\n  4. Missing option").question == nil)
@@ -99,7 +149,7 @@ import Testing
         let menu = screen(prompt, message: "answer: describe")
         #expect(throws: InputFailure.choice) { try menu.checkMessage(shown: menu) }
         let long = String(repeating: "Detail\n", count: 20) + prompt
-        #expect(screen(long).question?.screen == long)
+        #expect(screen(long).question?.content == long)
     }
 
     @Test func rawInputOnlyForShells() {

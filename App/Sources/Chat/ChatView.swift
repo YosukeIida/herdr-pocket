@@ -578,22 +578,40 @@ private struct BlockedCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showFull = false
 
+    @State private var clipped = false
+
+    private func heading(_ dialog: AgentDialog?, limited: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(dialog?.question ?? "\(store.paneName(of: address)) needs you", systemImage: "hand.raised.fill")
+                .font(HF.ui(14.5, .semibold))
+                .foregroundStyle(HC.fg)
+                .lineLimit(limited ? (typeSize.isAccessibilitySize ? 4 : 8) : nil)
+            if let dialog, !dialog.context.isEmpty {
+                Text(dialog.context).font(HF.mono(13)).foregroundStyle(HC.muted)
+                    .lineLimit(limited ? 3 : nil).truncationMode(.head)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     var body: some View {
         let input = store.input(address)
         let shown = input.screen
         let dialog = shown?.question
         VStack(alignment: .leading, spacing: 10) {
             if input.changed {
-                Text("Question changed").font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
+                Text("Question changed. Not sent.").font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
             }
-            Label(dialog?.question ?? "\(store.paneName(of: address)) needs you", systemImage: "hand.raised.fill")
-                .font(HF.ui(14.5, .semibold))
-                .foregroundStyle(HC.fg)
-                .lineLimit(typeSize.isAccessibilitySize ? 4 : 8)
-            if let dialog {
-                if !dialog.context.isEmpty {
-                    Text(dialog.context).font(HF.mono(13)).foregroundStyle(HC.muted).lineLimit(3).truncationMode(.head)
+            heading(dialog, limited: true)
+                .background {
+                    GeometryReader { box in
+                        heading(dialog, limited: false)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .onGeometryChange(for: Bool.self) { $0.size.height > box.size.height + 0.5 } action: { clipped = $0 }
+                    }
                 }
+            if dialog != nil && clipped {
                 Button("Read full question") { showFull = true }
                     .font(HF.ui(14, .medium))
             }
@@ -604,18 +622,18 @@ private struct BlockedCard: View {
                             Text(o.key).font(HF.mono(13, .semibold)).foregroundStyle(HC.dim).frame(width: 16)
                             Text(o.label).font(HF.ui(14.5)).foregroundStyle(HC.fg).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
-                            if o.key == dialog.selected { Image(systemName: "chevron.left").accessibilityLabel("Highlighted") }
                         }
                         .padding(.horizontal, 12).frame(minHeight: 44)
                         .contentShape(.rect(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .background(HC.raised, in: .rect(cornerRadius: 12))
+                    .accessibilityAddTraits(o.key == dialog.selected ? .isSelected : [])
                     .disabled(input.sending || input.answered == shown)
                 }
-                .id(dialog.screen)
+                .id(dialog.content)
             } else {
-                Text("Use the text field to reply, or open Terminal.")
+                Text(dialog?.takingText == true ? "Type your answer below." : "Open Terminal to answer this question.")
                     .font(HF.ui(13)).foregroundStyle(HC.muted)
             }
         }
@@ -625,7 +643,7 @@ private struct BlockedCard: View {
         .task(id: onScreen && !showFull) { if onScreen && !showFull { await store.watchQuestion(address) } }
         .sheet(isPresented: $showFull) {
             SheetFrame(title: "Full question") {
-                ScrollView { Text(dialog?.screen ?? "").font(HF.mono(14)).textSelection(.enabled).padding() }
+                ScrollView { Text(dialog?.content ?? "").font(HF.mono(14)).textSelection(.enabled).padding() }
             }
         }
     }
@@ -1312,7 +1330,7 @@ private struct PickerSheet: View {
                     .padding(16)
                 }
             }
-            .id(list?.screen)
+            .id(list?.content)
             .overlay { if list == nil { ProgressView() } }
         }
         .presentationDetents(list?.confirmsFullAccess == true ? [.large] : [.medium, .large])

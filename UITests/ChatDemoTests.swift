@@ -278,14 +278,17 @@ final class ChatDemoTests: XCTestCase {
         let app = launchChat("t15", draft: "Check this", ["HERDR_DEBUG_CHANGE_QUESTION": "1"])
         let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run lint'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Read full question"].exists)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'No, and tell Claude'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Question changed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Question changed. Not sent."].waitForExistence(timeout: 5))
         XCTAssertFalse(first.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run test -- --runInBand'")).firstMatch.exists)
         XCTAssertEqual(composerValue(app), "Check this")
+        XCTAssertTrue(app.buttons["Read full question"].waitForExistence(timeout: 3))
         screen("ChangedQuestion")
         app.buttons["Read full question"].tap()
         XCTAssertTrue(app.navigationBars["Full question"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Bash command' AND label CONTAINS 'npm run test'")).firstMatch.exists)
         app.buttons["Close"].firstMatch.tap()
         app.buttons["Show terminal"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let no = app.buttons["quick-3"]

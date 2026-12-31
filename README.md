@@ -70,7 +70,7 @@ Follow agent conversations as formatted messages with tables rather than raw ter
 
 ### Permission prompts
 
-Use **Read full question** in Chat to inspect the command or folder before answering. Chat and Terminal offer numbered choices when the app can read them. Tapping one reads the screen again. If the question, command, choices or selection changed, the app shows the new question and sends nothing.
+Chat and Terminal show buttons for choices you can answer with a number. When the question or command does not fit on the card, tap **Read full question** in Chat. Before sending a number, the app checks the question, approval details, choices and highlighted option again. If they changed, the app shows the current question and tells you the answer was not sent.
 
 Chat and Terminal share your draft for each machine and terminal. If the agent needs a choice, answer it before sending a message. A failed send leaves the draft in place. If you see **May have been sent**, check Terminal before trying again.
 

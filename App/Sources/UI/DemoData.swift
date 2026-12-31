@@ -187,10 +187,13 @@ extension AppStore {
         }
         if lines == 0, address == "t15", terminals[address]?.statusWord == "blocked" {
             if input(address).sending { Self.changeQuestion = false }
+            let long = ProcessInfo.processInfo.environment["HERDR_DEBUG_CHANGE_QUESTION"] == "1" && !Self.changeQuestion
             let command = Self.changeQuestion ? "npm run lint" : "npm run test -- --runInBand"
+            let details = long ? "\nRun the test suite\nWorking directory: webapp\nPackage manager: npm" : ""
             return """
             Bash command
-            \(command)
+            \(command)\(details)
+
             Do you want to proceed?
             ❯ 1. Yes
               2. Yes, and don't ask again for npm run test commands

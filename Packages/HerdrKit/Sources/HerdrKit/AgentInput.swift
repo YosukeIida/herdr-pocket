@@ -5,24 +5,24 @@ public struct PromptScreen: Equatable, Sendable {
     public let generation: Int
     public let dialog: AgentDialog?
     public let picker: AgentDialog?
-    private let text: String
+    private let textQuestion: String?
+    private let yesNo: Bool
     private let state: String?
     private let message: String?
     private let pid: Int?
     private let turn: UInt64
-    private let app: String?
 
     public init?(text: String, record: TerminalRecord?, generation: Int) {
         guard let record, record.isLive, !text.allSatisfy(\.isWhitespace) else { return nil }
         self.generation = generation
-        self.text = text
         state = record.statusWord
         message = record.statusMessage
-        app = record.statusApp
         pid = record.raw["pid"].int
         turn = record.turn
         dialog = AgentDialog.parse(text)
         picker = AgentDialog.picker(text)
+        yesNo = text.contains(#/(?i)[\[(]\s*(?:y/n|n/y|yes/no)\s*[\])]\s*[:?]?\s*$/#)
+        textQuestion = state == "blocked" && dialog == nil && message?.hasPrefix("answer:") == true ? AgentDialog.textQuestion(text) : nil
     }
 
     public var question: AgentDialog? { state == "blocked" ? dialog : nil }
@@ -35,16 +35,15 @@ public struct PromptScreen: Equatable, Sendable {
 
     public func checkMessage(shown: PromptScreen?) throws {
         if picker != nil && state != "blocked" { throw InputFailure.picker }
-        let numbered = text.contains(#/[❯›]\s*\d+[.)]\s/#)
-        if text.contains(#/(?i)[\[(]\s*(?:y/n|n/y|yes/no)\s*[\])]\s*[:?]?\s*$/#) { throw InputFailure.choice }
+        if yesNo { throw InputFailure.choice }
         if state == "blocked" {
-            guard dialog?.takingText == true || (!numbered && message?.hasPrefix("answer:") == true) else {
+            guard dialog?.takingText == true || textQuestion != nil else {
                 throw InputFailure.choice
             }
             guard self == shown else { throw InputFailure.changed }
         } else {
             if shown?.state == "blocked" { throw InputFailure.changed }
-            if dialog != nil || numbered { throw InputFailure.choice }
+            if dialog != nil { throw InputFailure.choice }
         }
     }
 }

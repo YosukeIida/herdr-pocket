@@ -115,7 +115,8 @@ final class AgentSwitchTests: XCTestCase {
 
     func testAnswerInTwoTaps() throws {
         let app = launch("t15")
-        XCTAssertTrue(app.buttons["Read full question"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Read full question"].exists)
         app.buttons["Show terminal"].tap()
         app.buttons["quick-1"].tap()
         XCTAssertTrue(app.buttons["quick-1"].waitForNonExistence(timeout: 5))

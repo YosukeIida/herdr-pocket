@@ -112,6 +112,14 @@ import Testing
 
     """
 
+    @Test func statusBelowStartupAndPicker() throws {
+        let url = try #require(Bundle.module.url(forResource: "startup", withExtension: "txt", subdirectory: "Fixtures"))
+        let startup = try String(contentsOf: url, encoding: .utf8)
+        let footer = "\n  GPT-6.3 · 18s remaining\n"
+        #expect(AgentDialog.parse(startup + footer)?.options.map(\.label) == ["Trust and continue", "Back to Agent Command Center"])
+        #expect(AgentDialog.picker(effort + footer) == AgentDialog.picker(effort))
+    }
+
     @Test func codexPickerIsReadFromItsScreen() {
         let p = AgentDialog.picker(effort)
         #expect(p?.question == "Select Reasoning Level for GPT-6.3 Astra")
@@ -146,6 +154,11 @@ import Testing
         #expect(AgentDialog.picker("Proceed?\n› 1. Yes, continue anyway\n  2. Cancel\nEnable full access?\nesc back") == nil)
     }
 
+    @Test func claudeStatusBelowOptions() {
+        let menu = "Enable auto mode?\n\n❯ 1. Yes\n  2. No\n"
+        #expect(AgentDialog.parse(menu + "\n  ⏵⏵ accept edits on (shift+tab to cycle)\n")?.options.map(\.label) == ["Yes", "No"])
+    }
+
     @Test func aQuestionIsNotAPicker() {
         #expect(AgentDialog.parse("Proceed?\n› 1. Yes, continue anyway\n  2. Cancel")?.question == "Proceed?")
         #expect(AgentDialog.picker(effort.replacingOccurrences(of: "esc back", with: "esc to cancel")) == nil)
@@ -165,6 +178,7 @@ import Testing
           enter to confirm · esc to cancel
         """
         #expect(AgentDialog.parse(screen)?.confirmsModelSwitch == true)
+        #expect(AgentDialog.parse(screen + "\n⠋ 23s remaining") == AgentDialog.parse(screen))
         #expect(AgentDialog.parse("Run it?\n❯ 1. Yes\n  2. No")?.confirmsModelSwitch == false)
     }
 }

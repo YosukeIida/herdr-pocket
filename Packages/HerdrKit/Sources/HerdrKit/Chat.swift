@@ -47,11 +47,13 @@ public struct AgentDialog: Equatable, Sendable {
     private static let fullAccessChoice = "Yes, continue anyway"
     public let question: String
     public let options: [(key: String, label: String)]
-    public let screen: String
+    public let content: String
+    private let hasBack: Bool
+    private let toggles: Bool
     public let selected: String
     public let context: String
 
-    public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.screen == b.screen }
+    public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.content == b.content && a.toggles == b.toggles }
 
     private func textField(_ label: String) -> Bool {
         label.hasPrefix("Type something") || label.hasPrefix("Type here") || label.hasPrefix("Tell Claude")
@@ -59,7 +61,7 @@ public struct AgentDialog: Equatable, Sendable {
 
     public var takingText: Bool { options.contains { $0.key == selected && textField($0.label) } }
     public var choices: [(key: String, label: String)] {
-        takingText ? [] : options.filter { !textField($0.label) }
+        takingText || toggles ? [] : options.filter { !textField($0.label) }
     }
 
     /// The bottom-most "❯ 1. Yes" / "  2. No" options, counting down to 1, and the text above them.
@@ -70,14 +72,56 @@ public struct AgentDialog: Equatable, Sendable {
         return dialog
     }
 
+    private static func rule(_ line: String) -> Bool {
+        line.count >= 3 && line.allSatisfy { "─━═-╭╮╰╯".contains($0) }
+    }
+
+    private static func fence(_ line: String) -> Bool {
+        line.count >= 3 && line.allSatisfy { $0 == "╌" }
+    }
+
+    private static func statusLine(_ line: String) -> Bool {
+        line.contains(#/^(?:[⏵⏸⠁-⣿]|[?] for shortcuts|(?:enter|esc|tab|ctrl\+.)\s)/#)
+            || line.contains(#/\b\d+s (?:remaining|left|elapsed)\b/#)
+    }
+
+    private static func start(_ above: ArraySlice<String>) -> Int? {
+        var top: Int?
+        var inside = false
+        for i in above.indices.reversed() {
+            let line = above[i]
+            if line.isEmpty { continue }
+            if fence(line) {
+                inside.toggle()
+            } else if !inside {
+                if rule(line) {
+                    let before = above[..<i].last { !$0.isEmpty }
+                    if before.map(fence) != true { break }
+                }
+                if ["Bash command", "Edit file", "Folder access", "Ready to code?", "Switch model?", fullAccessTitle,
+                    "Select Model and Effort", "Update Model Permissions"].contains(line) || line.hasPrefix("Select Reasoning Level") {
+                    return i
+                }
+                if top != nil && (line.hasPrefix("⏺") || line.hasPrefix("❯") || line.hasPrefix("›")) { break }
+                if statusLine(line) { continue }
+            }
+            top = i
+        }
+        guard !inside, let top, !fence(above[top]) else { return nil }
+        return top
+    }
+
+    static func textQuestion(_ screen: String) -> String? {
+        let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let top = start(lines[...]), let end = lines[top...].lastIndex(where: { !$0.isEmpty && !statusLine($0) }) else { return nil }
+        return lines[top...end].joined(separator: "\n")
+    }
+
     private static func read(_ screen: String) -> AgentDialog? {
         let raw = screen.components(separatedBy: "\n")
         let lines = raw.map { l in
             l.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "│┃|"))
                 .trimmingCharacters(in: .whitespaces)
-        }
-        func rule(_ line: String) -> Bool {
-            !line.isEmpty && line.allSatisfy { "─━═-╭╮╰╯".contains($0) }
         }
         let rx = #/^(?:[❯›>]\s*)?(\d)[.)]\s+(.+)$/#
         var options: [(String, String)] = []
@@ -98,35 +142,43 @@ public struct AgentDialog: Equatable, Sendable {
                 return nil
             }
         }
-        guard let selected, options.count >= 2, options.first?.0 == "1", firstOption > 0,
-              !options.contains(where: { $0.1.hasPrefix("[") }),
-              !lines[(firstOption + 1)...].contains(where: { $0.lowercased().contains("to toggle") }) else { return nil }
-        for i in (lastOption + 1)..<lines.count where !lines[i].isEmpty {
-            let line = lines[i].lowercased()
-            if line.contains("esc") || line.hasPrefix("enter ") || rule(line) { continue }
-            guard !lines[i - 1].isEmpty, raw[i].prefix(while: \.isWhitespace).count > raw[lastOption].prefix(while: \.isWhitespace).count else { return nil }
+        guard let selected, options.count >= 2, options.first?.0 == "1",
+              let top = start(lines[..<firstOption]) else { return nil }
+        var bottom = lastOption
+        let indent = raw[lastOption].prefix(while: \.isWhitespace).count
+        for i in (lastOption + 1)..<lines.count {
+            let line = lines[i]
+            if line.isEmpty || statusLine(line) || rule(line) { break }
+            guard raw[i].prefix(while: \.isWhitespace).count > indent else { break }
+            bottom = i
         }
-        if options[0].1.hasPrefix(fullAccessChoice), lines[..<firstOption].contains(where: { $0.contains(fullAccessTitle) }) {
-            return AgentDialog(question: fullAccessTitle, options: options, screen: screen, selected: selected, context: "")
+        let footer = lines[(bottom + 1)...].filter { !$0.isEmpty }
+        guard !footer.contains(where: { $0.hasPrefix("⏺") }) else { return nil }
+        let hasBack = footer.contains { $0.contains("esc back") }
+        let toggles = options.contains { $0.1.hasPrefix("[") } || footer.contains { $0.lowercased().contains("to toggle") }
+        let content = raw[top...bottom].joined(separator: "\n")
+        if options[0].1.hasPrefix(fullAccessChoice), lines[top..<firstOption].contains(where: { $0.contains(fullAccessTitle) }) {
+            return AgentDialog(question: fullAccessTitle, options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected, context: "")
         }
         var question: [String] = []
         var i = firstOption - 1
-        while i >= 0 {
+        while i >= top {
             let l = lines[i]
-            if l.isEmpty || rule(l) { if !question.isEmpty { break } } else { question.insert(l, at: 0) }
+            if l.isEmpty || rule(l) || fence(l) {
+                if !question.isEmpty { break }
+            } else {
+                question.insert(l, at: 0)
+            }
             i -= 1
         }
         guard !question.isEmpty else { return nil }
-        let prefix = lines.prefix(i + 1)
-        let context = prefix.dropFirst((prefix.lastIndex(where: rule) ?? -1) + 1)
-        return AgentDialog(question: question.joined(separator: " "), options: options, screen: screen, selected: selected,
+        let context = lines[top..<(i + 1)].filter { !rule($0) && !fence($0) }
+        return AgentDialog(question: question.joined(separator: " "), options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected,
                            context: context.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// The list Codex opens on /model and /permissions, told from a question by its last line ("enter select · esc back").
     public static func picker(_ screen: String) -> AgentDialog? {
-        let last = screen.split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }
-        guard last?.contains("esc back") == true, let dialog = read(screen) else { return nil }
+        guard screen.contains("esc back"), let dialog = read(screen), dialog.hasBack else { return nil }
         if dialog.options[0].label.hasPrefix(fullAccessChoice), !dialog.confirmsFullAccess { return nil }
         return dialog
     }

@@ -136,7 +136,7 @@ ownerは上の提案を了承した．計測はこのMacで，hc 0.1.23，Claude
 - Q-08: `terminal.send` で `/effort bogus` を送ると，「Unknown option: bogus. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]」と出た．`claude --help` はlow，medium，high，xhigh，maxを挙げる．メニューにはこの5つを出し，`auto` と `ultracode` は出さない．Codex: `models_cache.json` は，多くのモデルでlow，medium，high，xhigh，max，ultraを挙げる．Codexのメニューは今の値だけを出す．
 - Q-09: パスと質問を `terminal.send` で送ると，Claude Code（Haiku 5.5，auto mode）はパスを `[Image #1]` に変え，transcriptのuserのレコードに `image` のブロックが入った．ツールは動かず，許可も求めなかった．画像に描いた符号を読み取った．Codexはパスを文のまま受け取り，computer useで開こうとして2つの操作とも失敗し，画像を開けなかったと答えた．許可は求めなかった．Q-04は決めたとおりにする．
 - このMacで動くagentに対して，iOSシミュレータで確認した（`HERDR_DEBUG_ATTACH` を付けた `testChatSendGetsReply`）: アプリは2048×1536のJPEG（83KB）を1枚，使い捨てのClaude Codeのagentの `.herdr-pocket/attachments/` に書き込み，そのパスと質問を送った．agent（Haiku 5.5）は画像に描いた符号を答えた．円は21（400,000トークンのうち85,493）で，その後に同じagentで `/context` を実行すると「85.5k/400k tokens (21%)」と出た．モデルの表示は「Haiku 5.5 · Medium」であった．吹き出しには，パスではなくClaude Codeが記録したメッセージ（`[Image #2]…`）が出る．
-- 質問カードの「Read full question」で端末画面の全文を確認できる．エージェントがキー入力を待っているときは下書きを残し，先に回答するよう案内する．質問のテキスト欄にカーソルがあるときは，画面が変わっていないことを確認して回答文を送る．
+- 質問と承認対象を行数制限ありとなしで描画し，高さを比較する．カードに収まらないときだけ「Read full question」を表示し，選択肢を含む質問の全文を開けるようにする．キー入力を待つ質問では下書きを残す．質問のテキスト欄にカーソルがある場合は，同じ質問か確認して回答文を送る．
 - hcの端末の中から `hc send` で送ると，本文が `<hc from="…">` で囲まれ，スラッシュコマンドとして動かない．アプリの `terminal.send` では囲まれない．
 
 ## 作業中の操作（2026-12-24）
