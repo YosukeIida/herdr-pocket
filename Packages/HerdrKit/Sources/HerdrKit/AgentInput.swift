@@ -35,10 +35,12 @@ public struct PromptScreen: Equatable, Sendable {
 
     public func messageParameters(_ text: String, terminal: String, shown: PromptScreen?) throws -> JSONValue {
         try checkMessage(shown: shown)
-        return ["terminal": .string(terminal), "text": .string(text)]
+        var params: JSONValue = ["terminal": .string(terminal), "text": .string(text)]
+        if question?.takingText == true { params["force"] = true }
+        return params
     }
 
-    public func checkMessage(shown: PromptScreen?) throws {
+    func checkMessage(shown: PromptScreen?) throws {
         if picker != nil && state != "blocked" { throw InputFailure.picker }
         if yesNo { throw InputFailure.choice }
         if state == "blocked" {
@@ -87,7 +89,6 @@ public enum InputFailure: LocalizedError, Equatable {
     public private(set) var screen: PromptScreen?
     public private(set) var answered: PromptScreen?
     public private(set) var changed = false
-    public private(set) var uncertain = false
 
     public func observe(_ current: PromptScreen?) {
         if current != nil && current != screen {
@@ -120,17 +121,8 @@ public enum InputFailure: LocalizedError, Equatable {
             changed = true
             throw InputFailure.changed
         }
-        do {
-            try await send(key)
-            answered = shown
-            uncertain = false
-        } catch {
-            let failure = InputFailure.delivery(error)
-            if failure as? InputFailure == .uncertain {
-                answered = shown
-                uncertain = true
-            }
-            throw failure
-        }
+        do { try await send(key) }
+        catch { throw InputFailure.delivery(error) }
+        answered = shown
     }
 }

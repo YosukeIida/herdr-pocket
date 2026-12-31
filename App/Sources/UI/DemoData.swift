@@ -185,7 +185,7 @@ extension AppStore {
               enter continue · esc back · ⌃c quit
             """
         }
-        if lines == 0, address == "t15", terminals[address]?.statusWord == "blocked" {
+        if address == "t15", terminals[address]?.statusWord == "blocked" {
             if let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] { return question }
             if input(address).sending { Self.changeQuestion = false }
             let long = ProcessInfo.processInfo.environment["HERDR_DEBUG_CHANGE_QUESTION"] == "1" && !Self.changeQuestion
@@ -287,6 +287,9 @@ extension AppStore {
 enum DemoData {
     /// A plausible first paint for the terminal screen (VT bytes).
     static func screen(for address: String, record: TerminalRecord?) -> [UInt8] {
+        if address == "t15", record?.statusWord == "blocked", let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] {
+            return Array(question.replacingOccurrences(of: "\n", with: "\r\n").utf8)
+        }
         let cols = record?.cols ?? 133
         let e = "\u{1b}["
         let dim = "\(e)38;5;8m", reset = "\(e)0m", orange = "\(e)38;2;217;119;87m", bold = "\(e)1m"

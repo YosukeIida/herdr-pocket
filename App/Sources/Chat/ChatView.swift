@@ -588,7 +588,7 @@ private struct BlockedCard: View {
                 .lineLimit(limited ? (typeSize.isAccessibilitySize ? 4 : 8) : nil)
             if let dialog, !dialog.context.isEmpty {
                 Text(dialog.context).font(HF.mono(13)).foregroundStyle(HC.muted)
-                    .lineLimit(limited ? 3 : nil).truncationMode(.head)
+                    .lineLimit(limited ? 3 : nil).truncationMode(.tail)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,10 +598,11 @@ private struct BlockedCard: View {
         let input = store.input(address)
         let shown = input.screen
         let dialog = shown?.question
-        VStack(alignment: .leading, spacing: 10) {
+        let card = VStack(alignment: .leading, spacing: 10) {
             if input.changed {
                 Text("Question changed. Not sent.").font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
             }
+            if dialog?.beginningOffscreen == true { OffscreenNotice() }
             heading(dialog, limited: true)
                 .background {
                     GeometryReader { box in
@@ -611,16 +612,17 @@ private struct BlockedCard: View {
                             .onGeometryChange(for: Bool.self) { $0.size.height > box.size.height + 0.5 } action: { clipped = $0 }
                     }
                 }
-            if dialog != nil && clipped {
-                Button("Read full question") { showFull = true }
+            if let dialog, clipped || dialog.beginningOffscreen {
+                Button(dialog.beginningOffscreen ? "Read visible lines" : "Read full question") { showFull = true }
                     .font(HF.ui(14, .medium))
             }
             if let shown, let dialog, !dialog.choices.isEmpty {
                 ForEach(dialog.choices, id: \.key) { o in
                     Button { store.answer(address, shown: shown, key: o.key) } label: {
                         HStack(spacing: 10) {
-                            Text(o.key).font(HF.mono(13, .semibold)).foregroundStyle(HC.dim).frame(width: 16)
+                            Text(o.key).font(HF.mono(13, .semibold)).foregroundStyle(HC.dim).fixedSize()
                             Text(o.label).font(HF.ui(14.5)).foregroundStyle(HC.fg).multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 12).frame(minHeight: 44)
@@ -639,10 +641,14 @@ private struct BlockedCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .vertical) {
+            card.fixedSize(horizontal: false, vertical: true)
+            ScrollView { card }
+        }
         .glassEffect(.regular.tint(HC.blocked.opacity(0.12)), in: .rect(cornerRadius: 22))
         .task(id: onScreen && !showFull) { if onScreen && !showFull { await store.watchQuestion(address) } }
         .sheet(isPresented: $showFull) {
-            SheetFrame(title: "Full question") {
+            SheetFrame(title: dialog?.beginningOffscreen == true ? "Visible lines" : "Full question") {
                 ScrollView { Text(dialog?.content ?? "").font(HF.mono(14)).textSelection(.enabled).padding() }
             }
         }
@@ -1309,7 +1315,7 @@ private struct PickerSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var input: AgentInput { store.input(address) }
     private var list: AgentDialog? { input.screen?.picker }
-    private var sent: Bool { input.answered != nil && input.answered == input.screen && !input.uncertain }
+    private var sent: Bool { input.answered != nil && input.answered == input.screen }
 
     var body: some View {
         SheetFrame(title: list?.question ?? "Codex") {

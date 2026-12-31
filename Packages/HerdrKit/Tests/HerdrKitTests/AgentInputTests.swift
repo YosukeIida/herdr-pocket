@@ -19,6 +19,10 @@ import Testing
         let field = screen(try capture("cc-ask-other-selected"))
         #expect(try field.messageParameters("medium", terminal: "t1", shown: field)["force"] == true)
         #expect(throws: InputFailure.changed) { try field.messageParameters("medium", terminal: "t1", shown: nil) }
+        let edited = screen(try capture("cc-ask-typed"))
+        #expect(throws: InputFailure.changed) { try edited.messageParameters("medium", terminal: "t1", shown: field) }
+        let plain = screen("Describe your changes", message: "answer: describe")
+        #expect(try plain.messageParameters("hello", terminal: "t1", shown: plain)["force"].isNull)
         for state in ["idle", "working"] {
             #expect(try screen("❯", state: state).messageParameters("hello", terminal: "t1", shown: nil)["force"].isNull)
         }
@@ -35,12 +39,15 @@ import Testing
             let text = try capture(name)
             let shown = screen(text)
             #expect(shown.allows("1", inPicker: false))
+            #expect(shown.question?.beginningOffscreen == (name == "cc-long"))
             #expect(shown != screen(text.replacingOccurrences(of: "row-41", with: "different")))
             #expect(shown != screen(text, message: "new command"))
         }
     }
 
     @Test func approvalSubjectOnCard() throws {
+        let file = "Create file\nbeta.txt\n╌╌╌\n1 one\n2 two\n╌╌╌\nCreate beta.txt?\n❯ 1. Yes\n  2. No"
+        #expect(screen(file).question?.context.contains("beta.txt") == true)
         for (name, subject) in [("cc-bash", "touch alpha.txt && rtk ls -la"), ("cc-fetch", "https://example.com")] {
             let dialog = try #require(screen(try capture(name)).question)
             #expect(dialog.context.split(separator: "\n", omittingEmptySubsequences: false).first?.contains(subject) == true)
@@ -70,6 +77,9 @@ import Testing
             let changed = screen(body.replacingOccurrences(of: "first line", with: "other command") + divider + options)
             #expect(original != changed.question)
             #expect(original.context.contains("first line"))
+            #expect(!original.beginningOffscreen)
+            let noHeading = body.components(separatedBy: "Bash command\n").last! + divider + options
+            #expect(screen(noHeading).question?.beginningOffscreen == true)
             #expect(screen("last line\n╌╌╌╌╌╌╌╌" + divider + options).question?.choices.count == 2)
         }
         let field = "What next?\n  1. Stop\n❯ 2. Type something.\n     "
@@ -118,7 +128,7 @@ import Testing
         }
     }
 
-    @Test func readFailureAndTimeout() async throws {
+    @Test(arguments: [true, false]) func readFailureAndTimeout(sameQuestion: Bool) async throws {
         let input = AgentInput()
         let shown = screen(prompt)
         input.draft = "keep"
@@ -131,8 +141,15 @@ import Testing
             }
         }
         var keys = [String]()
-        try await input.answer("1", shown: shown, inPicker: false) { shown } send: { keys.append($0) }
-        #expect(keys == ["1"])
+        if sameQuestion {
+            try await input.answer("1", shown: shown, inPicker: false) { shown } send: { keys.append($0) }
+            #expect(keys == ["1"])
+        } else {
+            await #expect(throws: InputFailure.changed) {
+                try await input.answer("1", shown: shown, inPicker: false) { screen("different " + prompt) } send: { keys.append($0) }
+            }
+            #expect(keys.isEmpty)
+        }
         #expect(input.draft == "keep")
         #expect(!input.sending)
     }

@@ -300,6 +300,25 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(no.waitForNonExistence(timeout: 5))
     }
 
+    func testOffscreenQuestionAndQuickReplies() {
+        let app = launchChat("t15", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        touch row-150.tmp
+        ╌╌╌╌╌╌╌╌
+
+        Do you want to proceed?
+        ❯ 1. Yes
+          2. No
+        ↑ 45 more lines
+        tab to amend · esc to cancel
+        """])
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'The beginning is off screen'"))
+        XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Read visible lines"].exists)
+        app.buttons["Show terminal"].tap()
+        XCTAssertTrue(app.buttons["quick-1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.allElementsBoundByIndex.contains(where: \.isHittable))
+    }
+
     func testAccessibleQuestionOptions() {
         let app = XCUIApplication()
         app.launchEnvironment["HERDR_DEMO"] = "1"
@@ -322,8 +341,13 @@ final class ChatDemoTests: XCTestCase {
         app.launch()
         let option = app.buttons.matching(NSPredicate(format: "label CONTAINS 'switch to auto mode'")).firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["touch alpha.txt && rtk ls -la"].isHittable)
         shot(app, "Largest")
         XCTAssertGreaterThan(option.frame.height, 200)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.77))
+        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        XCTAssertTrue(option.isHittable)
+        shot(app, "Scrolled")
     }
 
     func testMockBlocked() throws {

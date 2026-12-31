@@ -176,6 +176,7 @@ private struct TerminalBottomBar: View {
                 KeyBar(controller: controller)
             } else {
                 if blocked, let shown = input.screen, let dialog = shown.question, !dialog.choices.isEmpty {
+                    if dialog.beginningOffscreen { OffscreenNotice() }
                     ScrollView(.horizontal) {
                         HStack {
                             ForEach(dialog.choices, id: \.key) { choice in
@@ -399,5 +400,13 @@ struct KeyBar: View {
         .foregroundStyle(HC.fg)
         .contentShape(.rect(cornerRadius: 10))
         .accessibilityLabel(label)
+    }
+}
+
+struct OffscreenNotice: View {
+    var body: some View {
+        Text("The beginning is off screen. Make the terminal taller on your computer to see more.")
+            .font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

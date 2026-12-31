@@ -436,6 +436,12 @@ final class AppStore {
     func screen(_ address: String, generation expected: Int) async -> PromptScreen? {
         guard expected == generation, let text = try? await read(address, lines: 0),
               expected == generation, !Task.isCancelled else { return nil }
+        let screen = PromptScreen(text: text, record: terminals[address], generation: expected)
+        guard let visible = screen?.question, visible.beginningOffscreen else { return screen }
+        guard let history = try? await read(address, lines: 2000), expected == generation, !Task.isCancelled,
+              let expanded = PromptScreen(text: history, record: terminals[address], generation: expected),
+              let question = expanded.question, question.content.hasSuffix(visible.content) else { return nil }
+        if !question.beginningOffscreen { return expanded }
         return PromptScreen(text: text, record: terminals[address], generation: expected)
     }
 

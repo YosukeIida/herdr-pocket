@@ -52,14 +52,16 @@ public struct AgentDialog: Equatable, Sendable {
     private let toggles: Bool
     public let selected: String
     public let context: String
+    public let beginningOffscreen: Bool
+    private let editing: Bool
 
-    public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.content == b.content && a.toggles == b.toggles }
+    public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.content == b.content && a.toggles == b.toggles && a.editing == b.editing }
 
     private func textField(_ label: String) -> Bool {
         label.hasPrefix("Type something") || label.hasPrefix("Type here") || label.hasPrefix("Tell Claude")
     }
 
-    public var takingText: Bool { options.contains { $0.key == selected && textField($0.label) } }
+    public var takingText: Bool { editing || options.contains { $0.key == selected && textField($0.label) } }
     public var choices: [(key: String, label: String)] {
         takingText || toggles ? [] : options.filter { !textField($0.label) }
     }
@@ -85,7 +87,7 @@ public struct AgentDialog: Equatable, Sendable {
             || line.contains(#/\b\d+s (?:remaining|left|elapsed)\b/#)
     }
 
-    private static func start(_ above: ArraySlice<String>) -> Int? {
+    private static func start(_ above: ArraySlice<String>) -> (top: Int, offscreen: Bool)? {
         var top: Int?
         var inside = false
         for i in above.indices.reversed() {
@@ -100,20 +102,21 @@ public struct AgentDialog: Equatable, Sendable {
                 }
                 if ["Bash command", "Edit file", "Folder access", "Ready to code?", "Switch model?", fullAccessTitle,
                     "Select Model and Effort", "Update Model Permissions"].contains(line) || line.hasPrefix("Select Reasoning Level") {
-                    return i
+                    return (i, false)
                 }
                 if top != nil && (line.hasPrefix("⏺") || line.hasPrefix("❯") || line.hasPrefix("›")) { break }
                 if statusLine(line) { continue }
             }
             top = i
         }
-        guard !inside, let top, !fence(above[top]) else { return nil }
-        return top
+        if inside { return (above.startIndex, true) }
+        guard let top else { return nil }
+        return (top, fence(above[top]))
     }
 
     static func textQuestion(_ screen: String) -> String? {
         let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let top = start(lines[...]), let end = lines[top...].lastIndex(where: { !$0.isEmpty && !statusLine($0) }) else { return nil }
+        guard let (top, offscreen) = start(lines[...]), !offscreen, let end = lines[top...].lastIndex(where: { !$0.isEmpty && !statusLine($0) }) else { return nil }
         return lines[top...end].joined(separator: "\n")
     }
 
@@ -143,7 +146,7 @@ public struct AgentDialog: Equatable, Sendable {
             }
         }
         guard let selected, options.count >= 2, options.first?.0 == "1",
-              let top = start(lines[..<firstOption]) else { return nil }
+              let (top, offscreen) = start(lines[..<firstOption]) else { return nil }
         var bottom = lastOption
         let indent = raw[lastOption].prefix(while: \.isWhitespace).count
         for i in (lastOption + 1)..<lines.count {
@@ -158,7 +161,7 @@ public struct AgentDialog: Equatable, Sendable {
         let toggles = options.contains { $0.1.hasPrefix("[") } || footer.contains { $0.lowercased().contains("to toggle") }
         let content = raw[top...bottom].joined(separator: "\n")
         if options[0].1.hasPrefix(fullAccessChoice), lines[top..<firstOption].contains(where: { $0.contains(fullAccessTitle) }) {
-            return AgentDialog(question: fullAccessTitle, options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected, context: "")
+            return AgentDialog(question: fullAccessTitle, options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected, context: "", beginningOffscreen: false, editing: false)
         }
         var question: [String] = []
         var i = firstOption - 1
@@ -172,9 +175,16 @@ public struct AgentDialog: Equatable, Sendable {
             i -= 1
         }
         guard !question.isEmpty else { return nil }
-        let context = lines[top..<(i + 1)].filter { !rule($0) && !fence($0) }
+        let editing = selected == options.last?.0 && lines[top].hasPrefix("Ask ") &&
+            footer.contains { $0.contains("enter to submit") && $0.contains("ctrl+g to edit") }
+        var details = lines[top..<(i + 1)]
+        if let end = details.lastIndex(where: fence), !["Edit file", "Create file"].contains(lines[top]) {
+            let begin = details[..<end].lastIndex(where: fence).map { $0 + 1 } ?? top
+            details = details[begin..<end]
+        }
+        let context = details.filter { !rule($0) && !fence($0) }.joined(separator: "\n")
         return AgentDialog(question: question.joined(separator: " "), options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected,
-                           context: context.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+                           context: context.trimmingCharacters(in: .whitespacesAndNewlines), beginningOffscreen: offscreen, editing: editing)
     }
 
     public static func picker(_ screen: String) -> AgentDialog? {
