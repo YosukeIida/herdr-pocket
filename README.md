@@ -44,7 +44,11 @@ Herdr Pocket is built with SwiftUI and supports both light and dark appearance.
 
 ### Home
 
-Agents are organized by status into **Needs you** (waiting for a reply or in an error state), **Working**, **Done** (finished and not yet viewed), and **Idle**, with empty sections hidden and sub-agents nested under their parent. Below the agent list, **Spaces** displays the same spaces as the herdr desktop app and groups Git worktrees under their original checkout. Row tags on the right, such as `t14`, identify herdr terminal numbers.
+Home groups agents by status. **Needs you** lists every agent waiting for a reply or reporting an error. **Working** comes next, followed by **Done** (finished and not yet viewed) and **Idle**.
+
+Sub-agents appear under their parents at any depth. A sub-agent gets its own row in its status section if its parent is missing or less urgent. **Done** and **Idle** have equal priority. Each section counts all agents in that state, including those nested elsewhere, and a section without rows of its own is hidden.
+
+Below the agent list, **Spaces** displays the same spaces as the herdr desktop app and groups Git worktrees under their original checkout. Row tags on the right, such as `t14`, identify herdr terminal numbers.
 
 If a terminal has no tab in the desktop app, Home lists it under its space with a **No tab** label. Tap the row to open the terminal. Only terminals without a matching space appear in **Other terminals**.
 

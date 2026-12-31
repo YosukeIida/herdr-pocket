@@ -206,7 +206,7 @@ struct HomeView: View {
                     EmptyHome()
                 }
                 ForEach(agents.sections) { section in
-                    SectionLabel(title: section.attention.label, count: section.rows.count,
+                    SectionLabel(title: section.attention.label, count: section.count,
                                  tint: section.attention == .blocked ? HC.blocked : nil)
                     CardList(items: section.rows) { row in
                         Button { nav.open(.terminal(row.address)) } label: {

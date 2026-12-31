@@ -76,9 +76,49 @@ import Testing
         #expect(rows.filter(\.isChild).map(\.address) == ["t3", "t2"])
         #expect(rows.map(\.attention) == [.blocked, .working, .idle, .working, .done, .idle])
         #expect(rows.first { $0.address == "t2" }?.label == "Read")
+        #expect(agents.sections.map(\.count) == [1, 2, 1, 2])
         #expect(agents.count == 6)
-        #expect(agents.blocked == 3)
+        #expect(agents.blocked == 1)
         #expect(tracker.blockedRootCount(in: terminals) == 1)
+    }
+
+    @Test func grandchildrenPrecedeTheirParentsNextSibling() {
+        let records = terminals([
+            ["address": "a", "state": "live", "status": ["state": "blocked"]],
+            ["address": "b", "state": "live", "status": ["state": "working"], "parent": "a"],
+            ["address": "c", "state": "live", "status": ["state": "working"], "parent": "a"],
+            ["address": "d", "state": "live", "status": ["state": "idle"], "parent": "b"],
+        ])
+        let agents = SpaceTree([]).agents(records, tracker: .init(), git: [:])
+        #expect(agents.sections.map(\.attention) == [.blocked])
+        #expect(agents.sections.map(\.count) == [1])
+        #expect(agents.sections.first?.rows.map(\.address) == ["a", "b", "d", "c"])
+        #expect(agents.sections.first?.rows.map(\.isChild) == [false, true, true, true])
+        #expect(agents.blocked == 1)
+    }
+
+    @Test func urgentDescendantsStartTheirOwnRows() {
+        let records = terminals([
+            ["address": "a", "state": "live", "status": ["state": "idle"]],
+            ["address": "b", "state": "live", "status": ["state": "working"], "parent": "a"],
+            ["address": "c", "state": "live", "status": ["state": "blocked"], "parent": "b", "name": "Review"],
+            ["address": "d", "state": "live", "status": ["state": "blocked"], "parent": "c"],
+        ])
+        let agents = SpaceTree([]).agents(records, tracker: .init(), git: [:])
+        #expect(agents.sections.map { $0.rows.map(\.address) } == [["c", "d"], ["b"], ["a"]])
+        #expect(agents.sections.flatMap(\.rows).map(\.isChild) == [false, true, false, false])
+        #expect(agents.sections.first?.rows.first?.label == "Sub-agent: Review")
+        #expect(agents.blocked == 2)
+    }
+
+    @Test func parentCyclesListEachAgentOnce() {
+        let records = terminals([
+            ["address": "a", "state": "live", "status": ["state": "working"], "parent": "b"],
+            ["address": "b", "state": "live", "status": ["state": "working"], "parent": "a"],
+            ["address": "c", "state": "live", "status": ["state": "working"], "parent": "c"],
+        ])
+        let agents = SpaceTree([]).agents(records, tracker: .init(), git: [:])
+        #expect(agents.sections.flatMap(\.rows).map(\.address) == ["a", "b", "c"])
     }
 
     @Test func recentAgentsFirstThenNaturalAddressOrder() {
@@ -112,7 +152,7 @@ import Testing
         let agents = tree.agents(terminals, tracker: tracker, git: [:])
         #expect(agents.count == 3)
         #expect(agents.bySpace == ["root": 2, "other": 1])
-        #expect(agents.sections.flatMap(\.rows).map(\.address) == ["t2", "t1", "t4"])
+        #expect(agents.sections.flatMap(\.rows).map(\.address) == ["t2", "t4", "t1"])
         #expect(agents.tabless.mapValues { $0.map(\.address) } == ["other": ["t2"], nil: ["t10"]])
         #expect(tracker.display(root.tabs[0], terminals: terminals) == .working)
         #expect(tracker.display(root, terminals: terminals) == .working)
