@@ -188,7 +188,7 @@ func state(bridge: TestBridge) -> [String: Any] {
         "focused": ["space": "sptest", "tab": NSNull(), "pane": NSNull(), "terminal": NSNull(), "shown": NSNull(), "agent": NSNull(), "cwd": NSNull()],
         "machines": [["name": NSNull(), "layout": "ready"], ["name": sshHost, "layout": "ready"]],
         "layout": ModLayoutModel().tree(),
-        "theme": ModTheme.fallback(dark: true),
+        "theme": HerdrTheme.tokens(dark: true),
         "shared": bridge.shared,
         "home": testHome,
         "settings": ["font_family": "JetBrains Mono"],

@@ -137,7 +137,9 @@ struct ModSettingsView: View {
 
     var body: some View {
         SheetSection(title: "Mods", footer: saved ? "Saved in the Keychain on this device." : "Mods run on this phone and read live data from the machine. The Linear key stays in this device's Keychain.") {
-            SecureField(hasKey ? "Linear key saved — paste to replace" : "Linear API key (lin_api_…)", text: $linearKey)
+            let prompt = hasKey ? "Linear key saved — paste to replace" : "Linear API key (lin_api_…)"
+            SecureField(prompt, text: $linearKey, prompt: HC.placeholder(prompt))
+                .foregroundStyle(HC.fg)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(HF.mono(17, .medium))
@@ -155,6 +157,7 @@ struct ModSettingsView: View {
                         ModHub.shared.setSecret("linear-api-key", nil)
                         hasKey = false
                     }
+                    .foregroundStyle(HC.blocked)
                 }
             }
             Button("Reload mods") { ModHub.shared.reloadAll() }

@@ -82,9 +82,32 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertGreaterThan(warning.frame.height, 300)
     }
 
+    func testPortErrorAboveKeyboard() {
+        launch(args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.buttons["Settings"].firstMatch.tap()
+        app.buttons["Add machine"].tap()
+        let port = app.textFields["22"]
+        port.tap()
+        port.typeText("99999")
+        let error = app.staticTexts["Port: 1–65535"]
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        sleep(1)
+        shot("port-error")
+        XCTAssertTrue(app.frame.contains(error.frame))
+        XCTAssertLessThanOrEqual(error.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(port.frame.maxY, keyboard.frame.minY)
+        XCTAssertTrue(port.isHittable)
+    }
+
     func testNotificationSetupStaysOpen() {
         launch()
         app.buttons["Settings"].firstMatch.tap()
+        let retry = app.buttons["Retry notifier check"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Check failed"].waitForExistence(timeout: 3))
         let setup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set up on '")).firstMatch
         XCTAssertTrue(setup.waitForExistence(timeout: 3))
         setup.tap()

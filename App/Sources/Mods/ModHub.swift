@@ -205,7 +205,7 @@ final class ModHub {
             "focused": focused,
             "machines": machines,
             "layout": layoutModel.tree(),
-            "theme": ModTheme.tokens(dark: dark, overrides: HerdrTheme.tokens(dark: dark)),
+            "theme": HerdrTheme.tokens(dark: dark),
             "shared": sharedValues,
             "home": store?.home ?? "~",
             "settings": ["font_family": "JetBrains Mono", "dark": dark],

@@ -17,6 +17,7 @@ SRC="$ROOT/App/Sources/Mods"
 xcrun swiftc -swift-version 5 -O -parse-as-library \
   -module-name ModsTest \
   "$SRC/ModEngine.swift" "$SRC/ModNode.swift" "$SRC/ModModel.swift" "$SRC/ModSVG.swift" \
+  "$ROOT/Packages/HerdrKit/Sources/HerdrKit/HerdrTheme.swift" \
   "$ROOT/scripts/mods-test/main.swift" \
   -o "$OUT/mods-test"
 exec "$OUT/mods-test" "$ROOT"

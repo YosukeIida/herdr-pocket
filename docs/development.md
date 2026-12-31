@@ -51,6 +51,7 @@ herdrIOS.onExec((cmd, args, on) => ({ cmd, args }))
 Packages/HerdrKit     protocol and model (SwiftPM, platform-independent, unit-tested)
   HerdrClient         framing, JSON-RPC, terminal streams with credit, events
   Layout / Names      the herdr-app layout doc: parse and edit, keeping unknown fields
+  HerdrTheme          shared app, terminal and mod colors
   herdr-probe         macOS CLI that speaks the protocol over `ssh <host>`
 App/Sources
   Net                 Citadel SSH transport, Keychain key store, host-key pinning
@@ -77,6 +78,7 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 - **The notifier:** `herdr-notify` is a short Python script running as a service: a launchd agent (`dev.herdr.notify`) on macOS, a systemd user service on Linux, or nohup where neither exists. It follows `hc events` and, when an agent becomes blocked or finishes a turn, pushes to Apple over HTTP/2 with your APNs key. It never starts a stopped herdr-core; it waits until the core runs again. Nothing restarts the notifier itself if it stops: Settings → Notifications then shows it as not running, and Set up starts it again.
 - **Notification taps** use the core ID in `herdr.core` and the terminal in `herdr.t`. If no saved ID matches, the app connects to the only machine without a saved ID. With several such machines, it asks you to connect to each one once. The app checks the ID again before opening the agent. A change of core ID closes the current page because another core can reuse the same terminal number. Editing the SSH host, port, or user clears the saved ID. A notification without an ID opens a terminal only if you have one saved machine.
 - **Phone registration** lives in `~/.config/herdr-ios/devices/`. When notifications are allowed, the app repairs a missing or changed registration on connection. The app removes a machine and its credentials from local storage immediately. For the last entry on a core, it then tries to unregister this phone in the background. If removal fails, notifications may continue.
+- **Check failed** in **Settings → Notifications** means the app could not determine the notifier status. Tap **Retry notifier check** to check again without reinstalling.
 - **Notifier updates** appear in **Settings → Notifications** when the installed script has a lower `NOTIFIER_VERSION` or no version. Tapping **Update notifier** replaces the script and runs `install-service.sh` with the existing APNs settings.
 - **Installing from a Mac:** instead of picking the `.p8` in the app, run `scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>`. The key goes to `~/.config/herdr-ios` on the machine, readable only by you.
 - **What notifies:** `~/.config/herdr-ios/notify.json` on the machine, `{"on": ["blocked", "done"]}` by default. Plain shells never notify, and sub-agents only with `"subagents": true`.

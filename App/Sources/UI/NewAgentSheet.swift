@@ -34,7 +34,7 @@ struct NewAgentSheet: View {
                     if program != "shell" {
                         SectionLabel(title: "Task (optional)")
                         SheetCard {
-                            TextField("What should it work on?", text: $task, axis: .vertical)
+                            TextField("What should it work on?", text: $task, prompt: HC.placeholder("What should it work on?"), axis: .vertical)
                                 .font(HF.ui(17)).foregroundStyle(HC.fg)
                                 .lineLimit(3...8)
                                 .focused($focus, equals: .task)
@@ -152,7 +152,7 @@ struct NewAgentSheet: View {
             .accessibilityAddTraits(target == .newFolder ? .isSelected : [])
             if target == .newFolder {
                 SheetDivider()
-                TextField("~/projects/my-app", text: $folder)
+                TextField("~/projects/my-app", text: $folder, prompt: HC.placeholder("~/projects/my-app"))
                     .font(HF.mono(17)).foregroundStyle(HC.fg)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

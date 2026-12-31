@@ -5,6 +5,8 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @AppStorage("appearance") private var appearance = "system"
 
+    @State private var editing: MachineConfig?
+
     private enum Stage: Equatable { case onboarding, connecting, failed, main }
 
     /// Once we have a live picture of the box, keep showing it through
@@ -29,11 +31,17 @@ struct RootView: View {
             switch stage {
             case .onboarding: OnboardingView()
             case .connecting: ConnectingView()
-            case .failed: FailureView()
+            case .failed: FailureView(editing: $editing)
             case .main: MainView().id(store.hello?.coreID)
             }
         }
         .animation(.smooth(duration: 0.3), value: stage)
+        .sheet(item: $editing) { machine in
+            SheetFrame(title: "Machine", close: SheetClose(label: "Cancel")) {
+                ScrollView { MachineForm(machine: machine).padding(16) }
+            }
+            .presentationDetents([.large])
+        }
         .overlay(alignment: .top) { ToastOverlay() }
         .sensoryFeedback(trigger: store.attentionState.blockedRootCount(in: store.terminals)) { old, new in
             new > old ? .warning : nil
