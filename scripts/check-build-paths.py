@@ -26,7 +26,8 @@ def check(path):
         if stat.S_ISDIR(mode):
             children = sum(check(child) for child in path.iterdir())
         elif stat.S_ISREG(mode):
-            contents = paths_only if path == app / "embedded.mobileprovision" else pattern
+            signed = path in (app / "embedded.mobileprovision", app / app.stem)
+            contents = paths_only if signed else pattern
             count += sum(1 for _ in contents.finditer(path.read_bytes()))
         else:
             sys.exit(f"Cannot inspect {name!r}")
