@@ -17,7 +17,7 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
 
 `scripts/testflight.sh`は，Releaseビルドをarchiveし，App Store Connectにアップロードする．iPhoneへの導入と更新はTestFlightが行う．有料のApple Developerアカウントと，自分のbundle idのアプリをApp Store Connectに登録しておく必要がある．バージョンは`project.yml`の`MARKETING_VERSION`，build番号はHEADのcommit数なので，先にcommitする．アップロードのたびに`v<version>+<build>`のtagを付ける．TestFlightのビルドは90日で期限が切れる．
 
-exportの前に，スクリプトは同梱のmodを含め，archive内の`.app`の全ファイルを検査する．ホームディレクトリのパスやビルドしたMacのアカウント名を検出した場合，またはファイルやディレクトリを読み取れない場合は，アップロードを中止する．Apple Developerの登録名（`TeamName`）にMacのアカウント名が含まれることがあるため，`.app`直下の`embedded.mobileprovision`に限り，内容はパスだけを検査する．検出時はファイル名と一致件数だけを表示する．
+exportの前に，スクリプトは同梱のmodを含め，archive内の`.app`の全ファイルを検査する．ホームディレクトリのパスやビルドしたMacのアカウント名を検出した場合，またはファイルやディレクトリを読み取れない場合は，アップロードを中止する．署名の証明書と`TeamName`にはApple Developerの登録名が入り，Macのアカウント名を含むことがあるため，アプリ本体の実行ファイルと`.app`直下の`embedded.mobileprovision`に限り，内容はパスだけを検査する．検出時はファイル名と一致件数だけを表示する．
 
 archive時に`-fmacro-prefix-map`でCとC++の`__FILE__`からホームディレクトリのパスを除く．`-ffile-prefix-map`を使うと，デバッグ情報のパスも変わり，`dsymutil`がプリコンパイル済みモジュールを参照できなくなる．
 
