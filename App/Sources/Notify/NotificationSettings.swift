@@ -6,6 +6,7 @@ import HerdrKit
 /// notifier on the box (install with your APNs key, test, status).
 struct NotificationSection: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var push = Push.shared
     @State private var notifier: NotifierState = .unknown
     @State private var showSetup = false
@@ -13,7 +14,7 @@ struct NotificationSection: View {
     @State private var updating = false
     @State private var outdated = false
 
-    enum NotifierState: Equatable { case unknown, notInstalled, noKey, stopped, running }
+    enum NotifierState: Equatable { case unknown, failed, notInstalled, noKey, stopped, running }
 
     var body: some View {
         SheetSection(title: "Notifications", footer: "\(store.machineTitle) sends the notifications: it pushes to Apple directly when an agent needs you or finishes, so they arrive even when Herdr is closed.") {
@@ -21,6 +22,9 @@ struct NotificationSection: View {
             row("This phone", value: push.registered(on: store.activeMachine) ? "Registered on \(store.machineTitle)" : (push.token == nil ? "No push token yet" : "Not registered"),
                 ok: push.registered(on: store.activeMachine))
             row("Notifier on \(store.machineTitle)", value: notifierText, ok: notifier == .running)
+            if notifier == .failed {
+                Button("Retry notifier check") { Task { await refresh() } }
+            }
             if push.authorization == .denied {
                 Button("Allow in iOS Settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -73,6 +77,7 @@ struct NotificationSection: View {
     private var notifierText: String {
         switch notifier {
         case .unknown: store.phase == .connected ? "Checking…" : "Not connected"
+        case .failed: "Check failed"
         case .notInstalled: "Not set up"
         case .noKey: "Needs an APNs key"
         case .stopped: "Installed, not running"
@@ -81,15 +86,20 @@ struct NotificationSection: View {
     }
 
     private func row(_ title: String, value: String, ok: Bool) -> some View {
-        HStack {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        return layout {
             Text(title).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
-            Spacer()
-            Text(value).font(HF.ui(14)).foregroundStyle(ok ? HC.done : HC.muted).multilineTextAlignment(.trailing)
+            if !stacked { Spacer() }
+            Text(value).font(HF.ui(14)).foregroundStyle(ok ? HC.done : HC.muted)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
         }
     }
 
     private func refresh() async {
-        guard store.phase == .connected else { notifier = .unknown; return }
+        guard !Task.isCancelled, store.phase == .connected else { return }
+        notifier = .unknown
+        outdated = false
         let script = #"""
         d="$HOME/.config/herdr-ios"
         [ -f "$d/herdr-notify.py" ] || { echo none; exit 0; }
@@ -97,8 +107,9 @@ struct NotificationSection: View {
         if systemctl --user is-active --quiet herdr-notify 2>/dev/null || pgrep -f '[h]erdr-notify.py$' >/dev/null; then echo running; else echo stopped; fi
         grep '^NOTIFIER_VERSION = ' "$d/herdr-notify.py" || :
         """#
-        guard let r = try? await store.exec(argv: ["sh", "-c", script], cwd: nil, on: nil, timeout: 10, input: nil),
-              !Task.isCancelled, r.code == 0 else { return }
+        let result = try? await store.exec(argv: ["sh", "-c", script], cwd: nil, on: nil, timeout: 10, input: nil)
+        guard !Task.isCancelled, store.phase == .connected else { return }
+        guard let r = result, r.code == 0 else { notifier = .failed; return }
         let status = String(decoding: r.stdout, as: UTF8.self)
         func version(_ text: String) -> Int {
             guard let match = text.firstMatch(of: /NOTIFIER_VERSION = ([0-9]+)/) else { return 0 }
@@ -108,7 +119,8 @@ struct NotificationSection: View {
         case "running": notifier = .running
         case "stopped": notifier = .stopped
         case "nokey": notifier = .noKey
-        default: notifier = .notInstalled
+        case "none": notifier = .notInstalled
+        default: notifier = .failed
         }
         if let url = Bundle.main.url(forResource: "herdr-notify", withExtension: "py"),
            let bundled = try? String(contentsOf: url, encoding: .utf8) {
@@ -136,7 +148,7 @@ struct NotificationSection: View {
 private struct NotifierSetup: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var keyID = ""
+    @State private var keyID = APNsKeyID()
     @State private var teamID = Push.shared.teamID ?? ""
     @State private var keyPEM: String?
     @State private var keyName: String?
@@ -155,10 +167,12 @@ private struct NotifierSetup: View {
                             if keyPEM != nil { Image(systemName: "checkmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(HC.accent) }
                         }
                     }
-                    TextField("Key ID", text: $keyID)
+                    TextField("Key ID", text: $keyID.value, prompt: HC.placeholder("Key ID"))
+                        .foregroundStyle(HC.fg)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .font(HF.mono(17, .medium))
-                    TextField("Team ID", text: $teamID)
+                    TextField("Team ID", text: $teamID, prompt: HC.placeholder("Team ID"))
+                        .foregroundStyle(HC.fg)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .font(HF.mono(17, .medium))
                 }
@@ -184,20 +198,19 @@ private struct NotifierSetup: View {
                     error = "That file isn't an APNs .p8 key."; return
                 }
                 keyPEM = text; keyName = url.lastPathComponent; error = nil
-                // AuthKey_ABCDE12345.p8 names its key id.
-                if keyID.isEmpty, let m = url.lastPathComponent.firstMatch(of: /AuthKey_([A-Z0-9]{10})/) { keyID = String(m.1) }
+                keyID.select(url.lastPathComponent)
             }
         }
     }
 
     private var canInstall: Bool {
-        step == nil && keyPEM != nil && keyID.count == 10 && teamID.count == 10 && store.phase == .connected
+        step == nil && keyPEM != nil && keyID.value.count == 10 && teamID.count == 10 && store.phase == .connected
     }
 
     private func install() {
         guard let keyPEM else { return }
         error = nil
-        let apns: [String: Any] = ["key_id": keyID, "team_id": teamID, "bundle_id": Bundle.main.bundleIdentifier ?? "",
+        let apns: [String: Any] = ["key_id": keyID.value, "team_id": teamID, "bundle_id": Bundle.main.bundleIdentifier ?? "",
                                    "key_path": "~/.config/herdr-ios/AuthKey.p8"]
         Task {
             do {

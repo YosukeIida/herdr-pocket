@@ -600,6 +600,7 @@ final class TerminalViewport: UIScrollView, UIScrollViewDelegate {
         term.nativeForegroundColor = ui("terminal_foreground")
         term.nativeBackgroundColor = ui("background")
         term.caretColor = ui("cursor")
+        term.selectedTextForegroundColor = ui("terminal_foreground")
         term.selectedTextBackgroundColor = ui("selection")
         term.keyboardAppearance = dark ? .dark : .light
         backgroundColor = ui("background")

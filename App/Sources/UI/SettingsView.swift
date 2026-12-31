@@ -29,7 +29,8 @@ struct SettingsView: View {
                         .onTapGesture { editing = m }
                         .swipeActions {
                             Button("Remove", role: .destructive) { Task { await store.removeMachine(m.id) } }
-                                .tint(.red)
+                                .foregroundStyle(HC.accentFg)
+                                .tint(HC.blocked)
                             if m.id != store.activeMachine?.id || store.phase != .connected {
                                 Button("Connect") { store.connect(to: m) }
                             }
@@ -40,7 +41,7 @@ struct SettingsView: View {
                         Label("Add machine", systemImage: "plus")
                     }
                     if store.phase == .connected {
-                        Button("Disconnect", role: .destructive) { store.disconnect() }
+                        Button("Disconnect", role: .destructive) { store.disconnect() }.foregroundStyle(HC.blocked)
                     } else if store.activeMachine != nil {
                         Button("Reconnect") { store.reconnect() }
                     }
@@ -50,7 +51,7 @@ struct SettingsView: View {
                             Text(fp).font(HF.mono(14)).foregroundStyle(HC.muted).textSelection(.enabled)
                         }
                         .frame(minHeight: 48)
-                        Button("Forget host key", role: .destructive) { confirmForget = m }
+                        Button("Forget host key", role: .destructive) { confirmForget = m }.foregroundStyle(HC.blocked)
                     }
                 }
                 .confirmationDialog("Forget the host key?", isPresented: Binding(get: { confirmForget != nil }, set: { if !$0 { confirmForget = nil } }),

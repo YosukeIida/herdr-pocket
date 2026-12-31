@@ -141,9 +141,13 @@ Run `scripts/pair.sh` from this repository on the target machine to generate a Q
 
 If you prefer not to use pairing, add the public key displayed in the app to `~/.ssh/authorized_keys`, or log in with a password or an existing SSH key. On the first connection, verify the host key fingerprint before proceeding.
 
+For manual setup, leave **Port** blank for SSH port 22 or enter a whole number from 1 to 65535.
+
 ### 3. Notifications (optional)
 
 Notifications require an APNs key (`.p8`) created with a paid Apple Developer account. In the app, go to **Settings → Notifications → Set up on** `<machine>` and select the key to install a small notification program on the target machine.
+
+Selecting a file named `AuthKey_ABCDE12345.p8` fills **Key ID** with `ABCDE12345`. If you enter an ID yourself, it stays when you choose another file. Clear the field before selecting a file to use its ID again. If the notifier status reads **Check failed**, tap **Retry notifier check**.
 
 ## Security
 

@@ -37,13 +37,20 @@ struct OnboardingView: View {
 struct MachineForm: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State var machine: MachineConfig
-    var isFirstRun = false
+    @State private var machine: MachineConfig
+    let isFirstRun: Bool
     @State private var password = ""
-    @State private var portText = ""
+    @State private var portText: String
     @State private var copied: String?
 
+    init(machine: MachineConfig, isFirstRun: Bool = false) {
+        _machine = State(initialValue: machine)
+        _portText = State(initialValue: String(machine.port))
+        self.isFirstRun = isFirstRun
+    }
+
     var body: some View {
+        let invalidPort = MachineConfig.parsePort(portText) == nil
         VStack(alignment: .leading, spacing: 0) {
             if machine.host.isEmpty { PairingCard() }
             SectionLabel(title: "Machine")
@@ -53,6 +60,12 @@ struct MachineForm: View {
                 field("Host", text: $machine.host, prompt: "100.x.y.z or my-box.local", keyboard: .URL)
                 SheetDivider()
                 field("Port", text: $portText, prompt: "22", keyboard: .numberPad)
+                if invalidPort {
+                    Text("Enter a whole number from 1 to 65535, or leave blank for 22.")
+                        .font(HF.ui(14)).foregroundStyle(HC.blocked)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.bottom, 12)
+                }
                 SheetDivider()
                 field("User", text: $machine.user, prompt: "username")
                 SheetDivider()
@@ -63,7 +76,7 @@ struct MachineForm: View {
                 if machine.usePassword {
                     SheetDivider()
                     fieldRow("Password") {
-                        SecureField("Stored in the Keychain", text: $password)
+                        SecureField("Stored in the Keychain", text: $password, prompt: HC.placeholder("Stored in the Keychain"))
                             .textContentType(.password)
                     }
                 }
@@ -79,10 +92,9 @@ struct MachineForm: View {
             }
             .buttonStyle(HerdrProminentButtonStyle())
             .controlSize(.large)
-            .disabled(machine.host.trimmingCharacters(in: .whitespaces).isEmpty || machine.user.isEmpty)
+            .disabled(invalidPort || machine.host.trimmingCharacters(in: .whitespaces).isEmpty || machine.user.isEmpty)
             .padding(.top, 22)
         }
-        .onAppear { portText = String(machine.port) }
     }
 
     @ViewBuilder private var keySection: some View {
@@ -142,14 +154,15 @@ struct MachineForm: View {
     }
 
     private func connect() {
+        guard let port = MachineConfig.parsePort(portText) else { return }
         var m = machine
         m.host = m.host.trimmingCharacters(in: .whitespaces)
         m.user = m.user.trimmingCharacters(in: .whitespaces)
         if m.label.trimmingCharacters(in: .whitespaces).isEmpty { m.label = m.host }
-        m.port = Int(portText) ?? 22
+        m.port = port
+        dismiss()
         store.saveMachine(m, password: m.usePassword && !password.isEmpty ? password : nil)
         store.connect(to: m)
-        dismiss()
     }
 
     private func fieldRow(_ label: String, @ViewBuilder content: () -> some View) -> some View {
@@ -163,7 +176,7 @@ struct MachineForm: View {
 
     private func field(_ label: String, text: Binding<String>, prompt: String, keyboard: UIKeyboardType = .default) -> some View {
         fieldRow(label) {
-            TextField(prompt, text: text)
+            TextField(prompt, text: text, prompt: HC.placeholder(prompt))
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -244,7 +257,7 @@ struct ConnectingView: View {
 
 struct FailureView: View {
     @Environment(AppStore.self) private var store
-    @State private var editing = false
+    @Binding var editing: MachineConfig?
     @State private var confirmForget = false
 
     private var title: String {
@@ -317,14 +330,14 @@ struct FailureView: View {
                     } else {
                         retry.buttonStyle(HerdrProminentButtonStyle())
                     }
-                    Button { editing = true } label: { Label("Edit machine", systemImage: "server.rack") }
+                    Button { editing = store.activeMachine ?? MachineConfig() } label: { Label("Edit machine", systemImage: "server.rack") }
                         .buttonStyle(.glass)
                 }
                 .font(HF.ui(17, .medium))
                 .controlSize(.large)
                 if store.hostKeyMismatch, let m = store.activeMachine {
                     Button(role: .destructive) { confirmForget = true } label: {
-                        Label("Forget host key", systemImage: "key.slash")
+                        Label("Forget host key", systemImage: "key.slash").foregroundStyle(HC.blocked)
                     }
                     .buttonStyle(.glass)
                     .font(HF.ui(17, .medium))
@@ -350,12 +363,6 @@ struct FailureView: View {
             .frame(maxWidth: .infinity)
         }
         .background(HC.canvas)
-        .sheet(isPresented: $editing) {
-            SheetFrame(title: "Machine", close: SheetClose(label: "Cancel")) {
-                ScrollView { MachineForm(machine: store.activeMachine ?? MachineConfig()).padding(16) }
-            }
-            .presentationDetents([.large])
-        }
     }
 }
 
@@ -385,7 +392,7 @@ struct PairingCard: View {
             }
             SheetDivider()
             HStack(spacing: 10) {
-                TextField("or paste herdr-pair:…", text: $code)
+                TextField("or paste herdr-pair:…", text: $code, prompt: HC.placeholder("or paste herdr-pair:…"))
                     .font(HF.mono(14)).foregroundStyle(HC.fg)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier("pairingCode")

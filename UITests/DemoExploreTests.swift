@@ -60,6 +60,10 @@ final class DemoExploreTests: XCTestCase {
     func testNotificationSetupStaysOpen() {
         launch()
         app.buttons["Settings"].firstMatch.tap()
+        let retry = app.buttons["Retry notifier check"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Check failed"].waitForExistence(timeout: 3))
         let setup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set up on '")).firstMatch
         XCTAssertTrue(setup.waitForExistence(timeout: 3))
         setup.tap()

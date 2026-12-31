@@ -19,6 +19,12 @@ public struct MachineConfig: Codable, Hashable, Identifiable {
         self.usePassword = usePassword
     }
 
+    public static func parsePort(_ text: String) -> Int? {
+        if text.isEmpty { return 22 }
+        guard text.wholeMatch(of: #/[0-9]+/#) != nil, let port = Int(text), (1...65535).contains(port) else { return nil }
+        return port
+    }
+
     public static func load(from defaults: UserDefaults) -> (machines: [MachineConfig], hadErrors: Bool) {
         guard let saved = defaults.object(forKey: "machines") else { return ([], false) }
         let entries = (saved as? Data).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }
