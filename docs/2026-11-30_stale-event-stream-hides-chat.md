@@ -55,7 +55,7 @@ Credit exhaustion from the client failing to replenish consumed credit is ruled 
 
 ## Workaround until fixed
 
-Leave the app in the background for more than 8 seconds and then return to it. With a client connected, the app schedules a disconnect after 8 seconds in the background (`AppStore.swift:130–139`). On return, if the app still wants the connection, it reconnects and reads a fresh snapshot (`AppStore.swift:112–119` and `:552–556`).
+Leave the app in the background for more than 8 seconds and then return. The app closes a live connection after 8 seconds in the background. On return it reconnects and reads a fresh snapshot. Returning also restarts retries after the 180-second limit. A manual disconnect, SSH authentication failure or unverified host key blocks automatic reconnection.
 
 ## A separate cause of "fewer agents" on the same day
 

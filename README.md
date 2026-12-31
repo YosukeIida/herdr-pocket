@@ -145,6 +145,12 @@ If you prefer not to use pairing, add the public key displayed in the app to `~/
 
 Notifications require an APNs key (`.p8`) created with a paid Apple Developer account. In the app, go to **Settings → Notifications → Set up on** `<machine>` and select the key to install a small notification program on the target machine.
 
+### Automatic reconnection
+
+If a connection drops, the app keeps the last screen visible and retries for up to 180 seconds in the foreground. It also retries if it cannot reach a previously connected machine at launch. After the timeout, tap **Retry** to try again. A network change or a return to the foreground also restarts retries.
+
+The app waits for you if the machine has never connected, SSH authentication fails, the host key is unknown or has changed, or you disconnect manually.
+
 ## Security
 
 > [!WARNING]

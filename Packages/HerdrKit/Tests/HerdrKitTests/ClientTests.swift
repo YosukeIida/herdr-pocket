@@ -138,9 +138,28 @@ final class ClientTests: XCTestCase {
         do { _ = try await c.call("x"); XCTFail() } catch {}
     }
 
+    func testProbeAcceptsReplyAndDoesNotProbeItsOwnTimeout() async throws {
+        let (client, transport) = try await connected()
+        defer { client.close() }
+        client.onTimeout = { XCTFail("A probe must not start another probe") }
+        async let check = client.probe()
+        let frames = try await transport.waitFor { !$0.isEmpty }
+        let request = try JSONValue.parse(XCTUnwrap(frames.first).payload)
+        XCTAssertEqual(request["method"], "server.status")
+        transport.reply(try XCTUnwrap(request["id"].int), [:])
+        let alive = await check
+        XCTAssertTrue(alive)
+        let silent = await client.probe()
+        XCTAssertFalse(silent)
+        client.callbackQueue.sync {}
+    }
+
     func testTimeoutAndCancel() async throws {
         let (c, t) = try await connected()
+        let timeout = expectation(description: "check connection")
+        c.onTimeout = { timeout.fulfill() }
         do { _ = try await c.call("slow", timeout: 0.1); XCTFail() } catch let e as HerdrError { XCTAssertEqual(e.kind, "timeout") }
+        await fulfillment(of: [timeout], timeout: 1)
         let task = Task { try await c.exec(argv: ["sleep", "9"]) }
         let fr = try await t.waitFor { $0.contains { (try? JSONValue.parse($0.payload))?["method"] == "machine.exec" } }
         let id = try JSONValue.parse(fr.first { (try? JSONValue.parse($0.payload))?["method"] == "machine.exec" }!.payload)["id"]

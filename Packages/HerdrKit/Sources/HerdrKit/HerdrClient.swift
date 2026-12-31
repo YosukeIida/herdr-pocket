@@ -19,6 +19,7 @@ public final class HerdrClient: @unchecked Sendable {
         set { lock.withLock { _onDisconnect = newValue } }
     }
     private var _onDisconnect: ((HerdrError) -> Void)?
+    public var onTimeout: (@Sendable () -> Void)?
 
     public private(set) var hello: HelloInfo?
     /// Remote stderr so far (capped), for failure screens.
@@ -164,6 +165,11 @@ public final class HerdrClient: @unchecked Sendable {
     /// kind). Cancelling the task sends `$/cancelRequest`.
     @discardableResult
     public func call(_ method: String, _ params: JSONValue = [:], timeout: TimeInterval = 10) async throws -> JSONValue {
+        try await request(method, params, timeout: timeout, onTimeout: onTimeout)
+    }
+
+    private func request(_ method: String, _ params: JSONValue, timeout: TimeInterval,
+                         onTimeout: (@Sendable () -> Void)?) async throws -> JSONValue {
         let id: UInt64 = lock.withLock { nextID += 1; return nextID }
         let msg: JSONValue = ["jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method),
                               "params": params.isNull ? [:] : params]
@@ -182,7 +188,9 @@ public final class HerdrClient: @unchecked Sendable {
                 }
                 send(Frame(channel: 0, kind: FrameKind.data, payload: msg.encoded()))
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
-                    self?.finish(id, .failure(HerdrError(kind: "timeout", message: "\(method) timed out after \(Int(timeout)) s")))
+                    let error = HerdrError(kind: "timeout", message: "\(method) timed out after \(Int(timeout)) s")
+                    guard let self, self.finish(id, .failure(error)), let onTimeout else { return }
+                    self.callbackQueue.async(execute: onTimeout)
                 }
             }
         } onCancel: {
@@ -197,15 +205,23 @@ public final class HerdrClient: @unchecked Sendable {
         }
     }
 
+    public func probe() async -> Bool {
+        let received = lock.withLock { lastReceive }
+        _ = try? await request("server.status", [:], timeout: 4, onTimeout: nil)
+        return lock.withLock { mode == .framed && lastReceive != received }
+    }
+
     /// A notification (no id, no reply).
     public func notify(_ method: String, _ params: JSONValue = [:]) {
         let msg: JSONValue = ["jsonrpc": "2.0", "method": .string(method), "params": params]
         send(Frame(channel: 0, kind: FrameKind.data, payload: msg.encoded()))
     }
 
-    private func finish(_ id: UInt64, _ result: Result<JSONValue, Error>) {
-        guard let cont = lock.withLock({ pending.removeValue(forKey: id) }) else { return }
+    @discardableResult
+    private func finish(_ id: UInt64, _ result: Result<JSONValue, Error>) -> Bool {
+        guard let cont = lock.withLock({ pending.removeValue(forKey: id) }) else { return false }
         cont.resume(with: result)
+        return true
     }
 
     static func rpcError(_ e: JSONValue) -> HerdrError {
