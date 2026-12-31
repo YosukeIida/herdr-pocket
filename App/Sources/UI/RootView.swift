@@ -72,6 +72,7 @@ struct ToastOverlay: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task {
                             try? await Task.sleep(for: .seconds(toast.duration ?? (toast.level == "error" ? 6 : 3.5)))
+                            guard !Task.isCancelled else { return }
                             withAnimation(.smooth) { store.toasts.removeAll { $0.id == toast.id } }
                         }
                         .onTapGesture {
