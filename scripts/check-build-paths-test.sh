@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-app="$(mktemp -d)"
-trap 'rm -rf "$app"' EXIT
+root="$(mktemp -d)"
+trap 'rm -rf "$root"' EXIT
+app="$root/Herdr.app"
+mkdir "$app"
 mkdir "$app/Mods"
 printf '\000safe\000' > "$app/Herdr"
 python3 check-build-paths.py "$app"
@@ -21,6 +23,7 @@ reject() {
 
 profile=embedded.mobileprovision
 id -un > "$app/$profile"
+id -un > "$app/Herdr"
 python3 check-build-paths.py "$app"
 printf '/Users/example/source' >> "$app/$profile"
 reject "$profile"
@@ -28,6 +31,9 @@ reject "$profile"
 id -un > "$app/Mods/$profile"
 reject "$profile"
 : > "$app/Mods/$profile"
+id -un > "$app/Mods/Herdr"
+reject 'Herdr'
+rm "$app/Mods/Herdr"
 
 printf '\000/Users/example/source\000/Users/example/other\000' > "$app/Herdr"
 reject 'Herdr'
