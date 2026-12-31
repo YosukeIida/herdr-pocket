@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import runpy
@@ -198,6 +200,24 @@ class NotifyTests(unittest.TestCase):
             self.connect(terminal("blocked", 1))
         self.assertEqual([t for phone, *_, t in self.calls if phone == "two"], [1000, 1003, 1018, 1078, 1318])
         self.assertCountEqual([c[0] for c in self.calls if c[0] != "two"], ["one", "gone", "bad"])
+
+    def test_log_names_each_delivery_result(self):
+        self.responses["one"] = ["500"]
+        device, payload = {"token": "one", "name": "Phone"}, {"aps": {"alert": {"title": "Work finished"}}, "herdr": {"t": "t7"}}
+        apns = self.module["APNs"]()
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertTrue(apns.send(device, payload))
+            self.assertFalse(apns.send(device, payload))
+        failed, sent = output.getvalue().splitlines()
+        self.assertIn("push to Phone failed: 500", failed)
+        self.assertTrue(sent.endswith("push to Phone sent: t7 Work finished"))
+
+    def test_unwritable_log_does_not_resend(self):
+        payload = {"aps": {"alert": {"title": "Work \ud83d finished"}}}
+        with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), "utf-8")):
+            self.assertFalse(self.module["APNs"]().send({"token": "one"}, payload))
+        with patch("builtins.print", side_effect=OSError):
+            self.assertFalse(self.module["APNs"]().send({"token": "one"}, payload))
 
     def test_answer_or_removal_before_retry(self):
         for action in ("idle", "removed", "finished"):
