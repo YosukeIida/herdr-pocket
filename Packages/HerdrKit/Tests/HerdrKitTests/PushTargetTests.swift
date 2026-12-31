@@ -30,3 +30,13 @@ import HerdrKit
     let malformed = try #require(PushTarget(userInfo: ["herdr": ["t": "t1", "core": 1]]))
     #expect(malformed.decide(machines: [a], connected: (a.id, "a"), live: true) == .unknownMachine)
 }
+
+@Test func foregroundBannerDependsOnTheSenderOnlyWhileConnected() {
+    #expect(!PushTarget.shouldShowBanner(senderCoreID: "a", connectedCoreID: "a", savedMachineCount: 2))
+    #expect(PushTarget.shouldShowBanner(senderCoreID: "b", connectedCoreID: "a", savedMachineCount: 1))
+    #expect(!PushTarget.shouldShowBanner(senderCoreID: nil, connectedCoreID: "a", savedMachineCount: 1))
+    #expect(PushTarget.shouldShowBanner(senderCoreID: nil, connectedCoreID: "a", savedMachineCount: 2))
+    #expect(PushTarget.shouldShowBanner(senderCoreID: "a", connectedCoreID: nil, savedMachineCount: 1))
+    #expect(PushTarget.shouldShowBanner(senderCoreID: nil, connectedCoreID: nil, savedMachineCount: 1))
+    #expect(PushTarget.shouldShowBanner(senderCoreID: "a", connectedCoreID: "", savedMachineCount: 1))
+}

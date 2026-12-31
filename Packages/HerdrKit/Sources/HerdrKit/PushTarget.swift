@@ -15,6 +15,12 @@ public struct PushTarget: Equatable, Sendable {
         self.init(address: address, coreID: data["core"] == nil ? nil : data["core"] as? String ?? "")
     }
 
+    public static func shouldShowBanner(senderCoreID: String?, connectedCoreID: String?, savedMachineCount: Int) -> Bool {
+        guard let connectedCoreID, !connectedCoreID.isEmpty else { return true }
+        guard let senderCoreID, !senderCoreID.isEmpty else { return savedMachineCount > 1 }
+        return senderCoreID != connectedCoreID
+    }
+
     public enum Decision: Equatable {
         case open, connect(MachineConfig), unknownMachine, terminalGone, updateNotifier
     }

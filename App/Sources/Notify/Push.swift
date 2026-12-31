@@ -143,11 +143,12 @@ final class HerdrAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        guard let target = PushTarget(userInfo: notification.request.content.userInfo) else { return [.banner] }
+        let sender = PushTarget(userInfo: notification.request.content.userInfo)?.coreID
         return await MainActor.run {
-            guard let store = Self.store, store.destination(target) == .open,
-                  store.visibleTerminal == target.address else { return [.banner] }
-            return []
+            let store = Self.store
+            let connected = store?.phase == .connected ? store?.hello?.coreID : nil
+            return PushTarget.shouldShowBanner(senderCoreID: sender, connectedCoreID: connected,
+                                               savedMachineCount: store?.machines.count ?? 0) ? [.banner] : []
         }
     }
 
