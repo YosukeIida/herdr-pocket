@@ -19,6 +19,16 @@ reject() {
   esac
 }
 
+profile=embedded.mobileprovision
+id -un > "$app/$profile"
+python3 check-build-paths.py "$app"
+printf '/Users/example/source' >> "$app/$profile"
+reject "$profile"
+: > "$app/$profile"
+id -un > "$app/Mods/$profile"
+reject "$profile"
+: > "$app/Mods/$profile"
+
 printf '\000/Users/example/source\000/Users/example/other\000' > "$app/Herdr"
 reject 'Herdr'
 echo "$output" | grep -q '2 matches'

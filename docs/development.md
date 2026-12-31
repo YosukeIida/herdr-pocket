@@ -17,7 +17,7 @@ The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresse
 
 `scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
 
-Before export, the script checks every file in the archived `.app`, including bundled mods. It stops the upload if it finds a home directory path or your Mac account name, or if it cannot read a file or directory. It reports file names and match counts without printing the matched text.
+Before export, the script checks every file in the archived `.app`, including bundled mods. It stops the upload if it finds a home directory path or your Mac account name, or if it cannot read a file or directory. For `embedded.mobileprovision` at the root of the `.app`, the script checks only paths because Apple’s `TeamName` can contain your Mac account name. It reports file names and match counts without printing the matched text.
 
 The archive build uses `-fmacro-prefix-map` to remove your home directory from C and C++ `__FILE__` strings. Using `-ffile-prefix-map` also rewrites debug paths, which prevents `dsymutil` from finding precompiled modules.
 
