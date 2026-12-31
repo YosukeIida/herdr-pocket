@@ -183,8 +183,14 @@ final class AppStore {
         }
     }
 
-    func connect(to machine: MachineConfig) {
+    private func cancelPendingOpen(_ reason: String) {
+        guard pendingOpen != nil else { return }
         pendingOpen = nil
+        toast("Couldn’t open the agent", body: reason, level: "warning")
+    }
+
+    func connect(to machine: MachineConfig) {
+        cancelPendingOpen("A new connection was started.")
         if !machines.contains(where: { $0.id == machine.id }) { machines.append(machine) }
         if activeMachineID != machine.id {
             dropConnection(phase: .idle)
@@ -200,13 +206,14 @@ final class AppStore {
 
     func reconnect() {
         guard let m = currentMachine() else { return }
+        if unknownHostKey != nil { cancelPendingOpen("The host key wasn’t approved.") }
         recovery.begin()
         deadlineTask?.cancel(); deadlineTask = nil
         startConnect(m, reconnecting: hello != nil)
     }
 
     func disconnect() {
-        pendingOpen = nil
+        cancelPendingOpen("The connection was cancelled.")
         recovery.disconnect()
         dropConnection(phase: .idle)
     }
@@ -221,7 +228,7 @@ final class AppStore {
         // The same address on another box is another terminal.
         if moved { if m.id == activeMachineID { terminalViews = [] } else { defaults.removeObject(forKey: "view." + m.id.uuidString) } }
         if moved, m.id == activeMachineID {
-            dropConnection(phase: .idle)
+            disconnect()
             saveAttentionTask?.cancel(); saveAttentionTask = nil
             defaults.removeObject(forKey: "attention." + m.id.uuidString)
             clearLiveState()
@@ -235,7 +242,8 @@ final class AppStore {
         } else {
             auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey())
         }
-        return HerdrClient(transport: try CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth))
+        let pinned = try HostKeys.pinned(host: m.host, port: m.port)
+        return HerdrClient(transport: CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth, pinned: pinned))
     }
 
     func removeMachine(_ id: UUID) {
@@ -325,6 +333,7 @@ final class AppStore {
         do {
             try HostKeys.pin(key.line, host: key.host, port: key.port)
         } catch {
+            cancelPendingOpen("The host key couldn’t be saved.")
             phase = .failed("Couldn't save the host key: \(error.localizedDescription)")
             return
         }
@@ -716,7 +725,7 @@ final class AppStore {
         hostKeyMismatch = error is HostKeys.Mismatch
         unknownHostKey = error as? HostKeys.Unknown
         lastFailure = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-        let blocked = localKeyFailure || hostKeyMismatch || unknownHostKey != nil || error is KeyStore.KeyError
+        let blocked = localKeyFailure || hostKeyMismatch || unknownHostKey != nil
         let kind = blocked ? "auth" : (error as? HerdrError)?.kind
         perform(recovery.failed(known: currentMachine()?.coreID != nil, kind: kind, now: .now))
     }
@@ -735,6 +744,7 @@ final class AppStore {
         switch action {
         case .none: break
         case .fail:
+            if unknownHostKey == nil { cancelPendingOpen("We couldn’t reach the machine that sent this notification.") }
             dropConnection(phase: .failed(lastFailure))
         case .probe:
             guard let client else { return }

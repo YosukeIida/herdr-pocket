@@ -57,10 +57,10 @@ enum HostKeys {
         let host: String, port: Int
         private let known: String?
 
-        init(host: String, port: Int) throws {
+        init(host: String, port: Int, known: String?) {
             self.host = host
             self.port = port
-            known = try HostKeys.pinned(host: host, port: port)
+            self.known = known
         }
 
         func validateHostKey(hostKey: NIOSSHPublicKey, validationCompletePromise: EventLoopPromise<Void>) {

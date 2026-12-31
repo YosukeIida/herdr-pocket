@@ -25,8 +25,8 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
     private var closed = false
     private var onClose: (@Sendable (Error?) -> Void)?
 
-    init(host: String, port: Int, user: String, auth: Auth) throws {
-        validator = try HostKeys.Validator(host: host, port: port)
+    init(host: String, port: Int, user: String, auth: Auth, pinned: String?) {
+        validator = HostKeys.Validator(host: host, port: port, known: pinned)
         self.host = host; self.port = port; self.user = user; self.auth = auth
     }
 
@@ -131,7 +131,7 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
 
     /// SSH failures in words a person can act on.
     static func friendly(_ error: Error, host: String, port: Int, user: String) -> Error {
-        if error is HostKeys.Mismatch || error is HostKeys.Unknown || error is KeyStore.KeyError { return error }
+        if error is HostKeys.Mismatch || error is HostKeys.Unknown { return error }
         if let e = error as? SSHClientError,
            [.allAuthenticationOptionsFailed, .unsupportedPasswordAuthentication, .unsupportedPrivateKeyAuthentication].contains(e) {
             return HerdrError(code: -1, kind: "auth", message: "\(host) didn't accept the login for \(user)",

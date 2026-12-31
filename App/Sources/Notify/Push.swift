@@ -95,6 +95,8 @@ final class Push {
         file="$d/$1.json"
         tmp=
         trap 'rm -f "$tmp"' EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
         trap 'exit 143' TERM
         tmp=$(mktemp "$d/.registration.XXXXXX")
         IFS= read -r registration || test -n "$registration"

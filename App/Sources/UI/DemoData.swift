@@ -120,6 +120,17 @@ extension AppStore {
         activeMachineID = machines.first?.id
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = []; selectedTabBySpace = [:]; lastPaneByTab = [:] }
         phase = .connected
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_FAILED_TAP"] == "1", var machine = activeMachine {
+            machines[0].coreID = hello?.coreID
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                machine.port = 0
+                connect(to: machine)
+                receive(PushTarget(address: "t14", coreID: hello?.coreID))
+                try? await Task.sleep(for: .seconds(1))
+                if case .failed = phase { phase = .connected }
+            }
+        }
         if let address = ProcessInfo.processInfo.environment["HERDR_DEBUG_ALERT"] {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(15))

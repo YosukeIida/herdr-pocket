@@ -112,7 +112,7 @@ Choose Claude Code, Codex, Shell, or another supported agent and start it in a s
 
 When an agent waits for a reply or finishes a task, a notification arrives even while the app is closed, and tapping it opens that agent. Notifications are sent directly from your machine to Apple (APNs) with no relay server in between. Replying directly from a notification is not supported.
 
-The app learns each machine's core ID when you connect. Tap a notification to switch to the saved machine that sent it. If no ID matches and only one saved machine lacks an ID, the app connects to it. The agent opens only if the IDs match. If several machines lack IDs, connect to each one once. If the machine is unknown or the terminal has closed, the app shows a message. With multiple saved machines, notifications without a core ID cannot open an agent. Connect to the sender and tap **Settings → Notifications → Update notifier**.
+The app learns each machine's core ID when you connect. Tap a notification to switch to the saved machine that sent it. If no ID matches and only one saved machine lacks an ID, the app connects to it. The agent opens only if the IDs match. If several machines lack IDs, connect to each one once. If the machine is unknown or the terminal has closed, the app shows a message. If the connection fails, the app tells you it couldn’t reach the machine. Retrying the connection won’t open the agent automatically. With multiple saved machines, notifications without a core ID cannot open an agent. Connect to the sender and tap **Settings → Notifications → Update notifier**.
 
 ### Mods
 
