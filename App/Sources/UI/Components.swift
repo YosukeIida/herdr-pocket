@@ -208,12 +208,9 @@ struct TerminalRowView: View {
             ProgramIcon(program: store.programKey(of: record.address), size: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(store.tree.displayName(of: record)).font(HF.ui(15.5, .medium)).foregroundStyle(HC.fg).lineLimit(1)
-                Text(store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
+                Text(noTab ? "No tab · \(store.tildePath(record.cwd))" : store.tildePath(record.cwd)).font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.dim).lineLimit(1)
             }
             Spacer(minLength: 6)
-            if noTab {
-                Text("No tab").font(HF.ui(12.5, relativeTo: .caption)).foregroundStyle(HC.muted).fixedSize()
-            }
             TerminalAddress(address: record.address)
         }
         .frame(minHeight: 50)
