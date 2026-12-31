@@ -33,6 +33,11 @@ public struct PromptScreen: Equatable, Sendable {
         return menu?.choices.contains { $0.key == key } == true
     }
 
+    public func messageParameters(_ text: String, terminal: String, shown: PromptScreen?) throws -> JSONValue {
+        try checkMessage(shown: shown)
+        return ["terminal": .string(terminal), "text": .string(text)]
+    }
+
     public func checkMessage(shown: PromptScreen?) throws {
         if picker != nil && state != "blocked" { throw InputFailure.picker }
         if yesNo { throw InputFailure.choice }

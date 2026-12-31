@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import HerdrKit
 
@@ -7,6 +8,43 @@ import Testing
     private func screen(_ text: String, state: String = "blocked", generation: Int = 1, message: String = "") -> PromptScreen {
         let record = TerminalRecord(raw: ["state": "live", "status": ["state": .string(state), "msg": .string(message)]])
         return PromptScreen(text: text, record: record, generation: generation)!
+    }
+
+    private func capture(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "txt", subdirectory: "Fixtures"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test func forceOnlyForVerifiedField() throws {
+        let field = screen(try capture("cc-ask-other-selected"))
+        #expect(try field.messageParameters("medium", terminal: "t1", shown: field)["force"] == true)
+        #expect(throws: InputFailure.changed) { try field.messageParameters("medium", terminal: "t1", shown: nil) }
+        for state in ["idle", "working"] {
+            #expect(try screen("❯", state: state).messageParameters("hello", terminal: "t1", shown: nil)["force"].isNull)
+        }
+    }
+
+    @Test func partialAnswerIsNotAKey() throws {
+        let field = screen(try capture("cc-ask-typed"))
+        #expect(!field.allows("3", inPicker: false))
+        #expect(field.question?.takingText == true)
+    }
+
+    @Test func visibleCommandsStayInTheMatch() throws {
+        for name in ["cc-long", "cx-long"] {
+            let text = try capture(name)
+            let shown = screen(text)
+            #expect(shown.allows("1", inPicker: false))
+            #expect(shown != screen(text.replacingOccurrences(of: "row-41", with: "different")))
+            #expect(shown != screen(text, message: "new command"))
+        }
+    }
+
+    @Test func approvalSubjectOnCard() throws {
+        for (name, subject) in [("cc-bash", "touch alpha.txt && rtk ls -la"), ("cc-fetch", "https://example.com")] {
+            let dialog = try #require(screen(try capture(name)).question)
+            #expect(dialog.context.split(separator: "\n", omittingEmptySubsequences: false).first?.contains(subject) == true)
+        }
     }
 
     @Test func answerIgnoresActivityOutsideTheDialog() async throws {
@@ -32,7 +70,7 @@ import Testing
             let changed = screen(body.replacingOccurrences(of: "first line", with: "other command") + divider + options)
             #expect(original != changed.question)
             #expect(original.context.contains("first line"))
-            #expect(screen("last line\n╌╌╌╌╌╌╌╌" + divider + options).question == nil)
+            #expect(screen("last line\n╌╌╌╌╌╌╌╌" + divider + options).question?.choices.count == 2)
         }
         let field = "What next?\n  1. Stop\n❯ 2. Type something.\n     "
         #expect(screen(field + "one") != screen(field + "two"))
@@ -80,7 +118,7 @@ import Testing
         }
     }
 
-    @Test func readFailureAndTimeout() async {
+    @Test func readFailureAndTimeout() async throws {
         let input = AgentInput()
         let shown = screen(prompt)
         input.draft = "keep"
@@ -92,8 +130,9 @@ import Testing
                 throw HerdrError(kind: "timeout", message: "Late")
             }
         }
-        #expect(input.answered == shown)
-        #expect(input.uncertain)
+        var keys = [String]()
+        try await input.answer("1", shown: shown, inPicker: false) { shown } send: { keys.append($0) }
+        #expect(keys == ["1"])
         #expect(input.draft == "keep")
         #expect(!input.sending)
     }

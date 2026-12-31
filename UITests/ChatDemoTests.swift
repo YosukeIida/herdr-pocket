@@ -300,6 +300,32 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(no.waitForNonExistence(timeout: 5))
     }
 
+    func testAccessibleQuestionOptions() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HERDR_DEMO"] = "1"
+        app.launchEnvironment["HERDR_DEBUG_OPEN"] = "t15"
+        app.launchEnvironment["HERDR_DEBUG_QUESTION"] = """
+        Bash command
+        Create alpha.txt and list the directory
+
+        ╌╌╌╌╌╌╌╌
+         touch alpha.txt && rtk ls -la
+        ╌╌╌╌╌╌╌╌
+
+        Do you want to proceed?
+        ❯ 1. Yes
+          2. Yes, and always allow access to /tmp/project from this project
+          3. Yes, and switch to auto mode · auto mode handles these prompts for you
+          4. No
+        """
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let option = app.buttons.matching(NSPredicate(format: "label CONTAINS 'switch to auto mode'")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 15))
+        shot(app, "Largest")
+        XCTAssertGreaterThan(option.frame.height, 200)
+    }
+
     func testMockBlocked() throws {
         let app = launchChat("t15")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")

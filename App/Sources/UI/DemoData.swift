@@ -186,6 +186,7 @@ extension AppStore {
             """
         }
         if lines == 0, address == "t15", terminals[address]?.statusWord == "blocked" {
+            if let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] { return question }
             if input(address).sending { Self.changeQuestion = false }
             let long = ProcessInfo.processInfo.environment["HERDR_DEBUG_CHANGE_QUESTION"] == "1" && !Self.changeQuestion
             let command = Self.changeQuestion ? "npm run lint" : "npm run test -- --runInBand"

@@ -473,12 +473,12 @@ final class AppStore {
 
     func send(_ address: String, text: String, generation expected: Int, shown: PromptScreen?) async throws {
         guard let current = await screen(address, generation: expected) else { throw InputFailure.unreadable }
-        try current.checkMessage(shown: shown)
+        let params = try current.messageParameters(text, terminal: address, shown: shown)
         do {
             #if DEBUG
             if Self.isDemo { try await demoSend(address, text: text); return }
             #endif
-            _ = try await connectedClient().call("terminal.send", ["terminal": .string(address), "text": .string(text)], timeout: 15)
+            _ = try await connectedClient().call("terminal.send", params, timeout: 15)
         } catch { throw InputFailure.delivery(error) }
     }
 
