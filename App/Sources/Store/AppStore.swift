@@ -744,7 +744,7 @@ final class AppStore {
         switch action {
         case .none: break
         case .fail:
-            if unknownHostKey == nil { cancelPendingOpen("We couldn’t reach the machine that sent this notification.") }
+            if unknownHostKey == nil { cancelPendingOpen("We couldn't connect to the machine that sent this notification.") }
             dropConnection(phase: .failed(lastFailure))
         case .probe:
             guard let client else { return }

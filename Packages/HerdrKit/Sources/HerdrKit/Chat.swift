@@ -90,6 +90,10 @@ public struct AgentDialog: Equatable, Sendable {
     }
 
     private static func start(_ above: ArraySlice<String>) -> (top: Int, missing: Missing?)? {
+        var frameStart: Int {
+            let edge = above.lastIndex { $0.count >= 3 && $0.allSatisfy { $0 == "▔" } }
+            return edge.map { $0 + 1 } ?? above.startIndex
+        }
         var top: Int?
         var inside = false
         for i in above.indices.reversed() {
@@ -102,7 +106,7 @@ public struct AgentDialog: Equatable, Sendable {
                     let before = above[..<i].last { !$0.isEmpty }
                     if let before, before.hasPrefix("↓") || before.hasSuffix("↓") {
                         let opening = above[..<i].lastIndex(where: fence)
-                        return (opening ?? above.startIndex, .end)
+                        return (opening ?? frameStart, .end)
                     }
                     if before.map(fence) != true { break }
                 }
@@ -115,7 +119,7 @@ public struct AgentDialog: Equatable, Sendable {
             }
             top = i
         }
-        if inside { return (above.startIndex, .beginning) }
+        if inside { return (frameStart, .beginning) }
         guard let top else { return nil }
         return (top, fence(above[top]) ? .beginning : nil)
     }

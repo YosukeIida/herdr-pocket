@@ -36,7 +36,7 @@ public struct PromptScreen: Equatable, Sendable {
         return ["terminal": .string(terminal), "text": .string(text)]
     }
 
-    func checkMessage() throws {
+    public func checkMessage() throws {
         if picker != nil && state != "blocked" { throw InputFailure.picker }
         if state == "blocked" || yesNo || dialog != nil { throw InputFailure.choice }
     }

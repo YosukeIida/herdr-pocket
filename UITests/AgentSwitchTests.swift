@@ -142,9 +142,11 @@ final class AgentSwitchTests: XCTestCase {
         toTerminal(app)
         app.buttons["Send prompt"].tap()
         app.buttons["terminal-send"].tap()
-        XCTAssertTrue(app.staticTexts["May have been sent"].waitForExistence(timeout: 8))
+        let warning = app.staticTexts["May have been sent"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 8))
+        warning.tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'timeout-send'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["May have been sent"].waitForNonExistence(timeout: 12))
         toChat(app)
         XCTAssertEqual(composer(app).value as? String, "timeout-send")
     }

@@ -1156,6 +1156,7 @@ private struct ChatComposer: View {
             return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let generation = store.generation
         pending = .command
         Task {
             defer { pending = nil }
@@ -1163,7 +1164,10 @@ private struct ChatComposer: View {
                 var screens = [try await store.read(address, lines: 0)]
                 mode = PermissionMode(onScreen: screens[0])
                 var step = PermissionMode.step(to: target, screens: screens)
-                while step == .press, store.attention(of: address) != .blocked {
+                while step == .press {
+                    guard let current = await store.screen(address, generation: generation) else { throw InputFailure.unreadable }
+                    try current.checkMessage()
+                    if store.attention(of: address) == .blocked { break }
                     if mode != .bypass || screens.count == 1, let refusal = refusal(target) {
                         store.toast("Mode not switched", body: "\(refusal.reason) \(modeNow)", level: "error")
                         return
@@ -1179,6 +1183,8 @@ private struct ChatComposer: View {
                     mode = PermissionMode(onScreen: screens[screens.count - 1])
                 }
                 report(step, target)
+            } catch InputFailure.choice, InputFailure.picker {
+                report(.asking, target)
             } catch {
                 mode = nil
                 store.toast("Mode not confirmed", body: "\(error.localizedDescription). \(modeNow)", level: "error")

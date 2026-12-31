@@ -252,6 +252,10 @@ extension AppStore {
             return screen + "\n\n  enter select · esc back"
         }
         let mode = Self.demoModes[address] ?? .acceptEdits
+        if mode == .plan, let question = ProcessInfo.processInfo.environment["HERDR_DEBUG_QUESTION"] {
+            if Self.demoFooterReads[address, default: 0] > 0 { return question }
+            Self.demoFooterReads[address] = 1
+        }
         let banner = ProcessInfo.processInfo.environment["HERDR_DEBUG_FRESH"] == "1" ? "▝▜██████▀  Opus 5.6 with medium effort · Claude Team\n\n" : ""
         if let limit = ProcessInfo.processInfo.environment["HERDR_DEBUG_MODE_READS"].flatMap(Int.init) {
             guard Self.demoFooterReads[address, default: 0] < limit else { return banner + "❯ " }

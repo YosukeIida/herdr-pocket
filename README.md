@@ -57,7 +57,7 @@ If a terminal has no tab in the desktop app, Home lists it under its space with 
 Follow agent conversations as formatted messages with tables rather than raw terminal output. Completed work collapses into a single summary line (such as `Edited 2 files, ran 3 commands · 5m 18s`) that expands when tapped, and a ring in the header indicates context window usage when available. Opening Chat does not connect to the terminal, so the desktop terminal size stays unchanged.
 
 - **Supported agents**: Claude Code, Codex, OpenCode, Antigravity, and omp. Other programs are used through Terminal.
-- **Session controls**: Change permission mode, model, and effort directly from the app for Claude Code and Codex.
+- **Session controls**: Change permission mode, model, and effort directly from the app for Claude Code and Codex. If Claude Code asks a question during a mode change, the app stops cycling through modes.
 - **Slash commands**: Type `/` in the input field to get command and skill suggestions for any of the 5 supported agents.
 - **Attachments**: Attach photos, camera captures, or files, or paste images from the clipboard (up to 20 MB per item). Files are saved to `.herdr-pocket/attachments/` in the machine's working directory and their paths are passed to the agent.
 
@@ -70,7 +70,7 @@ Follow agent conversations as formatted messages with tables rather than raw ter
 
 ### Permission prompts
 
-Chat and Terminal show buttons for choices you can answer with a number. When the question or command does not fit on the card, tap **Read full question** in Chat. If part of the prompt is off screen, **Read visible lines** shows only what the app can check. Make the terminal taller on your computer to see more. Before sending a number, the app checks the question, approval details, choices and highlighted option again. If they changed, the app shows the current question and tells you the answer was not sent.
+Chat and Terminal show buttons for choices you can answer with a number. When the question or command does not fit on the card, tap **Read full question** in Chat. If part of the prompt is off screen, **Read visible lines** shows only what the app can check. Make the terminal taller on your computer to see more. Before sending a number, the app checks the question, approval details, choices and highlighted option again. If any of these changed, the app shows the current question and tells you the answer was not sent. For a scrolled Claude Code plan, the app checks the visible steps and ignores the timer above the plan.
 
 Chat and Terminal share your draft for each machine and terminal. While the agent waits for an answer, both message boxes keep your draft without sending it. To type an answer, open Terminal and tap **Show keyboard**. A failed send leaves the draft in place. If you see **May have been sent**, check Terminal before trying again.
 
@@ -112,7 +112,7 @@ Choose Claude Code, Codex, Shell, or another supported agent and start it in a s
 
 When an agent waits for a reply or finishes a task, a notification arrives even while the app is closed, and tapping it opens that agent. Notifications are sent directly from your machine to Apple (APNs) with no relay server in between. Replying directly from a notification is not supported.
 
-The app learns each machine's core ID when you connect. Tap a notification to switch to the saved machine that sent it. If no ID matches and only one saved machine lacks an ID, the app connects to it. The agent opens only if the IDs match. If several machines lack IDs, connect to each one once. If the machine is unknown or the terminal has closed, the app shows a message. If the connection fails, the app tells you it couldn’t reach the machine. Retrying the connection won’t open the agent automatically. With multiple saved machines, notifications without a core ID cannot open an agent. Connect to the sender and tap **Settings → Notifications → Update notifier**.
+The app learns each machine's core ID when you connect. Tap a notification to switch to the saved machine that sent it. If no ID matches and only one saved machine lacks an ID, the app connects to it. The agent opens only if the IDs match. If several machines lack IDs, connect to each one once. If the machine is unknown or the terminal has closed, the app shows a message. If the connection fails, the app shows “We couldn't connect to the machine that sent this notification.” Retrying the connection won’t open the agent automatically. With multiple saved machines, notifications without a core ID cannot open an agent. Connect to the sender and tap **Settings → Notifications → Update notifier**.
 
 ### Mods
 

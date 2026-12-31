@@ -926,6 +926,19 @@ final class ChatDemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["mode-\(title)"].isSelected, "\(title) not checked")
     }
 
+    func testModeChangeStopsAtPlanApproval() {
+        let app = launchChat("t18", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        Would you like to proceed?
+        ❯ 1. Yes, and use auto mode
+          2. Yes, manually approve edits
+          3. Tell Claude what to change
+             shift+tab to approve with this feedback
+        """])
+        openModes(app, showing: "Accept edits")
+        app.buttons["mode-Manual"].tap()
+        XCTAssertTrue(app.staticTexts["Mode not switched"].waitForExistence(timeout: 10))
+    }
+
     func testPickMode() throws {
         let app = launchChat()
         openModes(app, showing: "Accept edits")

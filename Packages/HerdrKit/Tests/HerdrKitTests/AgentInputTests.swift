@@ -44,6 +44,28 @@ import Testing
         }
     }
 
+    @Test func scrolledPlanMatchesOnlyVisibleSteps() throws {
+        for (name, step) in [("cc-plan-middle", 6), ("cc-plan-end", 24)] {
+            let text = try capture(name)
+            let shown = screen(text)
+            let dialog = try #require(shown.question)
+            #expect(dialog.missing == .end)
+            #expect(dialog.context.hasPrefix("\(step). Step \(step):"))
+            #expect(shown.allows("1", inPicker: false))
+            #expect(shown == screen(text.replacingOccurrences(of: "13s", with: "14s")))
+            #expect(shown == screen(text.replacingOccurrences(of: "  Writing", with: "⏺ Writing")))
+            #expect(shown != screen(text.replacingOccurrences(of: "Step \(step):", with: "Changed:")))
+        }
+    }
+
+    @Test func scrolledPlanWithOnlyTheClosingFence() throws {
+        let end = try capture("cc-plan-end").replacingOccurrences(of: " ↓", with: "")
+        let shown = screen(end)
+        #expect(shown.question?.missing == .beginning)
+        #expect(shown == screen(end.replacingOccurrences(of: "13s", with: "14s")))
+        #expect(shown != screen(end.replacingOccurrences(of: "Step 40:", with: "Changed:")))
+    }
+
     @Test func clippedPlanAt100By30() throws {
         let rule = String(repeating: "─", count: 100)
         let fence = String(repeating: "╌", count: 100)
@@ -97,7 +119,7 @@ import Testing
 
     @Test func approvalIncludesTheWholeSubjectAndTheInput() throws {
         let options = "\nProceed?\n❯ 1. Yes\n  2. No"
-        let body = "────────\nBash command\n╌╌╌╌╌╌╌╌\nfirst line\n\nlast line\n╌╌╌╌╌╌╌╌"
+        let body = "────────\nBash command\n╌╌╌╌╌╌╌╌\nfirst line\n▔▔▔\n\nlast line\n╌╌╌╌╌╌╌╌"
         for divider in ["", "\n────────"] {
             let original = try #require(screen(body + divider + options).question)
             let changed = screen(body.replacingOccurrences(of: "first line", with: "other command") + divider + options)

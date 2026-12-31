@@ -71,7 +71,8 @@ final class DemoExploreTests: XCTestCase {
 
     func testFailedNotificationConnection() {
         launch(["HERDR_DEBUG_FAILED_TAP": "1"])
-        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Couldn’t open the agent' AND label CONTAINS 'couldn’t reach'")).firstMatch
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Couldn’t open the agent' AND label CONTAINS %@",
+            "We couldn't connect to the machine that sent this notification.")).firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 16))
         XCTAssertTrue(warning.waitForNonExistence(timeout: 6))
         XCTAssertFalse(app.buttons["agentMore"].exists)
