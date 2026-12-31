@@ -1,9 +1,10 @@
 ---
 id: TASK-29
 title: 'TestFlight: アプリにMacのフォルダ名が入る'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-31T03:10:15Z'
+updated_date: '2026-12-31T03:23:56Z'
 labels:
   - unit:paths
 dependencies: []
@@ -23,5 +24,11 @@ ordinal: 29000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 archiveに個人フォルダのパスが無く，あればuploadの前に止まる
+- [x] #1 archiveに個人フォルダのパスが無く，あればuploadの前に止まる
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+ビルド設定でCの__FILE__からフォルダ名を除き，配布前に全ファイルを検査する（PR #39）
+<!-- SECTION:FINAL_SUMMARY:END -->

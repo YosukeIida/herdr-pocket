@@ -4,6 +4,7 @@ title: '通知: 再起動や送信失敗の間の通知が失われる'
 status: In Progress
 assignee: []
 created_date: '2026-12-31T03:10:15Z'
+updated_date: '2026-12-31T03:17:09Z'
 labels:
   - unit:notifier
 dependencies: []
@@ -25,3 +26,9 @@ ordinal: 28000
 <!-- AC:BEGIN -->
 - [ ] #1 停止中の変化を1回だけ通知し，一時的な失敗は再送する
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+検証workerに渡した．次は判定を待ってmergeする
+<!-- SECTION:NOTES:END -->

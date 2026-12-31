@@ -4,6 +4,7 @@ title: 保存したマシンの一覧が，読めないと空で上書きされ�
 status: In Progress
 assignee: []
 created_date: '2026-12-31T03:10:15Z'
+updated_date: '2026-12-31T03:16:31Z'
 labels:
   - unit:store
 dependencies: []
@@ -25,3 +26,9 @@ ordinal: 30000
 <!-- AC:BEGIN -->
 - [ ] #1 読めないデータを退避し，空で上書きしない
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+検証workerに渡した．次は判定を待ってmergeする
+<!-- SECTION:NOTES:END -->
