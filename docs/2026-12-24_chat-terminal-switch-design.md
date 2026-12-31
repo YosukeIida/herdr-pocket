@@ -6,6 +6,7 @@
 
 - One button at the top right switches between Chat and the terminal. A round trip is 2 taps (it was 4).
 - Both views stay in memory while the agent's page is open: draft, images, scroll place, open steps, zoom and "Fit to phone" survive a switch.
+- Chat and Terminal share the draft and pending send for each machine and terminal. Both read the screen before sending an agent a message or a numbered answer. The read and send are separate RPCs, so the screen can still change between them. Only a plain shell receives raw text followed by Enter. Retrying a timed-out agent request this way could submit it twice or approve a new prompt.
 - The choice is remembered per terminal, in `view.<machine id>`. An agent never switched opens in Chat. On iPad a space's card previews the view it opens.
 - On a phone a space opens straight on the pane last looked at, live, in the view it was left in. It has no page of its own unless it holds no terminal.
 - A space with two or more tabs gets a row of them under the bar, whichever list the page was opened from.

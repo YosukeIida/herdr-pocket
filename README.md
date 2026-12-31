@@ -70,7 +70,9 @@ Follow agent conversations as formatted messages with tables rather than raw ter
 
 ### Permission prompts
 
-When an agent requests confirmation, the question and choices appear as buttons. Confirmations that cannot be parsed as numbered options can be answered in Terminal.
+Use **Read full question** in Chat to inspect the command or folder before answering. Chat and Terminal offer numbered choices when the app can read them. Tapping one reads the screen again. If the question, command, choices or selection changed, the app shows the new question and sends nothing.
+
+Chat and Terminal share your draft for each machine and terminal. If the agent needs a choice, answer it before sending a message. A failed send leaves the draft in place. If you see **May have been sent**, check Terminal before trying again.
 
 ### New agent
 

@@ -274,6 +274,29 @@ final class ChatDemoTests: XCTestCase {
         dismiss(app)
     }
 
+    func testChangedQuestionAndQuickReplies() {
+        let app = launchChat("t15", draft: "Check this", ["HERDR_DEBUG_CHANGE_QUESTION": "1"])
+        let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run lint'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'No, and tell Claude'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Question changed"].waitForExistence(timeout: 5))
+        XCTAssertFalse(first.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run test -- --runInBand'")).firstMatch.exists)
+        XCTAssertEqual(composerValue(app), "Check this")
+        screen("ChangedQuestion")
+        app.buttons["Read full question"].tap()
+        XCTAssertTrue(app.navigationBars["Full question"].waitForExistence(timeout: 5))
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Show terminal"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let no = app.buttons["quick-3"]
+        XCTAssertTrue(no.waitForExistence(timeout: 10))
+        XCTAssertTrue(no.label.contains("No, and tell Claude"))
+        XCTAssertEqual(app.buttons["quick-1"].label, "1. Yes")
+        screen("QuickReplies")
+        app.buttons["quick-1"].tap()
+        XCTAssertTrue(no.waitForNonExistence(timeout: 5))
+    }
+
     func testMockBlocked() throws {
         let app = launchChat("t15")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")

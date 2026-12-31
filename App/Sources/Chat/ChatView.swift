@@ -58,8 +58,8 @@ struct ChatView: View {
         .background(HC.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                if att == .blocked { BlockedCard(address: address, onScreen: onScreen) }
-                ChatComposer(address: address, working: att == .working, blocked: att == .blocked, model: model, onScreen: onScreen)
+                if rec?.statusWord == "blocked" { BlockedCard(address: address, onScreen: onScreen) }
+                ChatComposer(input: store.input(address), address: address, working: att == .working, blocked: att == .blocked, model: model, onScreen: onScreen)
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 6)
@@ -576,63 +576,56 @@ private struct BlockedCard: View {
     let onScreen: Bool
     @Environment(AppStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var dialog: AgentDialog?
-    @State private var sent: String?
+    @State private var showFull = false
 
     var body: some View {
+        let input = store.input(address)
+        let shown = input.screen
+        let dialog = shown?.question
         VStack(alignment: .leading, spacing: 10) {
+            if input.changed {
+                Text("Question changed").font(HF.ui(14, .semibold)).foregroundStyle(HC.blocked)
+            }
             Label(dialog?.question ?? "\(store.paneName(of: address)) needs you", systemImage: "hand.raised.fill")
                 .font(HF.ui(14.5, .semibold))
                 .foregroundStyle(HC.fg)
                 .lineLimit(typeSize.isAccessibilitySize ? 4 : 8)
-            if let dialog, !dialog.options.isEmpty {
-                ForEach(dialog.options, id: \.key) { o in
-                    Button { choose(o.key) } label: {
+            if let dialog {
+                if !dialog.context.isEmpty {
+                    Text(dialog.context).font(HF.mono(13)).foregroundStyle(HC.muted).lineLimit(3).truncationMode(.head)
+                }
+                Button("Read full question") { showFull = true }
+                    .font(HF.ui(14, .medium))
+            }
+            if let shown, let dialog, !dialog.choices.isEmpty {
+                ForEach(dialog.choices, id: \.key) { o in
+                    Button { store.answer(address, shown: shown, key: o.key) } label: {
                         HStack(spacing: 10) {
                             Text(o.key).font(HF.mono(13, .semibold)).foregroundStyle(HC.dim).frame(width: 16)
                             Text(o.label).font(HF.ui(14.5)).foregroundStyle(HC.fg).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
-                            if sent == o.key { ProgressView().controlSize(.small) }
+                            if o.key == dialog.selected { Image(systemName: "chevron.left").accessibilityLabel("Highlighted") }
                         }
                         .padding(.horizontal, 12).frame(minHeight: 44)
                         .contentShape(.rect(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .background(HC.raised, in: .rect(cornerRadius: 12))
-                    .disabled(sent != nil)
+                    .disabled(input.sending || input.answered == shown)
                 }
+                .id(dialog.screen)
             } else {
-                Text("Open the terminal to answer it, or send a reply below.")
+                Text("Use the text field to reply, or open Terminal.")
                     .font(HF.ui(13)).foregroundStyle(HC.muted)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.tint(HC.blocked.opacity(0.12)), in: .rect(cornerRadius: 22))
-        .task(id: onScreen) {
-            // Another question may be up by the time the chat is back: its options must not send this one's keys.
-            if onScreen { await watch() } else { dialog = nil; sent = nil }
-        }
-    }
-
-    private func watch() async {
-        while !Task.isCancelled {
-            if let text = try? await store.read(address, lines: 0), !Task.isCancelled {
-                let d = AgentDialog.parse(text)
-                if d != dialog { dialog = d; sent = nil }
-            }
-            try? await Task.sleep(for: .seconds(1.5))
-        }
-    }
-
-    private func choose(_ key: String) {
-        sent = key
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        Task {
-            do { try await store.keys(address, [key]) }
-            catch {
-                sent = nil
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
+        .task(id: onScreen && !showFull) { if onScreen && !showFull { await store.watchQuestion(address) } }
+        .sheet(isPresented: $showFull) {
+            SheetFrame(title: "Full question") {
+                ScrollView { Text(dialog?.screen ?? "").font(HF.mono(14)).textSelection(.enabled).padding() }
             }
         }
     }
@@ -641,6 +634,7 @@ private struct BlockedCard: View {
 // MARK: Composer
 
 private struct ChatComposer: View {
+    @Bindable var input: AgentInput
     let address: String
     let working: Bool
     let blocked: Bool
@@ -648,7 +642,6 @@ private struct ChatComposer: View {
     let onScreen: Bool
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
-    @State private var draft = ""
     @State private var pickedCommand: String?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var attachments: [Attachment] = []
@@ -679,14 +672,14 @@ private struct ChatComposer: View {
     private var takesAttachments: Bool { pending == nil && !loading }
 
     var body: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+        let empty = input.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
         let agent = store.chatAgent(address)
         let claude = agent == .claude
         let codex = agent == .codex
         let expanded = focused || !empty || showModes || showModels || showPicker || showAdd || loading
         let started = store.terminals[address]?.statusWord != nil
         let showCommands = agent != nil && started && focused && attachments.isEmpty && !blocked && verticalSizeClass != .compact
-        let query = showCommands && draft != pickedCommand ? SlashCommand.query(draft) : nil
+        let query = showCommands && input.draft != pickedCommand ? SlashCommand.query(input.draft) : nil
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty {
                 ScrollView(.horizontal) {
@@ -698,7 +691,7 @@ private struct ChatComposer: View {
             }
             HStack(spacing: 8) {
                 if !expanded { attachButton }
-                ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $draft, focused: $focused,
+                ComposerField(placeholder: "\(blocked ? "Reply to" : "Message") \(store.paneName(of: address))", text: $input.draft, focused: $focused,
                               takesImages: takesAttachments, onScreen: onScreen) { $0.forEach(add) }
                     .padding(.top, expanded ? 4 : 0).padding(.horizontal, 4).padding(.bottom, expanded ? 20 : 0)
                 if !expanded { sendButton(empty: empty) }
@@ -755,7 +748,7 @@ private struct ChatComposer: View {
             }
             .alignmentGuide(.top) { $0.height + 8 }
         }
-        .onChange(of: draft) { if draft != pickedCommand { pickedCommand = nil } }
+        .onChange(of: input.draft) { if input.draft != pickedCommand { pickedCommand = nil } }
         .task(id: query != nil) { if query != nil { await model.readCommands(store: store) } }
         .padding(.horizontal, expanded ? 0 : 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -773,7 +766,7 @@ private struct ChatComposer: View {
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
             // UI tests: a ready draft, so Send can be tapped with no keyboard up.
-            if let d = env["HERDR_DEBUG_DRAFT"], draft.isEmpty { draft = d }
+            if let d = env["HERDR_DEBUG_DRAFT"], input.draft.isEmpty { input.draft = d }
             if let codes = env["HERDR_DEBUG_ATTACH"], attachments.isEmpty {
                 codes.split(separator: ",").enumerated().forEach { add(Self.debugImage(String($1), $0)) }
             }
@@ -804,8 +797,8 @@ private struct ChatComposer: View {
                     LazyVStack(spacing: 0) {
                         ForEach(matches) { command in
                             Button {
-                                draft = command.insertion
-                                pickedCommand = draft
+                                input.draft = command.insertion
+                                pickedCommand = input.draft
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(command.text).font(HF.mono(14, .semibold)).foregroundStyle(HC.accent)
@@ -859,7 +852,7 @@ private struct ChatComposer: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(empty || loading ? HC.dim : HC.accentFg)
-            .disabled(pending != nil || loading || empty)
+            .disabled(input.sending || pending != nil || loading || empty)
             .accessibilityLabel("Send")
         }
     }
@@ -965,19 +958,9 @@ private struct ChatComposer: View {
         return try Data(contentsOf: url)
     }
 
-    private func canSend() async throws -> Bool {
-        guard store.programKey(of: address) == "codex" else { return true }
-        let screen = try await store.read(address, lines: 0)
-        guard AgentDialog.picker(screen) != nil else { return true }
-        pending = .command
-        showPicker = true
-        store.toast("Not sent", body: "Codex is showing a list. Choose an option or close it, then try again.", level: "error")
-        return false
-    }
-
     private func send() {
-        let original = draft
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = input.draft
+        let trimmed = input.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let text: String
         if store.chatAgent(address) == .opencode, trimmed.hasPrefix("/"), case .ready(let list) = model.commands {
             text = list.first { $0.text == trimmed }?.insertion ?? trimmed
@@ -985,14 +968,18 @@ private struct ChatComposer: View {
             text = trimmed
         }
         let batch = Set(attachments.map(\.id))
-        guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading else { return }
+        guard !text.isEmpty || !batch.isEmpty, pending == nil, !loading, input.begin() else { return }
+        let generation = store.generation
+        let shown = store.terminals[address]?.statusWord == "blocked" ? input.screen : nil
         pending = .message
         Task {
+            defer { input.finish() }
             do {
                 if attachments.contains(where: { $0.path == nil }) {
                     guard let cwd = store.terminals[address]?.cwd, !cwd.isEmpty else { throw HerdrError(kind: "no_folder", message: "The agent's folder is not known yet") }
                     let folder = (cwd.hasSuffix("/") ? String(cwd.dropLast()) : cwd) + "/.herdr-pocket/attachments"
                     for i in attachments.indices where attachments[i].path == nil {
+                        guard generation == store.generation else { throw InputFailure.unreadable }
                         let id = UUID().uuidString.prefix(8).lowercased()
                         let path = "\(folder)/\(attachments[i].name.map { FileUpload.name($0, id: id) } ?? "\(id).jpg")"
                         attachments[i].failed = false
@@ -1006,25 +993,28 @@ private struct ChatComposer: View {
                     // Codex takes a path as an image only when it is all that is pasted, and quoted if the folder has a space.
                     for image in attachments where batch.contains(image.id) && image.name == nil {
                         guard let path = image.path else { continue }
-                        guard try await canSend() else { return }
-                        try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'")
+                        try await store.send(address, text: "'\(path.replacingOccurrences(of: "'", with: "'\\''"))'", generation: generation, shown: shown)
                         attachments.removeAll { $0.id == image.id }
                     }
                 }
                 let message = attachments.filter { batch.contains($0.id) }.compactMap(\.path) + (text.isEmpty ? [] : [text])
                 if !message.isEmpty {
-                    guard try await canSend() else { return }
-                    try await store.send(address, text: message.joined(separator: "\n"))
+                    try await store.send(address, text: message.joined(separator: "\n"), generation: generation, shown: shown)
                 }
-                if draft == original { draft = "" }
+                if input.draft == original { input.draft = "" }
                 attachments.removeAll { batch.contains($0.id) }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
+                if error as? InputFailure == .picker, store.chatAgent(address) == .codex {
+                    pending = .command
+                    showPicker = true
+                    return
+                }
                 if attachments.contains(where: \.failed) {
                     store.toast("Not sent", body: "An attachment could not be written to \(store.machineTitle). Your text and attachments are still in the box.", level: "error")
                 } else {
-                    store.toast("Not sent", body: "\(error.localizedDescription). Your text is still in the box.", level: "error")
+                    store.reportInputFailure(error)
                 }
             }
             pending = nil
@@ -1032,32 +1022,35 @@ private struct ChatComposer: View {
     }
 
     private func command(_ text: String, _ assumed: SessionMeta, _ title: String) {
-        guard pending == nil else { return }
-        guard answered() else { return }
+        guard pending == nil, answered(), input.begin() else { return }
+        let generation = store.generation
         pending = .command
         Task {
+            defer { input.finish() }
             do {
-                try await store.send(address, text: text)
-                if assumed.model != nil { try await confirmModelSwitch() }
+                try await store.send(address, text: text, generation: generation, shown: nil)
+                if assumed.model != nil { try await confirmModelSwitch(generation) }
                 model.assume(assumed)
                 store.toast(title, body: "New Claude Code sessions start with it too.")
             } catch {
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
+                store.reportInputFailure(error)
             }
             pending = nil
         }
     }
 
     private func setUltracode(_ on: Bool) {
-        guard pending == nil, answered() else { return }
+        guard pending == nil, answered(), input.begin() else { return }
+        let generation = store.generation
         pending = .command
         Task {
+            defer { input.finish() }
             do {
-                try await store.send(address, text: "/effort ultracode \(on ? "on" : "off")")
+                try await store.send(address, text: "/effort ultracode \(on ? "on" : "off")", generation: generation, shown: nil)
                 store.setUltracode(address, on)
             } catch {
                 showModels = false
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
+                store.reportInputFailure(error)
             }
             pending = nil
         }
@@ -1069,11 +1062,12 @@ private struct ChatComposer: View {
         return false
     }
 
-    private func confirmModelSwitch() async throws {
+    private func confirmModelSwitch(_ generation: Int) async throws {
         let deadline = ContinuousClock.now + .seconds(3)
         repeat {
             try await Task.sleep(for: .milliseconds(250))
-            if let screen = try? await store.read(address, lines: 0), let d = AgentDialog.parse(screen), d.confirmsModelSwitch {
+            if let shown = await store.screen(address, generation: generation), let d = shown.dialog, d.confirmsModelSwitch {
+                guard await store.screen(address, generation: generation) == shown else { throw InputFailure.changed }
                 try await store.keys(address, [d.options[0].key])
                 return
             }
@@ -1081,15 +1075,18 @@ private struct ChatComposer: View {
     }
 
     private func openPicker(_ command: String) {
-        guard pending == nil, answered() else { return }
+        guard pending == nil, answered(), input.begin() else { return }
+        let generation = store.generation
         pending = .command
         Task {
+            defer { input.finish() }
             do {
-                guard try await canSend() else { return }
-                try await store.send(address, text: command)
+                try await store.send(address, text: command, generation: generation, shown: nil)
+                showPicker = true
+            } catch InputFailure.picker {
                 showPicker = true
             } catch {
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
+                store.reportInputFailure(error)
                 pending = nil
             }
         }
@@ -1097,12 +1094,14 @@ private struct ChatComposer: View {
 
     /// Esc also stops a working Codex, so it is pressed only while its list is still on the screen.
     private func closePicker() {
+        let generation = store.generation
         Task {
             defer { pending = nil }
             for _ in 0..<3 {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let screen = try? await store.read(address, lines: 0) else { continue }
-                guard AgentDialog.picker(screen) != nil else { return }
+                guard !input.sending, let current = await store.screen(address, generation: generation), !input.sending else { return }
+                input.observe(current)
+                guard current.picker != nil else { return }
                 try? await store.keys(address, ["esc"])
             }
         }
@@ -1290,13 +1289,14 @@ private struct PickerSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var list: AgentDialog?
-    @State private var sent = false
+    private var input: AgentInput { store.input(address) }
+    private var list: AgentDialog? { input.screen?.picker }
+    private var sent: Bool { input.answered != nil && input.answered == input.screen && !input.uncertain }
 
     var body: some View {
         SheetFrame(title: list?.question ?? "Codex") {
             ScrollView {
-                if let list {
+                if let shown = input.screen, let list = shown.picker {
                     VStack(alignment: .leading, spacing: 16) {
                         if list.confirmsFullAccess {
                             Text("Codex can edit any file on your computer and run commands with network access, without your approval. This significantly increases the risk of data loss, leaks, or unexpected behavior. It applies to this session only.")
@@ -1305,14 +1305,14 @@ private struct PickerSheet: View {
                         SheetCard {
                             ForEach(list.options, id: \.key) { option in
                                 if option.key != list.options.first?.key { SheetDivider() }
-                                row(option)
+                                row(option, shown: shown)
                             }
                         }
                     }
                     .padding(16)
                 }
             }
-            .id(list?.question)
+            .id(list?.screen)
             .overlay { if list == nil { ProgressView() } }
         }
         .presentationDetents(list?.confirmsFullAccess == true ? [.large] : [.medium, .large])
@@ -1320,17 +1320,17 @@ private struct PickerSheet: View {
         .task { await watch() }
     }
 
-    private func row(_ option: (key: String, label: String)) -> some View {
+    private func row(_ option: (key: String, label: String), shown: PromptScreen) -> some View {
         let parts = option.label.split(separator: "  ", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         let name = parts.first ?? option.label
         let current = name.hasSuffix(" (current)")
         let title = current ? String(name.dropLast(" (current)".count)) : name
-        return Button { choose(option.key) } label: {
+        return Button { store.answer(address, shown: shown, key: option.key, inPicker: true) } label: {
             SheetRowLabel(title: title, subtitle: parts.count > 1 ? parts[1] : nil,
                           titleColor: title == "Yes, continue anyway" ? HC.blocked : HC.fg, accessory: .choice(current))
         }
         .buttonStyle(.plain)
-        .disabled(sent)
+        .disabled(input.sending || input.answered == shown)
         .accessibilityIdentifier("pick\(option.key)")
         .accessibilityAddTraits(current ? .isSelected : [])
     }
@@ -1338,9 +1338,8 @@ private struct PickerSheet: View {
     private func watch() async {
         var missed = 0
         while !Task.isCancelled {
-            if let screen = try? await store.read(address, lines: 0) {
-                let now = AgentDialog.picker(screen)
-                if let now { if now != list { list = now; sent = false }; missed = 0 } else { missed += 1 }
+            if !input.sending, let current = await store.screen(address, generation: store.generation), !Task.isCancelled, !input.sending {
+                if current.picker != nil { input.observe(current); missed = 0 } else { missed += 1 }
                 if missed == (list == nil ? 12 : 2) {
                     if list == nil { store.toast("Codex showed no list", body: "Try it in the terminal.", level: "error") }
                     else if sent { store.toast("Set in Codex", body: "Chat shows it from the next reply.") }
@@ -1349,21 +1348,6 @@ private struct PickerSheet: View {
                 }
             }
             try? await Task.sleep(for: .milliseconds(400))
-        }
-    }
-
-    private func choose(_ key: String) {
-        guard !sent else { return }
-        sent = true
-        let shown = list
-        Task {
-            do {
-                guard AgentDialog.picker(try await store.read(address, lines: 0)) == shown else { sent = false; return }
-                try await store.keys(address, [key])
-            } catch {
-                sent = false
-                store.toast("Not sent", body: error.localizedDescription, level: "error")
-            }
         }
     }
 }

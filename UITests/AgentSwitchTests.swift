@@ -115,9 +115,10 @@ final class AgentSwitchTests: XCTestCase {
 
     func testAnswerInTwoTaps() throws {
         let app = launch("t15")
-        XCTAssertTrue(app.staticTexts["Open the terminal to answer it, or send a reply below."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Read full question"].waitForExistence(timeout: 5))
         app.buttons["Show terminal"].tap()
-        app.buttons["Option 1, yes"].tap()
+        app.buttons["quick-1"].tap()
+        XCTAssertTrue(app.buttons["quick-1"].waitForNonExistence(timeout: 5))
         _ = shot("blocked-terminal")
     }
 
@@ -129,10 +130,22 @@ final class AgentSwitchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "the terminal's own box didn't open")
         app.typeText("to the terminal")
         toChat(app)
-        XCTAssertEqual(composer(app).value as? String ?? "", "")
+        XCTAssertEqual(composer(app).value as? String, "to the terminal")
         toTerminal(app)
         _ = shot("terminal-draft")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'to the terminal'")).firstMatch.exists, "the terminal's draft is gone")
+    }
+
+    func testTerminalTimeoutKeepsSharedDraft() {
+        let app = launch("t18", ["HERDR_DEBUG_DRAFT": "timeout-send"])
+        toTerminal(app)
+        app.buttons["Send prompt"].tap()
+        app.buttons["terminal-send"].tap()
+        XCTAssertTrue(app.staticTexts["May have been sent"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'timeout-send'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["May have been sent"].waitForNonExistence(timeout: 12))
+        toChat(app)
+        XCTAssertEqual(composer(app).value as? String, "timeout-send")
     }
 
     func testShellHasNoSwitch() throws {

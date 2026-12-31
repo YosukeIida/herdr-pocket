@@ -15,7 +15,7 @@ struct TerminalPage: View {
             .background(Color(uiColor: .herdr("background")))
             .ignoresSafeArea(.container, edges: .horizontal)
             .overlay(alignment: .top) { TerminalBanner(controller: controller) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(controller: controller, address: controller.address, shown: shown) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { TerminalBottomBar(input: store.input(controller.address), controller: controller, address: controller.address, shown: shown) }
             .background { TerminalObservers(controller: controller, address: controller.address) }
             .onAppear { controller.appear(store: store) }
             .onDisappear { controller.disappear() }
@@ -155,13 +155,12 @@ private struct TerminalBanner: View {
 // MARK: Bottom bar (key bar / quick actions / compose)
 
 private struct TerminalBottomBar: View {
+    @Bindable var input: AgentInput
     let controller: TerminalController
     let address: String
     let shown: Bool
     @Environment(AppStore.self) private var store
     @State private var composing = false
-    @State private var draft = ""
-    @State private var sending = false
     @State private var confirmInterrupt = false
     @FocusState private var composeFocused: Bool
 
@@ -169,13 +168,29 @@ private struct TerminalBottomBar: View {
         let rec = store.terminals[address]
         let isAgent = rec?.statusWord != nil || (ProgramCatalog.info(store.programKey(of: address))?.isAgent ?? false)
         let attention = store.attention(of: address)
-        let blocked = attention == .blocked
+        let blocked = rec?.statusWord == "blocked"
         VStack(spacing: 0) {
             if composing {
                 composeBar(isAgent: isAgent)
             } else if controller.keyboardVisible {
                 KeyBar(controller: controller)
             } else {
+                if blocked, let shown = input.screen, let dialog = shown.question, !dialog.choices.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(dialog.choices, id: \.key) { choice in
+                                let title = "\(choice.key). \(choice.label)"
+                                textButton(title, label: title) {
+                                    store.answer(address, shown: shown, key: choice.key)
+                                }
+                                .accessibilityIdentifier("quick-\(choice.key)")
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .id(dialog.screen)
+                    .disabled(input.sending || input.answered == shown)
+                }
                 actions(isAgent: isAgent, blocked: blocked, working: attention == .working)
                     // Buttons put in while the page is hidden (the keyboard goes down after a switch) miss their first tap.
                     .id(shown)
@@ -194,6 +209,7 @@ private struct TerminalBottomBar: View {
         } message: {
             Text("Stops the agent's current turn.")
         }
+        .task(id: shown && blocked) { if shown && blocked { await store.watchQuestion(address) } }
         .animation(.smooth(duration: 0.25), value: composing)
         .animation(.smooth(duration: 0.25), value: controller.keyboardVisible)
     }
@@ -228,22 +244,8 @@ private struct TerminalBottomBar: View {
             } else {
                 Spacer(minLength: 0)
             }
-            if blocked {
-                ForEach(quickReplies, id: \.key) { r in
-                    textButton(r.key, label: r.label) { controller.send(r.key) }
-                }
-            }
             textButton("esc", label: "Escape") { controller.send([0x1b]) }
             iconButton("return", label: "Enter") { controller.send([0x0d]) }
-        }
-    }
-
-    /// Permission prompts: Claude Code and Codex show numbered menus
-    /// ("1. Yes / 2. Yes, and don't ask again / 3. No (esc)"); others take y/n.
-    private var quickReplies: [(key: String, label: String)] {
-        switch store.programKey(of: address) {
-        case "claude", "codex": [("1", "Option 1, yes"), ("2", "Option 2")]
-        default: [("y", "Yes"), ("n", "No")]
         }
     }
 
@@ -252,10 +254,10 @@ private struct TerminalBottomBar: View {
     }
 
     private func composeBar(isAgent: Bool) -> some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let empty = input.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 8) {
             iconButton("xmark", label: "Close") { composing = false; composeFocused = false }
-            TextField(isAgent ? "Message \(store.paneName(of: address))" : "Command", text: $draft, axis: .vertical)
+            TextField(isAgent ? "Message \(store.paneName(of: address))" : "Command", text: $input.draft, axis: .vertical)
                 .font(HF.ui(15.5))
                 .lineLimit(1...5)
                 .focused($composeFocused)
@@ -272,31 +274,40 @@ private struct TerminalBottomBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(empty ? HC.dim : HC.accentFg)
-            .disabled(sending || empty)
+            .disabled(input.sending || empty)
             .accessibilityLabel("Send")
+            .accessibilityIdentifier("terminal-send")
         }
     }
 
     /// Keeps the draft until the text is delivered; on failure it stays in the
     /// field and a toast says so (the phone may be reconnecting).
     private func submit() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
-        let isAgent = store.terminals[address]?.statusWord != nil
-        sending = true
+        let original = input.draft
+        let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, input.begin() else { return }
+        let generation = store.generation
+        let record = store.terminals[address]
+        let shown = record?.statusWord == "blocked" ? input.screen : nil
+        let agent = ProgramCatalog.info(store.programKey(of: address))?.isAgent == true
         Task {
-            var sent = false
-            if isAgent, (try? await store.send(address, text: text)) != nil { sent = true }
-            if !sent, controller.phase == .live {
-                controller.send(text); controller.send([0x0d]); sent = true
-            }
-            sending = false
-            if sent {
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
+            do {
+                switch AgentInput.route(record: record, agent: agent, live: controller.phase == .live) {
+                case .agent:
+                    try await store.send(address, text: text, generation: generation, shown: shown)
+                case .shell:
+                    guard generation == store.generation else { throw InputFailure.unreadable }
+                    controller.send(text)
+                    controller.send([0x0d])
+                case .unavailable:
+                    throw HerdrError(message: "Not connected to \(store.machineTitle).")
+                }
+                input.finish(sent: original)
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } else {
+            } catch {
+                input.finish()
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
-                store.toast("Not sent", body: "Not connected to \(store.machineTitle). Your text is still in the box.", level: "error")
+                store.reportInputFailure(error)
             }
         }
     }
@@ -315,7 +326,7 @@ private struct TerminalBottomBar: View {
 
     private func textButton(_ t: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(HF.mono(14, .semibold)).frame(minWidth: 44, minHeight: 44).padding(.horizontal, 2)
+            Text(t).font(HF.mono(14, .semibold)).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(.plain)
         .foregroundStyle(HC.fg)
