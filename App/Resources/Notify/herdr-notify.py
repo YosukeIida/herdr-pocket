@@ -20,7 +20,7 @@ Usage: herdr-notify.py            run (as the service install-service.sh sets up
 """
 import base64, glob, hashlib, json, math, os, re, subprocess, sys, tempfile, threading, time
 
-NOTIFIER_VERSION = 1
+NOTIFIER_VERSION = 2
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".config", "herdr-ios")
 HC = next((p for p in [os.path.join(HOME, ".local/bin/hc"), "/usr/local/bin/hc", "/usr/bin/hc"] if os.path.exists(p)), "hc")
@@ -30,7 +30,10 @@ DELAYS = (3, 15, 60, 240)
 
 
 def log(*a):
-    print(time.strftime("%H:%M:%S"), *a, flush=True)
+    try:
+        print(time.strftime("%H:%M:%S"), *a, flush=True)
+    except (OSError, UnicodeError):
+        pass
 
 
 def load(path, default):
@@ -107,6 +110,8 @@ class APNs:
         r = subprocess.run(cmd, input=config.encode(), capture_output=True)
         body, _, code = r.stdout.decode(errors="replace").rpartition("\n")
         if code == "200":
+            title = "".join(c for c in payload["aps"]["alert"]["title"] if c.isprintable())
+            log(f"push to {d.get('name') or d['token'][:8]} sent: {payload.get('herdr', {}).get('t', 'test')} {title}")
             return False
         detail = body or r.stderr.decode(errors="replace")
         log(f"push to {d.get('name') or d['token'][:8]} failed: {code} {detail[:200]}")
