@@ -1,9 +1,10 @@
 ---
 id: TASK-32
 title: '接続: 起動直後の失敗やネットワークの切替から復帰しない'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-31T03:10:32Z'
+updated_date: '2026-12-31T07:31:35Z'
 labels:
   - unit:reconnect
 dependencies:
@@ -25,5 +26,21 @@ ordinal: 32000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 認証の失敗と手動の切断では再試行しない
+- [x] #1 認証の失敗と手動の切断では再試行しない
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-31のbranchの上で実装中．31のmergeの後に統合する
+
+検証で見つかった問題をworkerが修正中．次は再検証
+
+4件をpstack/all/workにまとめ，2回目の検証中（v2-answers，v2-rest）
+
+2回目の検証: 接続失敗時に通知のタップが残る点と接続テストのビルドをtap3が修正中．ほかは合格
+
+3回目の検証に合格．TASK-27の残り1件を直してからまとめてmergeする
+
+PR #43でmainに入れた．4回目の検証に合格．実機と実際の通知は未確認
+<!-- SECTION:NOTES:END -->
