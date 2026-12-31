@@ -1,4 +1,5 @@
 import os
+import signal
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,14 +13,15 @@ with tempfile.TemporaryDirectory() as home:
     command = ["dash", "-c", script, "sh", "phone"]
     original = rb'{"name":"a\nb","token":"abc"}'
     subprocess.run(command, env=env, input=original, check=True)
-    with subprocess.Popen(command, env=env, stdin=subprocess.PIPE) as process:
-        for _ in range(100):
-            if list(devices.glob(".registration.*")):
-                break
-            time.sleep(0.01)
-        else:
-            raise AssertionError("registration never started")
-        process.terminate()
-        assert process.wait(timeout=2) != 0
-    assert not list(devices.glob(".registration.*"))
-    assert (devices / "phone.json").read_bytes() == original
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        with subprocess.Popen(command, env=env, stdin=subprocess.PIPE) as process:
+            for _ in range(100):
+                if list(devices.glob(".registration.*")):
+                    break
+                time.sleep(0.01)
+            else:
+                raise AssertionError("registration never started")
+            process.send_signal(sig)
+            assert process.wait(timeout=2) == 128 + sig, sig
+        assert not list(devices.glob(".registration.*"))
+        assert (devices / "phone.json").read_bytes() == original

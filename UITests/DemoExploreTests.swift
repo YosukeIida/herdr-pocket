@@ -69,6 +69,24 @@ final class DemoExploreTests: XCTestCase {
         XCTAssertTrue(app.buttons["Add machine"].isHittable)
     }
 
+    func testFailedNotificationConnection() {
+        launch(["HERDR_DEBUG_FAILED_TAP": "1"])
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Couldn’t open the agent' AND label CONTAINS 'couldn’t reach'")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 16))
+        sleep(2)
+        XCTAssertFalse(app.buttons["agentMore"].exists)
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.isHittable)
+    }
+
+    func testNotificationWarningSurvivesClosingSettings() {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1", "HERDR_DEBUG_ALERT": ""])
+        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn’t open the agent'")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 16))
+        app.buttons["Close"].tap()
+        sleep(1)
+        XCTAssertTrue(warning.exists)
+    }
+
     func testNotificationWarningAboveMachineEditor() throws {
         launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1", "HERDR_DEBUG_ALERT": ""],
                args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
