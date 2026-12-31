@@ -78,3 +78,18 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 - **Your phone's address:** the app hands its push token to the machine over the open connection, in `~/.config/herdr-ios/devices/`.
 - **Installing from a Mac:** instead of picking the `.p8` in the app, run `scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>`. The key goes to `~/.config/herdr-ios` on the machine, readable only by you.
 - **What notifies:** `~/.config/herdr-ios/notify.json` on the machine, `{"on": ["blocked", "done"]}` by default. Plain shells never notify, and sub-agents only with `"subagents": true`.
+
+### Test and update the notifier
+
+From the repo root, run `uv run --no-project python Packages/HerdrKit/Tests/test_notify.py`. The tests use a temporary home directory and fake `hc` and `curl` commands. They send no pushes.
+
+To update an existing installation on a Mac, run these commands from the repo root on that Mac. They replace the script and restart the launchd agent through the installer. They keep the APNs key, settings, device registrations and notification state.
+
+```sh
+install -m 755 App/Resources/Notify/herdr-notify.py "$HOME/.config/herdr-ios/herdr-notify.py" &&
+  sh App/Resources/Notify/install-service.sh
+```
+
+The notifier compares each new snapshot with `~/.config/herdr-ios/notify-state.json`. If the file is missing or unreadable, or the core ID changes, the first snapshot sets the baseline. Agents already waiting stay silent. After a temporary failure, only the affected phones get retries after 3, 15, 60 and 240 seconds. Answering a question cancels retries for that question. A queued completion notification survives the change from `done` to `idle`. It expires when the agent starts working or waits for an answer again.
+
+A snapshot cannot recover a question that appeared and disappeared during an outage. If Apple accepts a push but the notifier loses the response or stops before saving it, a retry can duplicate the push.
