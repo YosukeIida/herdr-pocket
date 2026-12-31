@@ -57,9 +57,76 @@ final class DemoExploreTests: XCTestCase {
         shot("10-settings-scrolled")
     }
 
+    func testRemoveOfflineMachine() {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1"])
+        app.staticTexts["Offline"].swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.buttons["Add machine"].isHittable)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["Offline"].exists)
+        XCTAssertTrue(app.buttons["Add machine"].isHittable)
+    }
+
+    func testFailedNotificationConnection() {
+        launch(["HERDR_DEBUG_FAILED_TAP": "1"])
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Couldn’t open the agent' AND label CONTAINS %@",
+            "We couldn't connect to the machine that sent this notification.")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 16))
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["agentMore"].exists)
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.isHittable)
+    }
+
+    func testNotificationWarningSurvivesClosingSettings() {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1", "HERDR_DEBUG_ALERT": ""])
+        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn’t open the agent'")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 16))
+        app.buttons["Close"].tap()
+        sleep(1)
+        XCTAssertTrue(warning.exists)
+    }
+
+    func testNotificationWarningAboveMachineEditor() throws {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1", "HERDR_DEBUG_ALERT": ""],
+               args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.staticTexts["dev@my-box.local:22"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3))
+        let warnings = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn’t open the agent'"))
+        XCTAssertTrue(warnings.firstMatch.waitForExistence(timeout: 16))
+        shot("notification-warning")
+        let warning = try XCTUnwrap(warnings.allElementsBoundByIndex.first(where: \.isHittable))
+        XCTAssertTrue(app.frame.contains(warning.frame))
+        XCTAssertGreaterThan(warning.frame.height, 300)
+    }
+
+    func testPortErrorAboveKeyboard() {
+        launch(args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.buttons["Settings"].firstMatch.tap()
+        app.buttons["Add machine"].tap()
+        let port = app.textFields["22"]
+        port.tap()
+        port.typeText("99999")
+        let error = app.staticTexts["Port: 1–65535"]
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        sleep(1)
+        shot("port-error")
+        XCTAssertTrue(app.frame.contains(error.frame))
+        XCTAssertLessThanOrEqual(error.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(port.frame.maxY, keyboard.frame.minY)
+        XCTAssertTrue(port.isHittable)
+    }
+
     func testNotificationSetupStaysOpen() {
         launch()
         app.buttons["Settings"].firstMatch.tap()
+        let retry = app.buttons["Retry notifier check"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Check failed"].waitForExistence(timeout: 3))
         let setup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set up on '")).firstMatch
         XCTAssertTrue(setup.waitForExistence(timeout: 3))
         setup.tap()

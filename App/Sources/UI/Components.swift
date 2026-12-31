@@ -37,6 +37,7 @@ struct StatusMark: View {
                     .foregroundStyle(HC.blocked)
                     .frame(width: 15, height: 15)
                     .background(HC.blocked.opacity(0.15), in: .rect(cornerRadius: 4))
+                    .background(HC.popover, in: .rect(cornerRadius: 4))
             } else {
                 Text("Needs you")
                     .font(HF.ui(11, .semibold, relativeTo: .caption))
@@ -44,6 +45,7 @@ struct StatusMark: View {
                     .padding(.horizontal, 6)
                     .frame(minHeight: 19)
                     .background(HC.blocked.opacity(0.15), in: .rect(cornerRadius: 5))
+                    .background(HC.popover, in: .rect(cornerRadius: 5))
                     .fixedSize()
             }
         case .done:
@@ -90,7 +92,7 @@ struct SpaceBadge: View {
         let noColor = name == "~"
         Text(name.first.map { String($0).uppercased() } ?? "?")
             .font(.system(size: size * 0.55, weight: .bold, design: .rounded))
-            .foregroundStyle(noColor ? HC.muted : .white)
+            .foregroundStyle(noColor ? HC.fg : .white)
             .frame(width: size, height: size)
             .background(noColor ? HC.selected : HC.badge(colorKey), in: .rect(cornerRadius: size * 5 / 18))
     }

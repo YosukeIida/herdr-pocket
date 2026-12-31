@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CryptoKit
+import Network
 import HerdrKit
 
 enum ConnectionPhase: Equatable {
@@ -43,19 +44,56 @@ final class AppStore {
     /// Terminals whose page opens in the terminal view; every other agent opens in Chat.
     var terminalViews: Set<String> = [] { didSet { persistView() } }
     /// Terminal screen currently on screen (marks it seen).
-    var visibleTerminal: String? { didSet { if let v = visibleTerminal { markSeen(v) } } }
+    private var visibleTarget: PushTarget?
+    var visibleTerminal: String? {
+        get { visibleTarget?.coreID == hello?.coreID ? visibleTarget?.address : nil }
+        set {
+            visibleTarget = newValue.map { PushTarget(address: $0, coreID: hello?.coreID) }
+            if let newValue { markSeen(newValue) }
+        }
+    }
 
     /// Toasts (in-app notifications; mods' notify() lands here too).
     struct Toast: Identifiable, Equatable {
         var id = UUID(); var title: String; var body: String?; var level: String = "info"
         /// Terminal the toast is about: tapping it opens that terminal.
-        var address: String? = nil
-            /// Seconds on screen; nil = the level's default.
+        var target: PushTarget?
+        /// Seconds on screen; nil = the level's default.
         var duration: Double? = nil
     }
     var toasts: [Toast] = []
     /// A terminal the UI should open (tapped alert); the navigator clears it.
-    var pendingOpen: String?
+    var pendingOpen: PushTarget?
+
+    func destination(_ target: PushTarget) -> PushTarget.Decision {
+        let connected = phase == .connected ? activeMachineID.map { ($0, hello?.coreID ?? "") } : nil
+        return target.decide(machines: machines, connected: connected, live: terminals[target.address]?.isLive == true)
+    }
+
+    func receive(_ target: PushTarget) {
+        pendingOpen = nil
+        switch destination(target) {
+        case .connect(let machine):
+            if case .connecting = phase, activeMachineID == machine.id {
+                pendingOpen = target
+                return
+            }
+            connect(to: machine)
+            pendingOpen = target
+        case .open:
+            pendingOpen = target
+        case .unknownMachine:
+            toast("Couldn’t open the agent", body: "The machine that sent this notification isn’t saved on this iPhone.", level: "warning")
+        case .terminalGone:
+            toast("Couldn’t open the agent", body: "The terminal in this notification has already closed.", level: "warning")
+        case .identifyMachines:
+            toast("Couldn’t open the agent", body: "Connect to each machine once so we can identify the sender.", level: "warning")
+        case .updateNotifier:
+            toast("Couldn’t open the agent",
+                  body: "We can’t tell which machine sent this. Connect to each machine and tap Settings → Notifications → Update notifier on [machine].",
+                  level: "warning", address: nil, duration: 8)
+        }
+    }
 
     /// Attention words and seen state, persisted per machine.
     private(set) var attentionState = AttentionTracker()
@@ -64,13 +102,17 @@ final class AppStore {
     @ObservationIgnored private var client: HerdrClient?
     @ObservationIgnored private var subscription: EventSubscription?
     /// Bumped per connection attempt; callbacks from older ones are dropped.
-    @ObservationIgnored private var generation = 0
+    private(set) var generation = 0
+    @ObservationIgnored private var inputs: [String: AgentInput] = [:]
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: Task<Void, Never>?
-    @ObservationIgnored private var attempt = 0
-    /// The person wants to be connected (false after an explicit disconnect).
-    @ObservationIgnored private var wantConnected = false
+    @ObservationIgnored private var recovery = Reconnection()
+    @ObservationIgnored private var deadlineTask: Task<Void, Never>?
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var lastFailure = "Lost the core"
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private var receivedPath = false
     @ObservationIgnored private var sceneActive = true
     /// Skip alerts until the first snapshot after a connect has been absorbed.
     @ObservationIgnored private var alertsArmed = false
@@ -92,6 +134,15 @@ final class AppStore {
             toast("Some saved machines could not be read", level: "warning")
         }
         loadMachineState()
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.receivedPath else { self.receivedPath = true; return }
+                guard self.sceneActive, path.status == .satisfied else { return }
+                self.perform(self.recovery.resume(foreground: false, now: .now))
+            }
+        }
+        monitor.start(queue: .main)
         #if DEBUG
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_AUTOCONNECT"] == "1", let m = currentMachine() {
             connect(to: m)
@@ -104,32 +155,25 @@ final class AppStore {
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            markSeenVisible()
+            guard !sceneActive else { return }
             sceneActive = true
             backgroundTask?.cancel(); backgroundTask = nil
-            markSeenVisible()
-            guard wantConnected, let m = currentMachine() else { return }
-            if client == nil || self.phase != .connected {
-                attempt = 0
-                startConnect(m, reconnecting: hello != nil)
-            } else {
-                // The socket may have died while suspended: probe it now rather than waiting for liveness.
-                let gen = generation
-                Task { [weak self] in
-                    do { _ = try await self?.client?.call("server.status", timeout: 4) } catch {
-                        guard let self, gen == self.generation, self.wantConnected else { return }
-                        self.connectionLost(HerdrError(code: -1, kind: "lost", message: "Lost the core", hint: "no answer after resuming"), gen: gen)
-                    }
-                }
-            }
+            perform(recovery.resume(foreground: true, now: .now))
         case .background:
             sceneActive = false
+            reconnectTask?.cancel()
+            deadlineTask?.cancel(); deadlineTask = nil
             saveAttentionNow()
             guard client != nil, backgroundTask == nil else { return }
             // iOS kills sockets in the background: close cleanly after a short grace.
             let bgID = UIApplication.shared.beginBackgroundTask(withName: "herdr.disconnect")
             backgroundTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(8))
-                if !Task.isCancelled, let self, !self.sceneActive { self.dropConnection(phase: .idle) }
+                if !Task.isCancelled, let self, !self.sceneActive, self.client != nil {
+                    self.dropConnection(phase: .idle)
+                    self.recovery.suspend()
+                }
                 UIApplication.shared.endBackgroundTask(bgID)
             }
         case .inactive:
@@ -139,7 +183,14 @@ final class AppStore {
         }
     }
 
+    private func cancelPendingOpen(_ reason: String) {
+        guard pendingOpen != nil else { return }
+        pendingOpen = nil
+        toast("Couldn’t open the agent", body: reason, level: "warning")
+    }
+
     func connect(to machine: MachineConfig) {
+        cancelPendingOpen("A new connection was started.")
         if !machines.contains(where: { $0.id == machine.id }) { machines.append(machine) }
         if activeMachineID != machine.id {
             dropConnection(phase: .idle)
@@ -148,20 +199,22 @@ final class AppStore {
             clearLiveState()
             loadMachineState()
         }
-        wantConnected = true
-        attempt = 0
+        recovery.begin()
+        deadlineTask?.cancel(); deadlineTask = nil
         startConnect(machine, reconnecting: false)
     }
 
     func reconnect() {
         guard let m = currentMachine() else { return }
-        wantConnected = true
-        attempt = 0
+        if unknownHostKey != nil { cancelPendingOpen("The host key wasn’t approved.") }
+        recovery.begin()
+        deadlineTask?.cancel(); deadlineTask = nil
         startConnect(m, reconnecting: hello != nil)
     }
 
     func disconnect() {
-        wantConnected = false
+        cancelPendingOpen("The connection was cancelled.")
+        recovery.disconnect()
         dropConnection(phase: .idle)
     }
 
@@ -174,21 +227,40 @@ final class AppStore {
         let moved = (old.host, old.port, old.user) != (m.host, m.port, m.user)
         // The same address on another box is another terminal.
         if moved { if m.id == activeMachineID { terminalViews = [] } else { defaults.removeObject(forKey: "view." + m.id.uuidString) } }
-        // Changed where/how we connect: reconnect with the new settings.
-        guard m.id == activeMachineID, old != m, wantConnected else { return }
-        if moved {
-            // Possibly another box: nothing from the old session (terminals, seen
-            // state, `hello`, which keeps failed connects retrying) applies to it.
-            dropConnection(phase: .idle)
+        if moved, m.id == activeMachineID {
+            disconnect()
             saveAttentionTask?.cancel(); saveAttentionTask = nil
             defaults.removeObject(forKey: "attention." + m.id.uuidString)
             clearLiveState()
         }
-        connect(to: m)
+    }
+
+    private func makeClient(_ m: MachineConfig) throws -> HerdrClient {
+        let auth: CitadelTransport.Auth
+        if m.usePassword, let password = KeyStore.password(for: m.id) {
+            auth = .password(password)
+        } else {
+            auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey())
+        }
+        let pinned = try HostKeys.pinned(host: m.host, port: m.port)
+        return HerdrClient(transport: CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth, pinned: pinned))
     }
 
     func removeMachine(_ id: UUID) {
         guard let m = machines.first(where: { $0.id == id }) else { return }
+        let shared = m.coreID != nil && machines.contains { $0.id != id && $0.coreID == m.coreID }
+        if !shared && !Self.isDemoMode {
+            let client = Result { try makeClient(m) }
+            Task {
+                do {
+                    let c = try client.get()
+                    defer { c.close() }
+                    try await Push.shared.unregister(m, from: self, using: c)
+                } catch {
+                    toast("Notifications may continue", body: "Could not unregister this phone on \(m.label).", level: "warning")
+                }
+            }
+        }
         if id == activeMachineID {
             disconnect()
             saveAttentionTask?.cancel(); saveAttentionTask = nil
@@ -261,6 +333,7 @@ final class AppStore {
         do {
             try HostKeys.pin(key.line, host: key.host, port: key.port)
         } catch {
+            cancelPendingOpen("The host key couldn’t be saved.")
             phase = .failed("Couldn't save the host key: \(error.localizedDescription)")
             return
         }
@@ -315,6 +388,7 @@ final class AppStore {
 
     /// Attach for the terminal screen. Size policy: mirror the record's size by default.
     func attach(_ address: String, cols: Int?, rows: Int?, observe: Bool) async throws -> TerminalStream {
+        guard phase == .connected else { throw HerdrError.lost }
         let c = try connectedClient()
         let rec = terminals[address]
         var observe = observe
@@ -424,12 +498,69 @@ final class AppStore {
         try await writeDoc { v in try HerdrKit.Layout.renameSpace(v, space: spaceID, to: name) }
     }
 
-    func send(_ address: String, text: String) async throws {
-        #if DEBUG
-        if Self.isDemo { try await demoSend(address, text: text); return }
-        #endif
-        _ = try await connectedClient().call("terminal.send", ["terminal": .string(address), "text": .string(text)], timeout: 15)
+    func input(_ address: String) -> AgentInput {
+        let key = "\(activeMachineID?.uuidString ?? "")/\(address)"
+        if let existing = inputs[key] { return existing }
+        let input = AgentInput()
+        inputs[key] = input
+        return input
     }
+
+    func screen(_ address: String, generation expected: Int) async -> PromptScreen? {
+        guard expected == generation, let text = try? await read(address, lines: 0),
+              expected == generation, !Task.isCancelled else { return nil }
+        let screen = PromptScreen(text: text, record: terminals[address], generation: expected)
+        guard let visible = screen?.question, visible.missing == .beginning else { return screen }
+        guard let history = try? await read(address, lines: 2000), expected == generation, !Task.isCancelled,
+              let expanded = PromptScreen(text: history, record: terminals[address], generation: expected),
+              let question = expanded.question, question.content.hasSuffix(visible.content) else { return nil }
+        if !question.incomplete { return expanded }
+        return PromptScreen(text: text, record: terminals[address], generation: expected)
+    }
+
+    func watchQuestion(_ address: String) async {
+        let input = input(address)
+        while !Task.isCancelled, input === self.input(address), terminals[address]?.statusWord == "blocked" {
+            if !input.sending {
+                let current = await screen(address, generation: generation)
+                if !Task.isCancelled, !input.sending { input.observe(current) }
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    func answer(_ address: String, shown: PromptScreen, key: String, inPicker: Bool = false) {
+        let input = input(address)
+        guard !input.sending else { return }
+        Task {
+            do {
+                try await input.answer(key, shown: shown, inPicker: inPicker) {
+                    await self.screen(address, generation: shown.generation)
+                } send: { key in
+                    guard self.generation == shown.generation else { throw InputFailure.unreadable }
+                    try await self.keys(address, [key])
+                }
+            } catch InputFailure.changed where !inPicker && opensChat(address) && terminals[address]?.statusWord == "blocked" {
+                return
+            } catch { reportInputFailure(error) }
+        }
+    }
+
+    func reportInputFailure(_ error: Error) {
+        toast(error as? InputFailure == .uncertain ? "May have been sent" : "Not sent", body: error.localizedDescription, level: "error")
+    }
+
+    func send(_ address: String, text: String, generation expected: Int) async throws {
+        guard let current = await screen(address, generation: expected) else { throw InputFailure.unreadable }
+        let params = try current.messageParameters(text, terminal: address)
+        do {
+            #if DEBUG
+            if Self.isDemo { try await demoSend(address, text: text); return }
+            #endif
+            _ = try await connectedClient().call("terminal.send", params, timeout: 15)
+        } catch { throw InputFailure.delivery(error) }
+    }
+
     func writeFile(_ path: String, _ data: Data, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         #if DEBUG
         if Self.isDemo { try await demoWriteFile(progress); return }
@@ -470,7 +601,7 @@ final class AppStore {
         toast(title, body: body, level: level, address: nil, duration: nil)
     }
     func toast(_ title: String, body: String?, level: String, address: String?, duration: Double?) {
-        toasts.append(Toast(title: title, body: body, level: level, address: address, duration: duration))
+        toasts.append(Toast(title: title, body: body, level: level, target: address.map { PushTarget(address: $0, coreID: hello?.coreID) }, duration: duration))
         if toasts.count > 8 { toasts.removeFirst(toasts.count - 8) }
     }
 
@@ -511,7 +642,7 @@ final class AppStore {
         machines.first { $0.id == activeMachineID } ?? machines.first
     }
 
-    private func connectedClient() throws -> HerdrClient {
+    func connectedClient() throws -> HerdrClient {
         guard let client, phase == .connected || client.isConnected else {
             throw HerdrError(code: -1, kind: "lost", message: "Not connected", hint: "reconnecting to the machine")
         }
@@ -540,14 +671,16 @@ final class AppStore {
     private func runConnect(_ m: MachineConfig, gen: Int, reconnecting: Bool) async {
         let verb = reconnecting ? "Reconnecting" : "Opening SSH"
         guard step("\(verb) to \(m.host)", 0, gen) else { return }
-        let auth: CitadelTransport.Auth
-        do {
-            if m.usePassword, let pw = KeyStore.password(for: m.id) { auth = .password(pw) } else { auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey()) }
-        } catch {
-            fail(error, gen: gen, retry: false); return
+        let c: HerdrClient
+        do { c = try makeClient(m) } catch {
+            fail(error, gen: gen, localKeyFailure: true); return
         }
-        let transport = CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth)
-        let c = HerdrClient(transport: transport)
+        c.onTimeout = { [weak self] in
+            Task { @MainActor in
+                guard let self, gen == self.generation else { return }
+                self.perform(self.recovery.check())
+            }
+        }
         c.onDisconnect = { [weak self] err in self?.connectionLost(err, gen: gen) }
         client = c
         do {
@@ -566,67 +699,90 @@ final class AppStore {
             guard step("Reading the layout", 3, gen) else { return }
             let d = try await c.docGet(HerdrKit.Layout.docName)
             guard gen == generation else { return }
+            guard c.isConnected else { throw HerdrError.lost }
             applyDoc(d)
 
+            if let i = machines.firstIndex(where: { $0.id == m.id }) {
+                machines[i].coreID = info.coreID.isEmpty ? nil : info.coreID
+            }
             phase = .connected
             refreshSpaceGit()
             connectStep = -1
             hostKeyMismatch = false
             unknownHostKey = nil
-            attempt = 0
+            deadlineTask?.cancel(); deadlineTask = nil
+            perform(recovery.connected())
             Task { [weak self] in await self?.learnHome(gen: gen) }
         } catch {
             guard gen == generation else { return }
             diagnostics = c.stderrText
-            fail(error, gen: gen, retry: Self.isRetryable(error))
+            fail(error, gen: gen)
         }
     }
 
-    private static func isRetryable(_ error: Error) -> Bool {
-        if error is HostKeys.Mismatch || error is HostKeys.Unknown || error is KeyStore.KeyError { return false }
-        if let e = error as? HerdrError, ["auth", "needs_update", "not_installed"].contains(e.kind ?? "") { return false }
-        return true
-    }
-
-    private func fail(_ error: Error, gen: Int, retry: Bool) {
+    private func fail(_ error: Error, gen: Int, localKeyFailure: Bool = false) {
         guard gen == generation else { return }
-        teardownClient()
-        if !retry { reconnectTask?.cancel(); reconnectTask = nil }
         hostKeyMismatch = error is HostKeys.Mismatch
         unknownHostKey = error as? HostKeys.Unknown
-        connectStep = -1
-        phase = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
-        // Only keep trying on our own when there's a session to get back to.
-        if retry, wantConnected, hello != nil { scheduleReconnect() }
+        lastFailure = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        let blocked = localKeyFailure || hostKeyMismatch || unknownHostKey != nil
+        let kind = blocked ? "auth" : (error as? HerdrError)?.kind
+        perform(recovery.failed(known: currentMachine()?.coreID != nil, kind: kind, now: .now))
     }
 
     private func connectionLost(_ error: HerdrError, gen: Int) {
-        // Only a live session is "lost": while connecting, runConnect's catch owns the error
-        // (otherwise a non-retryable failure would be replaced by an endless "Reconnecting").
         guard gen == generation, phase == .connected else { return }
-        teardownClient()
-        alertsArmed = false
-        guard wantConnected else { phase = .idle; return }
-        connectStep = 0
-        phase = .connecting("Reconnecting")
-        if sceneActive { scheduleReconnect(immediate: attempt == 0) }
+        fail(error, gen: gen)
     }
 
-    private func scheduleReconnect(immediate: Bool = false) {
-        guard wantConnected, sceneActive, let m = currentMachine() else { return }
-        reconnectTask?.cancel()
-        let delay = immediate ? 0.3 : min(15, pow(2, Double(min(attempt, 4))))   // 1, 2, 4, 8, 15 s
-        attempt += 1
-        reconnectTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self, self.wantConnected, self.sceneActive else { return }
-            self.startConnect(m, reconnecting: true)
+    func checkConnection() async {
+        perform(recovery.check())
+        await probeTask?.value
+    }
+
+    private func perform(_ action: Reconnection.Action) {
+        switch action {
+        case .none: break
+        case .fail:
+            if unknownHostKey == nil { cancelPendingOpen("We couldn't connect to the machine that sent this notification.") }
+            dropConnection(phase: .failed(lastFailure))
+        case .probe:
+            guard let client else { return }
+            let gen = generation
+            probeTask = Task { [weak self] in
+                let alive = await client.probe()
+                guard let self, gen == self.generation else { return }
+                self.probeTask = nil
+                if !alive { self.lastFailure = "Lost the core" }
+                self.perform(self.recovery.checked(alive: alive, now: .now))
+            }
+        case .connect:
+            guard let m = currentMachine() else { return }
+            startConnect(m, reconnecting: true)
+        case .wait(let delay):
+            dropConnection(phase: .connecting("Reconnecting"))
+            connectStep = 0
+            guard sceneActive else { return }
+            reconnectTask = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.sceneActive else { return }
+                self.perform(self.recovery.retry(now: .now))
+            }
+        }
+        if sceneActive, let deadline = recovery.deadline {
+            deadlineTask?.cancel()
+            deadlineTask = Task { [weak self] in
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                guard !Task.isCancelled, let self else { return }
+                self.perform(self.recovery.expire())
+            }
         }
     }
 
     /// Closes the connection quietly (no reconnect from its callbacks).
     private func dropConnection(phase newPhase: ConnectionPhase) {
         generation += 1
+        deadlineTask?.cancel(); deadlineTask = nil
         connectTask?.cancel(); connectTask = nil
         reconnectTask?.cancel(); reconnectTask = nil
         teardownClient()
@@ -636,6 +792,7 @@ final class AppStore {
     }
 
     private func teardownClient() {
+        probeTask?.cancel(); probeTask = nil
         spaceGitTask?.cancel()
         spaceGitTask = nil
         gitPlaces = nil
@@ -647,6 +804,7 @@ final class AppStore {
     }
 
     private func clearLiveState() {
+        visibleTarget = nil
         terminals = [:]; doc = LayoutDoc(value: .null, version: 0); tree = SpaceTree([]); hello = nil
         attentionState = AttentionTracker()
     }

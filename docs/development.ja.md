@@ -51,6 +51,7 @@ herdrIOS.onExec((cmd, args, on) => ({ cmd, args }))
 Packages/HerdrKit     protocol and model (SwiftPM, platform-independent, unit-tested)
   HerdrClient         framing, JSON-RPC, terminal streams with credit, events
   Layout / Names      the herdr-app layout doc: parse and edit, keeping unknown fields
+  HerdrTheme          アプリ，端末，modの共通パレット
   herdr-probe         macOS CLI that speaks the protocol over `ssh <host>`
 App/Sources
   Net                 Citadel SSH transport, Keychain key store, host-key pinning
@@ -75,7 +76,10 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 - **Chat を開くとき**は terminal に attach しない．そのため，デスクトップ側のサイズは何も変わらない．
 
 - **notifier:** `herdr-notify` は短い Python スクリプトであり，サービスとして動く（macOS では launchd の agent `dev.herdr.notify`，Linux では systemd の user サービス，どちらも無い環境では nohup で起動する）．`hc events` を追い，agent がブロックされるかターンを終えると，user の APNs 鍵を使って HTTP/2で Apple へ push する．止まっている herdr-core を起動することはなく，core が動き出すまで待つ．notifier 自身が止まっても自動では起動し直さない．止まっている間は Settings → Notifications に not running と表示され，Set up で起動し直せる．
-- **iPhone の宛先:** アプリは，開いている接続を通して自身の push token をマシンの `~/.config/herdr-ios/devices/` に渡す．
+- **通知のタップ**では，`herdr.core`のcore IDと`herdr.t`の端末番号を使う．保存済みのIDに一致するものがなく，IDが未取得のマシンが1台だけなら，そのマシンに接続する．複数ある場合は各マシンに一度ずつ接続するよう案内する．エージェントを開く前にcore IDを再照合する．再接続の試行中と初回のホスト鍵の承認待ちには，通知のタップを保留する．接続の失敗が確定すると，警告を表示して保留中のタップを破棄する．別のcoreでは同じ端末番号が別の端末を指すことがあるため，core IDが変わると表示中のページを閉じる．SSHのホスト，ポート，ユーザーのいずれかを変更すると，保存済みのIDを消去する．IDを含まない通知で端末を開くのは，保存済みのマシンが1台のときに限る．
+- **iPhoneの登録先**は`~/.config/herdr-ios/devices/`である．通知が許可されていれば，接続時に登録ファイルがない場合や内容が異なる場合に書き直す．マシンを削除すると，アプリは接続設定と認証情報をiPhoneから直ちに削除する．同じcoreの最後の接続設定であれば，削除前にクライアントを作成し，バックグラウンドでこのiPhoneの登録解除を試みる．クライアントは作成時に読み込んだホスト鍵を削除後も保持する．解除に失敗すると通知が届き続けることがある．
+- **Settings → Notifications**に**Check failed**と表示された場合，アプリは通知プログラムの状態を取得できていない．**Retry notifier check**をタップすると，再インストールせずに状態を再確認できる．
+- **通知プログラムの更新**は，インストール済みのスクリプトの`NOTIFIER_VERSION`が古いか未定義のときに**Settings → Notifications**に表示される．**Update notifier**をタップすると，既存のAPNs設定を維持したままスクリプトを置き換え，`install-service.sh`を実行する．
 - **Macからの導入:** アプリで`.p8`を選ぶ代わりに，`scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>`を実行してもよい．鍵はマシンの`~/.config/herdr-ios`に置かれ，自分だけが読める．
 - **通知する内容:** マシンの`~/.config/herdr-ios/notify.json`で決める．既定は`{"on": ["blocked", "done"]}`である．素のshellは通知しない．sub-agentは`"subagents": true`のときだけ通知する．
 

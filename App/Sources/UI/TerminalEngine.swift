@@ -221,19 +221,30 @@ final class TerminalController: NSObject, TerminalViewDelegate {
             return
         }
 
+        let generation = store.generation
         attachTask = Task { [weak self] in
             do {
                 let s = try await store.attach(self?.address ?? "", cols: cols, rows: rows, observe: false)
                 guard let self, !Task.isCancelled, self.active else { s.detach(); return }
+                guard generation == store.generation else { s.detach(); throw HerdrError.lost }
                 self.wire(s)
             } catch {
                 guard let self, !Task.isCancelled else { return }
+                let kind = (error as? HerdrError)?.kind
+                if kind == "timeout", generation == store.generation {
+                    await store.checkConnection()
+                    guard !Task.isCancelled else { return }
+                }
                 self.attachTask = nil
+                if generation != store.generation {
+                    self.phase = .lost
+                    if store.phase == .connected { self.start() }
+                    return
+                }
                 // The client fails pending calls before its disconnect callback
                 // updates store.phase, so trust the error's kind too.
-                let kind = (error as? HerdrError)?.kind
                 if store.phase != .connected || kind == "lost" || kind == "closed" { self.phase = .lost }
-                else if (error as? HerdrError)?.kind == "unavailable" {
+                else if kind == "unavailable" {
                     // Lost keep:true program: the core restarts it; reattach after `restarted`.
                     self.phase = .restarting
                 } else { self.phase = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)") }
@@ -600,6 +611,7 @@ final class TerminalViewport: UIScrollView, UIScrollViewDelegate {
         term.nativeForegroundColor = ui("terminal_foreground")
         term.nativeBackgroundColor = ui("background")
         term.caretColor = ui("cursor")
+        term.selectedTextForegroundColor = ui("terminal_foreground")
         term.selectedTextBackgroundColor = ui("selection")
         term.keyboardAppearance = dark ? .dark : .light
         backgroundColor = ui("background")

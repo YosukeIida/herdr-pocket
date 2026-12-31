@@ -28,7 +28,8 @@ struct SettingsView: View {
                         .onTapGesture { editing = m }
                         .swipeActions {
                             Button("Remove", role: .destructive) { store.removeMachine(m.id) }
-                                .tint(.red)
+                                .foregroundStyle(HC.accentFg)
+                                .tint(HC.blocked)
                             if m.id != store.activeMachine?.id || store.phase != .connected {
                                 Button("Connect") { store.connect(to: m) }
                             }
@@ -38,7 +39,7 @@ struct SettingsView: View {
                         Label("Add machine", systemImage: "plus")
                     }
                     if store.phase == .connected {
-                        Button("Disconnect", role: .destructive) { store.disconnect() }
+                        Button("Disconnect", role: .destructive) { store.disconnect() }.foregroundStyle(HC.blocked)
                     } else if store.activeMachine != nil {
                         Button("Reconnect") { store.reconnect() }
                     }
@@ -48,7 +49,7 @@ struct SettingsView: View {
                             Text(fp).font(HF.mono(14)).foregroundStyle(HC.muted).textSelection(.enabled)
                         }
                         .frame(minHeight: 48)
-                        Button("Forget host key", role: .destructive) { confirmForget = m }
+                        Button("Forget host key", role: .destructive) { confirmForget = m }.foregroundStyle(HC.blocked)
                     }
                 }
                 .confirmationDialog("Forget the host key?", isPresented: Binding(get: { confirmForget != nil }, set: { if !$0 { confirmForget = nil } }),
@@ -87,22 +88,24 @@ struct SettingsView: View {
                 ModSettingsView()
 
                 SheetSection(title: "About") {
-                    LabeledContent("Herdr Pocket", value: appVersion)
+                    LabeledContent("Herdr Pocket") { Text(appVersion).foregroundStyle(HC.muted) }
                     if let h = store.hello {
-                        LabeledContent("Core", value: h.coreName)
-                        LabeledContent("herdr-core", value: h.version)
-                        LabeledContent("Core id", value: String(h.coreID.prefix(12)))
+                        LabeledContent("Core") { Text(h.coreName).foregroundStyle(HC.muted) }
+                        LabeledContent("herdr-core") { Text(h.version).foregroundStyle(HC.muted) }
+                        LabeledContent("Core id") { Text(String(h.coreID.prefix(12))).foregroundStyle(HC.muted) }
                     } else {
-                        LabeledContent("Core", value: "Not connected")
+                        LabeledContent("Core") { Text("Not connected").foregroundStyle(HC.muted) }
                     }
                     NavigationLink("Licenses") { LicensesView() }
                 }
             }
             .sheetForm()
+            .overlay(alignment: .top) { ToastOverlay() }
             .sheet(item: $editing) { m in
                 SheetFrame(title: m.host.isEmpty ? "Add machine" : m.label, close: SheetClose(label: "Cancel")) {
                     ScrollView { MachineForm(machine: m).padding(16) }
                 }
+                .overlay(alignment: .top) { ToastOverlay() }
             }
         }
     }

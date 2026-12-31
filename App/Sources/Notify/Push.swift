@@ -13,8 +13,9 @@ final class Push {
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private(set) var token: String?
-    /// Machine id -> token last handed to that box.
-    private var uploaded: [String: String] = UserDefaults.standard.dictionary(forKey: "push.uploaded") as? [String: String] ?? [:]
+    @ObservationIgnored private var registrations: [String: Task<Bool, Never>] = [:]
+    private var registeredMachine: UUID?
+    private var registeredToken: String?
 
     /// One stable id per install names this phone's file on the box.
     let deviceID: String = {
@@ -74,32 +75,82 @@ final class Push {
     }
 
     /// Writes this phone's token to the box (~/.config/herdr-ios/devices/<id>.json).
-    func upload(to store: AppStore, force: Bool = false) async {
-        guard let token, store.phase == .connected, let machine = store.activeMachine else { return }
-        let key = machine.id.uuidString
-        if !force && uploaded[key] == token { return }
-        let body: [String: Any] = ["token": token, "env": environment, "name": UIDevice.current.name,
-                                   "bundle": Bundle.main.bundleIdentifier ?? "", "updated": Int(Date().timeIntervalSince1970)]
-        guard let json = try? JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted, .sortedKeys]) else { return }
-        do {
-            let r = try await store.exec(argv: ["sh", "-c", #"mkdir -p "$HOME/.config/herdr-ios/devices" && cat > "$HOME/.config/herdr-ios/devices/$1.json""#, "sh", deviceID],
-                                         cwd: nil, on: nil, timeout: 15, input: json)
-            if r.code == 0 {
-                uploaded[key] = token
-                UserDefaults.standard.set(uploaded, forKey: "push.uploaded")
-            }
-        } catch {}
+    func upload(to store: AppStore) async {
+        guard !AppStore.isDemoMode, let id = store.activeMachineID else { return }
+        await refreshAuthorization()
+        guard let core = store.hello?.coreID else { return }
+        while let pending = registrations[core] { _ = await pending.value }
+        guard [.authorized, .provisional, .ephemeral].contains(authorization),
+              let token, store.phase == .connected, let machine = store.activeMachine,
+              machine.id == id, store.hello?.coreID == core,
+              let client = try? store.connectedClient() else { return }
+        let body = ["token": token, "env": environment, "name": UIDevice.current.name,
+                    "bundle": Bundle.main.bundleIdentifier ?? ""]
+        guard let json = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return }
+        let script = #"""
+        set -eu
+        umask 077
+        d="$HOME/.config/herdr-ios/devices"
+        mkdir -p "$d"
+        file="$d/$1.json"
+        tmp=
+        trap 'rm -f "$tmp"' EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        tmp=$(mktemp "$d/.registration.XXXXXX")
+        IFS= read -r registration || test -n "$registration"
+        printf '%s' "$registration" > "$tmp"
+        cmp -s "$tmp" "$file" || mv -f "$tmp" "$file"
+        """#
+        let result = await updateRegistration(core, client: client, script: script, input: json)
+        guard store.activeMachine == machine else { return }
+        registeredMachine = result ? id : nil
+        registeredToken = token
+    }
+
+    func unregister(_ machine: MachineConfig, from store: AppStore, using client: HerdrClient) async throws {
+        let core = try await client.connect().coreID
+        guard machine.coreID == nil || core == machine.coreID else { throw HerdrError.lost }
+        while let pending = registrations[core] { _ = await pending.value }
+        if store.machines.contains(where: {
+            (!core.isEmpty && $0.coreID == core) ||
+            ($0.host, $0.port, $0.user) == (machine.host, machine.port, machine.user)
+        }) { return }
+        let script = #"rm -f "$HOME/.config/herdr-ios/devices/$1.json""#
+        guard await updateRegistration(core, client: client, script: script, input: nil) else {
+            throw HerdrError(message: "Could not remove registration")
+        }
+    }
+
+    private func updateRegistration(_ core: String, client: HerdrClient, script: String, input: Data?) async -> Bool {
+        let task = Task {
+            defer { registrations[core] = nil }
+            let result = try? await client.exec(argv: ["sh", "-c", script, "sh", deviceID],
+                                                timeout: input == nil ? 8 : 15, input: input)
+            return result?.code == 0
+        }
+        registrations[core] = task
+        return await task.value
     }
 
     func registered(on machine: MachineConfig?) -> Bool {
-        guard let machine, let token else { return false }
-        return uploaded[machine.id.uuidString] == token
+        registeredMachine != nil && registeredMachine == machine?.id && token == registeredToken
     }
 }
 
 /// Registers for pushes and routes taps to the agent they're about.
 final class HerdrAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    @MainActor static weak var store: AppStore?
+    @MainActor private static weak var store: AppStore?
+    @MainActor private static var launchTarget: PushTarget?
+
+    @MainActor static func attach(_ store: AppStore) {
+        self.store = store
+        if let target = launchTarget {
+            launchTarget = nil
+            store.receive(target)
+        }
+    }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
@@ -117,14 +168,22 @@ final class HerdrAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         print("push registration failed: \(error)")
     }
 
-    /// In the app, the store's own toasts already say it: no system banner.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        []
+        let sender = PushTarget(userInfo: notification.request.content.userInfo)?.coreID
+        return await MainActor.run {
+            let store = Self.store
+            let connected = store?.phase == .connected ? store?.hello?.coreID : nil
+            return PushTarget.shouldShowBanner(senderCoreID: sender, connectedCoreID: connected,
+                                               savedMachineCount: store?.machines.count ?? 0) ? [.banner] : []
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        guard let t = (info["herdr"] as? [String: Any])?["t"] as? String else { return }
-        await MainActor.run { Self.store?.pendingOpen = t }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let target = PushTarget(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run {
+            if let store = Self.store { store.receive(target) }
+            else { Self.launchTarget = target }
+        }
     }
 }

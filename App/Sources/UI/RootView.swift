@@ -5,6 +5,8 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @AppStorage("appearance") private var appearance = "system"
 
+    @State private var editing: MachineConfig?
+
     private enum Stage: Equatable { case onboarding, connecting, failed, main }
 
     /// Once we have a live picture of the box, keep showing it through
@@ -29,11 +31,17 @@ struct RootView: View {
             switch stage {
             case .onboarding: OnboardingView()
             case .connecting: ConnectingView()
-            case .failed: FailureView()
-            case .main: MainView()
+            case .failed: FailureView(editing: $editing)
+            case .main: MainView().id(store.hello?.coreID)
             }
         }
         .animation(.smooth(duration: 0.3), value: stage)
+        .sheet(item: $editing) { machine in
+            SheetFrame(title: "Machine", close: SheetClose(label: "Cancel")) {
+                ScrollView { MachineForm(machine: machine).padding(16) }
+            }
+            .presentationDetents([.large])
+        }
         .overlay(alignment: .top) { ToastOverlay() }
         .sensoryFeedback(trigger: store.attentionState.blockedRootCount(in: store.terminals)) { old, new in
             new > old ? .warning : nil
@@ -42,8 +50,9 @@ struct RootView: View {
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .task {
             #if DEBUG
-            if AppStore.isDemo { store.loadDemo(); return }
+            if AppStore.isDemo { store.loadDemo() }
             #endif
+            HerdrAppDelegate.attach(store)
             if store.phase == .idle, let m = store.activeMachine { store.connect(to: m) }
         }
     }
@@ -59,19 +68,20 @@ struct ToastOverlay: View {
             VStack(spacing: 8) {
                 ForEach(store.toasts.suffix(3)) { toast in
                     ToastCapsule(toast: toast)
-                        .contentShape(.capsule)
+                        .contentShape(.rect(cornerRadius: 22))
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task {
                             try? await Task.sleep(for: .seconds(toast.duration ?? (toast.level == "error" ? 6 : 3.5)))
+                            guard !Task.isCancelled else { return }
                             withAnimation(.smooth) { store.toasts.removeAll { $0.id == toast.id } }
                         }
                         .onTapGesture {
                             withAnimation(.smooth) { store.toasts.removeAll { $0.id == toast.id } }
                             // An agent alert opens that agent.
-                            if let a = toast.address { store.pendingOpen = a }
+                            if let target = toast.target { store.receive(target) }
                         }
-                        .accessibilityAddTraits(toast.address != nil ? .isButton : [])
-                        .accessibilityHint(toast.address != nil ? "Opens the agent" : "")
+                        .accessibilityAddTraits(toast.target != nil ? .isButton : [])
+                        .accessibilityHint(toast.target != nil ? "Opens the agent" : "")
                 }
             }
         }
@@ -88,9 +98,9 @@ private struct ToastCapsule: View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(tint).font(.system(size: 15, weight: .semibold))
             VStack(alignment: .leading, spacing: 1) {
-                Text(toast.title).font(HF.ui(14.5, .semibold)).foregroundStyle(HC.fg).lineLimit(1)
+                Text(toast.title).font(HF.ui(14.5, .semibold)).foregroundStyle(HC.fg).lineLimit(toast.level == "warning" ? nil : 1)
                 if let body = toast.body, !body.isEmpty {
-                    Text(body).font(HF.ui(12.5)).foregroundStyle(HC.muted).lineLimit(2)
+                    Text(body).font(HF.ui(12.5)).foregroundStyle(HC.muted).lineLimit(toast.level == "warning" ? nil : 2)
                 }
             }
             Spacer(minLength: 0)
@@ -98,7 +108,7 @@ private struct ToastCapsule: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .frame(maxWidth: 440)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 

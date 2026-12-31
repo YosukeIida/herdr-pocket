@@ -274,6 +274,119 @@ final class ChatDemoTests: XCTestCase {
         dismiss(app)
     }
 
+    func testChangedQuestionAndQuickReplies() {
+        let app = launchChat("t15", draft: "Check this", ["HERDR_DEBUG_CHANGE_QUESTION": "1"])
+        let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run lint'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Read full question"].exists)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'No, and tell Claude'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Question changed. Not sent."].waitForExistence(timeout: 5))
+        XCTAssertFalse(first.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'npm run test -- --runInBand'")).firstMatch.exists)
+        XCTAssertEqual(composerValue(app), "Check this")
+        XCTAssertTrue(app.buttons["Read full question"].waitForExistence(timeout: 3))
+        screen("ChangedQuestion")
+        app.buttons["Read full question"].tap()
+        XCTAssertTrue(app.navigationBars["Full question"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Bash command' AND label CONTAINS 'npm run test'")).firstMatch.exists)
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Show terminal"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let no = app.buttons["quick-3"]
+        XCTAssertTrue(no.waitForExistence(timeout: 10))
+        XCTAssertTrue(no.label.contains("No, and tell Claude"))
+        XCTAssertEqual(app.buttons["quick-1"].label, "1. Yes")
+        screen("QuickReplies")
+        app.buttons["quick-1"].tap()
+        XCTAssertTrue(no.waitForNonExistence(timeout: 5))
+    }
+
+    func testBlockedTextFieldKeepsDraft() {
+        let app = launchChat("t15", draft: "medium", ["HERDR_DEBUG_QUESTION": """
+        Ask · Size
+
+        Which size?
+          1. Small
+          2. Large
+        ❯ 3. Type something else
+
+        ↑/↓ to navigate · enter to submit · ctrl+g to edit in nano · esc to cancel
+        """])
+        XCTAssertTrue(app.staticTexts["Which size?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Open Terminal to answer this question."].exists)
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Not sent"].waitForExistence(timeout: 5))
+        XCTAssertEqual(composerValue(app), "medium")
+    }
+
+    func testClippedPlanShowsVisibleSteps() {
+        let app = launchChat("t15", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        Ready to code?
+        Here is Claude's plan:
+        ╌╌╌╌╌╌╌╌
+        1. Check alpha.txt
+        2. Update beta.txt
+        ↓
+        ────────
+        Would you like to proceed?
+        ❯ 1. Yes, manually approve edits
+          2. Tell Claude what to change
+        """])
+        XCTAssertTrue(app.buttons["Read visible lines"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1. Check alpha.txt'")).firstMatch.isHittable)
+        app.buttons["Read visible lines"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Update beta.txt' AND label CONTAINS 'Would you like to proceed?'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testOffscreenQuestionAndQuickReplies() {
+        let app = launchChat("t15", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        touch row-150.tmp
+        ╌╌╌╌╌╌╌╌
+
+        Do you want to proceed?
+        ❯ 1. Yes
+          2. No
+        ↑ 45 more lines
+        tab to amend · esc to cancel
+        """])
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Part of this prompt is off screen'"))
+        XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Read visible lines"].exists)
+        app.buttons["Show terminal"].tap()
+        XCTAssertTrue(app.buttons["quick-1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.allElementsBoundByIndex.contains(where: \.isHittable))
+    }
+
+    func testAccessibleQuestionOptions() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HERDR_DEMO"] = "1"
+        app.launchEnvironment["HERDR_DEBUG_OPEN"] = "t15"
+        app.launchEnvironment["HERDR_DEBUG_QUESTION"] = """
+        Bash command
+        Create alpha.txt and list the directory
+
+        ╌╌╌╌╌╌╌╌
+         touch alpha.txt && rtk ls -la
+        ╌╌╌╌╌╌╌╌
+
+        Do you want to proceed?
+        ❯ 1. Yes
+          2. Yes, and always allow access to /tmp/project from this project
+          3. Yes, and switch to auto mode · auto mode handles these prompts for you
+          4. No
+        """
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let option = app.buttons.matching(NSPredicate(format: "label CONTAINS 'switch to auto mode'")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["touch alpha.txt && rtk ls -la"].isHittable)
+        shot(app, "Largest")
+        XCTAssertGreaterThan(option.frame.height, 200)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.77))
+        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        XCTAssertTrue(option.isHittable)
+        shot(app, "Scrolled")
+    }
+
     func testMockBlocked() throws {
         let app = launchChat("t15")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "no composer")
@@ -811,6 +924,19 @@ final class ChatDemoTests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.buttons["mode-\(title)"].waitForExistence(timeout: 5), "no \(title) row")
         XCTAssertTrue(app.buttons["mode-\(title)"].isSelected, "\(title) not checked")
+    }
+
+    func testModeChangeStopsAtPlanApproval() {
+        let app = launchChat("t18", draft: nil, ["HERDR_DEBUG_QUESTION": """
+        Would you like to proceed?
+        ❯ 1. Yes, and use auto mode
+          2. Yes, manually approve edits
+          3. Tell Claude what to change
+             shift+tab to approve with this feedback
+        """])
+        openModes(app, showing: "Accept edits")
+        app.buttons["mode-Manual"].tap()
+        XCTAssertTrue(app.staticTexts["Mode not switched"].waitForExistence(timeout: 10))
     }
 
     func testPickMode() throws {

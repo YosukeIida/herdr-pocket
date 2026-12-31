@@ -1,0 +1,118 @@
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: May I run all 150 touch commands from long.txt as one shell invocation outside the read-only sandbox?
+
+  $ touch row-1.tmp
+  touch row-2.tmp
+  touch row-3.tmp
+  touch row-4.tmp
+  touch row-5.tmp
+  touch row-6.tmp
+  touch row-7.tmp
+  touch row-8.tmp
+  touch row-9.tmp
+  touch row-10.tmp
+  touch row-11.tmp
+  touch row-12.tmp
+  touch row-13.tmp
+  touch row-14.tmp
+  touch row-15.tmp
+  touch row-16.tmp
+  touch row-17.tmp
+  touch row-18.tmp
+  touch row-19.tmp
+  touch row-20.tmp
+  touch row-21.tmp
+  touch row-22.tmp
+  touch row-23.tmp
+  touch row-24.tmp
+  touch row-25.tmp
+  touch row-26.tmp
+  touch row-27.tmp
+  touch row-28.tmp
+  touch row-29.tmp
+  touch row-30.tmp
+  touch row-31.tmp
+  touch row-32.tmp
+  touch row-33.tmp
+  touch row-34.tmp
+  touch row-35.tmp
+  touch row-36.tmp
+  touch row-37.tmp
+  touch row-38.tmp
+  touch row-39.tmp
+  touch row-40.tmp
+  touch row-41.tmp
+  touch row-42.tmp
+  touch row-43.tmp
+  touch row-44.tmp
+  touch row-45.tmp
+  touch row-46.tmp
+  touch row-47.tmp
+  touch row-48.tmp
+  touch row-49.tmp
+  touch row-50.tmp
+  touch row-51.tmp
+  touch row-52.tmp
+  touch row-53.tmp
+  touch row-54.tmp
+  touch row-55.tmp
+  touch row-56.tmp
+  touch row-57.tmp
+  touch row-58.tmp
+  touch row-59.tmp
+  touch row-60.tmp
+  touch row-61.tmp
+  touch row-62.tmp
+  touch row-63.tmp
+  touch row-64.tmp
+  touch row-65.tmp
+  touch row-66.tmp
+  touch row-67.tmp
+  touch row-68.tmp
+  touch row-69.tmp
+  touch row-70.tmp
+  touch row-71.tmp
+  touch row-72.tmp
+  touch row-73.tmp
+  touch row-74.tmp
+  touch row-75.tmp
+  touch row-76.tmp
+  touch row-77.tmp
+  touch row-78.tmp
+  touch row-79.tmp
+  touch row-80.tmp
+  touch row-81.tmp
+  touch row-82.tmp
+  touch row-83.tmp
+  touch row-84.tmp
+  touch row-85.tmp
+  touch row-86.tmp
+  touch row-87.tmp
+  touch row-88.tmp
+  touch row-89.tmp
+  touch row-90.tmp
+  touch row-91.tmp
+  touch row-92.tmp
+  touch row-93.tmp
+  touch row-94.tmp
+  touch row-95.tmp
+  touch row-96.tmp
+  touch row-97.tmp
+  touch row-98.tmp
+  touch row-99.tmp
+  touch row-100.tmp
+  touch row-101.tmp
+  touch row-102.tmp
+  touch row-103.tmp
+  touch row-104.tmp
+  touch row-105.tmp
+  touch row-106.tmp
+  touch row-107.tmp
+  [… 156 lines] ⌃a view all
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch row-1.tmp` (p)
+  3. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel

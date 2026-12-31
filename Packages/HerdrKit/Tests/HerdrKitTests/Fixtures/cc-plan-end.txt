@@ -1,0 +1,30 @@
+  Writing 40-step plan… · 13s
+  ⎿  Updated plan
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   24. Step 24: count to 24 in the left column                                                     ↑
+   25. Step 25: count to 25 in the left column
+   26. Step 26: count to 26 in the left column
+   27. Step 27: count to 27 in the left column
+   28. Step 28: count to 28 in the left column
+   29. Step 29: count to 29 in the left column
+   30. Step 30: count to 30 in the left column
+   31. Step 31: count to 31 in the left column
+   32. Step 32: count to 32 in the left column
+   33. Step 33: count to 33 in the left column
+   34. Step 34: count to 34 in the left column
+   35. Step 35: count to 35 in the left column
+   36. Step 36: count to 36 in the left column
+   37. Step 37: count to 37 in the left column
+   38. Step 38: count to 38 in the left column
+   39. Step 39: count to 39 in the left column
+   40. Step 40: count to 40 in the left column
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ↓
+  ────────────────────────────────────────────────────────────────────────────────────────────────
+   Would you like to proceed?
+
+   ❯ 1. Yes, and use auto mode
+     2. Yes, manually approve edits
+     3. Tell Claude what to change
+        shift+tab to approve with this feedback
+
+   ctrl+g to edit · ~/.claude/plans/example.md · esc to cancel

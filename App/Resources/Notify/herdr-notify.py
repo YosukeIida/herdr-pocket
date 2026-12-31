@@ -20,6 +20,7 @@ Usage: herdr-notify.py            run (as the service install-service.sh sets up
 """
 import base64, glob, hashlib, json, math, os, re, subprocess, sys, tempfile, threading, time
 
+NOTIFIER_VERSION = 1
 HOME = os.path.expanduser("~")
 DIR = os.path.join(HOME, ".config", "herdr-ios")
 HC = next((p for p in [os.path.join(HOME, ".local/bin/hc"), "/usr/local/bin/hc", "/usr/bin/hc"] if os.path.exists(p)), "hc")
