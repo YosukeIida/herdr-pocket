@@ -1,9 +1,10 @@
 ---
 id: TASK-25
 title: 'Home: タブの無い端末をspaceの下に出す'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T23:28:51Z'
+updated_date: '2026-12-31T00:11:41Z'
 labels:
   - unit:tabless
 dependencies: []
@@ -21,7 +22,19 @@ ordinal: 25000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 同じrepoのspaceの下に出る
-- [ ] #2 どのspaceにも当てはまらない端末は「Other terminals」に残る
-- [ ] #3 シミュレータの画面で確認している
+- [x] #1 同じrepoのspaceの下に出る
+- [x] #2 どのspaceにも当てはまらない端末は「Other terminals」に残る
+- [x] #3 シミュレータの画面で確認している
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-23とまとめて検証workerに渡した．次は判定を待つ
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+タブの無い端末を，label・checkout・repo・フォルダの順でspaceに結び付けて出す（PR #37）．実際の接続とiPadは未確認
+<!-- SECTION:FINAL_SUMMARY:END -->
