@@ -3,17 +3,6 @@ import UIKit
 import CryptoKit
 import HerdrKit
 
-/// Where to connect. Persisted in UserDefaults (the key lives in the Keychain).
-struct MachineConfig: Codable, Hashable, Identifiable {
-    var id: UUID = UUID()
-    var label: String = ""
-    var host: String = ""
-    var port: Int = 22
-    var user: String = ""
-    /// Optional password; nil = use the app's Ed25519 key.
-    var usePassword: Bool = false
-}
-
 enum ConnectionPhase: Equatable {
     case idle
     case connecting(String)            // human step: "Opening SSH", "Saying hello"...
@@ -25,8 +14,12 @@ enum ConnectionPhase: Equatable {
 @Observable
 final class AppStore {
     // MARK: Connection
-    var machines: [MachineConfig] = [] { didSet { persistMachines() } }
-    var activeMachineID: UUID? { didSet { persistMachines() } }
+    var machines: [MachineConfig] {
+        didSet { MachineConfig.save(machines, to: defaults) }
+    }
+    var activeMachineID: UUID? {
+        didSet { defaults.set(activeMachineID?.uuidString, forKey: "activeMachine") }
+    }
     var phase: ConnectionPhase = .idle
     var hello: HelloInfo?
     /// Last stderr from the remote, for the failure screen.
@@ -92,7 +85,13 @@ final class AppStore {
     private var ultracodeAgents = UserDefaults.standard.stringArray(forKey: "ultracodeAgents") ?? []
 
     init() {
-        loadMachines()
+        let saved = MachineConfig.load(from: defaults)
+        machines = saved.machines
+        let active = defaults.string(forKey: "activeMachine").flatMap(UUID.init(uuidString:))
+        activeMachineID = saved.machines.first { $0.id == active }?.id ?? saved.machines.first?.id
+        if saved.hadErrors {
+            toast("Some saved machines could not be read", level: "warning")
+        }
         loadMachineState()
         #if DEBUG
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_AUTOCONNECT"] == "1", let m = currentMachine() {
@@ -936,22 +935,6 @@ final class AppStore {
     }
 
     // MARK: Persistence
-
-    private func persistMachines() {
-        if let d = try? JSONEncoder().encode(machines) { defaults.set(d, forKey: "machines") }
-        defaults.set(activeMachineID?.uuidString, forKey: "activeMachine")
-    }
-
-    private func loadMachines() {
-        if let d = defaults.data(forKey: "machines"), let ms = try? JSONDecoder().decode([MachineConfig].self, from: d) {
-            machines = ms
-        } else {
-            machines = []    // first launch: onboarding asks for a machine
-        }
-        activeMachineID = defaults.string(forKey: "activeMachine").flatMap(UUID.init(uuidString:)).flatMap { id in
-            machines.contains { $0.id == id } ? id : nil
-        } ?? machines.first?.id
-    }
 
     private struct ViewState: Codable {
         var space: String?

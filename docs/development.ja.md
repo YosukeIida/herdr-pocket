@@ -17,6 +17,10 @@ xcodebuild build -project Herdr.xcodeproj -scheme Herdr -destination "platform=i
 
 `scripts/testflight.sh`は，Releaseビルドをarchiveし，App Store Connectにアップロードする．iPhoneへの導入と更新はTestFlightが行う．有料のApple Developerアカウントと，自分のbundle idのアプリをApp Store Connectに登録しておく必要がある．バージョンは`project.yml`の`MARKETING_VERSION`，build番号はHEADのcommit数なので，先にcommitする．アップロードのたびに`v<version>+<build>`のtagを付ける．TestFlightのビルドは90日で期限が切れる．
 
+exportの前に，スクリプトは同梱のmodを含め，archive内の`.app`の全ファイルを検査する．ホームディレクトリのパスやビルドしたMacのアカウント名を検出した場合，またはファイルやディレクトリを読み取れない場合は，アップロードを中止する．署名の証明書と`TeamName`にはApple Developerの登録名が入り，Macのアカウント名を含むことがあるため，アプリ本体の実行ファイルと`.app`直下の`embedded.mobileprovision`に限り，内容はパスだけを検査する．検出時はファイル名と一致件数だけを表示する．
+
+archive時に`-fmacro-prefix-map`でCとC++の`__FILE__`からホームディレクトリのパスを除く．`-ffile-prefix-map`を使うと，デバッグ情報のパスも変わり，`dsymutil`がプリコンパイル済みモジュールを参照できなくなる．
+
 署名とアップロードには，Xcodeにサインインしたアカウントではなく，App Store ConnectのAPIキーを使う．App Store Connectで「Users and Access → Integrations → App Store Connect API → Team Keys」を開き，Admin権限のキーを作成して`.p8`をダウンロードする（ダウンロードは1回だけできる）．キーはrepoの外に，自分だけが読める権限で置き，その場所を`~/.config/herdr-pocket/asc/env`に書く（別のファイルは`HERDR_POCKET_ASC`で指定できる）．
 
 ```sh
@@ -74,3 +78,18 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 - **iPhone の宛先:** アプリは，開いている接続を通して自身の push token をマシンの `~/.config/herdr-ios/devices/` に渡す．
 - **Macからの導入:** アプリで`.p8`を選ぶ代わりに，`scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>`を実行してもよい．鍵はマシンの`~/.config/herdr-ios`に置かれ，自分だけが読める．
 - **通知する内容:** マシンの`~/.config/herdr-ios/notify.json`で決める．既定は`{"on": ["blocked", "done"]}`である．素のshellは通知しない．sub-agentは`"subagents": true`のときだけ通知する．
+
+### notifierのテストと更新
+
+repoのルートで`uv run --no-project python Packages/HerdrKit/Tests/test_notify.py`を実行する．テストでは一時ディレクトリをホームに指定し，`hc`と`curl`はテスト用の実装に置き換える．実際の通知は送信しない．
+
+Macに導入済みのnotifierを更新するには，そのMacのrepoのルートで次のコマンドを実行する．スクリプトを置き換え，インストーラでlaunchdのエージェントを再起動する．APNs鍵，設定，端末登録，通知の状態は維持される．
+
+```sh
+install -m 755 App/Resources/Notify/herdr-notify.py "$HOME/.config/herdr-ios/herdr-notify.py" &&
+  sh App/Resources/Notify/install-service.sh
+```
+
+notifierは新しいスナップショットを`~/.config/herdr-ios/notify-state.json`の保存内容と比較する．ファイルが存在しない場合や読み込めない場合，またはcore IDが変わった場合は，最初のスナップショットを基準とし，すでに回答を待っているエージェントについては通知しない．一時的に送信に失敗した端末にだけ，3秒，15秒，60秒，240秒の間隔で再送する．回答すると，その質問の再送を取り消す．送信待ちや再送待ちの完了通知は，状態が`done`から`idle`に変わっても保持する．エージェントが作業を再開するか，再び回答待ちになると，その完了通知を取り消す．
+
+停止中に質問が発生し，復旧前に解消した場合は，スナップショットから質問を復元できない．Appleが通知を受理しても，応答が届かなかった場合や保存前にnotifierが停止した場合は，再送で通知が重複することがある．

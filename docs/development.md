@@ -17,6 +17,10 @@ The simulator reaches the Mac's own sshd. If sshd only admits Tailscale addresse
 
 `scripts/testflight.sh` archives a Release build and uploads it to App Store Connect, where TestFlight installs and updates it on your phone. It needs a paid Apple Developer account and an app record in App Store Connect for your bundle id. The version is `MARKETING_VERSION` in `project.yml`; the build number is the commit count of HEAD, so commit first. Each upload is tagged `v<version>+<build>`, and TestFlight builds expire after 90 days.
 
+Before export, the script checks every file in the archived `.app`, including bundled mods. It stops the upload if it finds a home directory path or your Mac account name, or if it cannot read a file or directory. For the main executable and `embedded.mobileprovision` at the root of the `.app`, the script checks only paths, because the signing certificate and `TeamName` carry the name of your Apple Developer account, which can contain your Mac account name. It reports file names and match counts without printing the matched text.
+
+The archive build uses `-fmacro-prefix-map` to remove your home directory from C and C++ `__FILE__` strings. Using `-ffile-prefix-map` also rewrites debug paths, which prevents `dsymutil` from finding precompiled modules.
+
 It signs and uploads with an App Store Connect API key, not the account signed in to Xcode, so it needs no Xcode login. In App Store Connect, open Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the Admin role, and download its `.p8` (it can be downloaded only once). Keep it outside the repo, readable only by you, and write where it is to `~/.config/herdr-pocket/asc/env` (another file can be named with `HERDR_POCKET_ASC`):
 
 ```sh
@@ -74,3 +78,18 @@ scripts/              mod bundling, a headless mod test, pairing, notifier insta
 - **Your phone's address:** the app hands its push token to the machine over the open connection, in `~/.config/herdr-ios/devices/`.
 - **Installing from a Mac:** instead of picking the `.p8` in the app, run `scripts/install-notifier.sh <ssh host> AuthKey_XXXXXXXXXX.p8 <team id> <bundle id>`. The key goes to `~/.config/herdr-ios` on the machine, readable only by you.
 - **What notifies:** `~/.config/herdr-ios/notify.json` on the machine, `{"on": ["blocked", "done"]}` by default. Plain shells never notify, and sub-agents only with `"subagents": true`.
+
+### Test and update the notifier
+
+From the repo root, run `uv run --no-project python Packages/HerdrKit/Tests/test_notify.py`. The tests use a temporary home directory and fake `hc` and `curl` commands. They send no pushes.
+
+To update an existing installation on a Mac, run these commands from the repo root on that Mac. They replace the script and restart the launchd agent through the installer. They keep the APNs key, settings, device registrations and notification state.
+
+```sh
+install -m 755 App/Resources/Notify/herdr-notify.py "$HOME/.config/herdr-ios/herdr-notify.py" &&
+  sh App/Resources/Notify/install-service.sh
+```
+
+The notifier compares each new snapshot with `~/.config/herdr-ios/notify-state.json`. If the file is missing or unreadable, or the core ID changes, the first snapshot sets the baseline. Agents already waiting stay silent. After a temporary failure, only the affected phones get retries after 3, 15, 60 and 240 seconds. Answering a question cancels retries for that question. A queued completion notification survives the change from `done` to `idle`. It expires when the agent starts working or waits for an answer again.
+
+A snapshot cannot recover a question that appeared and disappeared during an outage. If Apple accepts a push but the notifier loses the response or stops before saving it, a retry can duplicate the push.
