@@ -46,6 +46,8 @@ Herdr Pocket is built with SwiftUI and supports both light and dark appearance.
 
 Agents are organized by status into **Needs you** (waiting for a reply or in an error state), **Working**, **Done** (finished and not yet viewed), and **Idle**, with empty sections hidden and sub-agents nested under their parent. Below the agent list, **Spaces** displays the same spaces as the herdr desktop app and groups Git worktrees under their original checkout. Row tags on the right, such as `t14`, identify herdr terminal numbers.
 
+If a terminal has no tab in the desktop app, Home lists it under its space with a **No tab** label. Tap the row to open the terminal. Only terminals without a matching space appear in **Other terminals**.
+
 ### Chat
 
 Follow agent conversations as formatted messages with tables rather than raw terminal output. Completed work collapses into a single summary line (such as `Edited 2 files, ran 3 commands · 5m 18s`) that expands when tapped, and a ring in the header indicates context window usage when available. Opening Chat does not connect to the terminal, so the desktop terminal size stays unchanged.

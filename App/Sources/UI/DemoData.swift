@@ -54,7 +54,7 @@ extension AppStore {
                 argv: Self.demoBypass ? ["claude", "--allow-dangerously-skip-permissions"] : ["claude"], turn: 9, agoMin: 180),
             rec("t17", title: "dev@my-box: ~/projects/herdr-ios", cwd: "\(h)/herdr-ios", space: hi, tab: "tb4d5e6f708192a3b4c5d6e7f809102132", status: nil, app: nil, argv: ["bash"], cols: 120, rows: 30),
             rec("t20", title: "htop", cwd: "/home/dev", space: nil, tab: nil, status: nil, app: nil, argv: ["htop"], cols: 120, rows: 40),
-            rec("t22", title: "docker compose logs -f", cwd: "\(h)/webapp", space: nil, tab: nil, status: nil, app: nil, argv: ["docker", "compose", "logs", "-f"]),
+            rec("t22", title: "docker compose logs -f", cwd: "\(h)/webapp/api", space: nil, tab: nil, status: nil, app: nil, argv: ["docker", "compose", "logs", "-f"]),
         ]
         terminals = Dictionary(uniqueKeysWithValues: records.map { ($0.address, $0) })
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_AGY"] == "1" {
@@ -98,15 +98,15 @@ extension AppStore {
             spaces[2].tabs.append(mods("tbmod1"))
             spaces.append(SpaceRef(id: "spmods", name: "widgets", folder: "", tabs: [mods("tbmod2")]))
         }
+        let web = "\(h)/webapp"
+        let checkout = SpaceTree.Checkout(top: web, common: web + "/.git", branch: "main")
+        spaceGit = [web: checkout, web + "/api": checkout]
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_WORKTREES"] == "1" {
-            let web = "\(h)/webapp", charts = "\(h)/charts", docs = "\(h)/guides"
+            let charts = "\(h)/charts", docs = "\(h)/guides"
             spaces.insert(SpaceRef(id: "spguides", name: "Guides", folder: docs, tabs: []), at: 1)
             spaces.append(SpaceRef(id: "spcharts", name: "Charts", folder: charts, tabs: []))
-            spaceGit = [
-                web: .init(top: web, common: web + "/.git", branch: "main"),
-                charts: .init(top: charts, common: web + "/.git", branch: "feature/charts"),
-                docs: .init(top: docs, common: "\(h)/manual/.bare", branch: "Guides"),
-            ]
+            spaceGit[charts] = .init(top: charts, common: checkout.common, branch: "feature/charts")
+            spaceGit[docs] = .init(top: docs, common: "\(h)/manual/.bare", branch: "Guides")
         }
         tree = SpaceTree(spaces)
         hello = HelloInfo(coreID: "c0ffee42deadbeef", coreName: "my-box", version: "0.1.14", methods: [])

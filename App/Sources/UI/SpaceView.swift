@@ -156,7 +156,7 @@ struct PaneCard: View {
                     Text(mod).font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
                     Spacer()
                 }
-                .padding(.horizontal, 12).frame(height: 38)
+                .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 38)
                 SheetDivider()
                 ModPanelView(mod: mod, props: pane.modProps.object?.mapValues(\.any))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

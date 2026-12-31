@@ -195,9 +195,9 @@ struct HomeView: View {
     var sidebar = false
 
     var body: some View {
-        let agents = store.tree.agents(store.terminals, tracker: store.attentionState)
+        let agents = store.tree.agents(store.terminals, tracker: store.attentionState, git: store.spaceGit)
         let spaces = store.spaceRows
-        let others = store.tree.otherTerminals(store.terminals)
+        let others = agents.tabless[nil] ?? []
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -224,6 +224,16 @@ struct HomeView: View {
                             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(HC.dim)
                         }
                         .buttonStyle(RowButtonStyle(selected: row.spaceID.map(Route.space) == nav.selected))
+                        if case .space(let space, let worktree) = row {
+                            ForEach(agents.tabless[space.id] ?? []) { terminal in
+                                SheetDivider()
+                                Button { nav.open(.terminal(terminal.address)) } label: {
+                                    TerminalRowView(record: terminal, noTab: true)
+                                        .padding(.leading, worktree == nil ? 22 : 44)
+                                }
+                                .buttonStyle(RowButtonStyle(selected: nav.selected == .terminal(terminal.address)))
+                            }
+                        }
                     }
                 }
                 if !others.isEmpty {

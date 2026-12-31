@@ -15,7 +15,7 @@ struct SettingsView: View {
                 SheetSection(title: "Machines") {
                     ForEach(store.machines) { m in
                         HStack(spacing: 12) {
-                            Image(systemName: "server.rack").foregroundStyle(HC.muted).frame(width: 22)
+                            Image(systemName: "server.rack").foregroundStyle(HC.muted).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(m.label).font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
                                 Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(14)).foregroundStyle(HC.muted)
@@ -28,6 +28,7 @@ struct SettingsView: View {
                         .onTapGesture { editing = m }
                         .swipeActions {
                             Button("Remove", role: .destructive) { store.removeMachine(m.id) }
+                                .tint(.red)
                             if m.id != store.activeMachine?.id || store.phase != .connected {
                                 Button("Connect") { store.connect(to: m) }
                             }
