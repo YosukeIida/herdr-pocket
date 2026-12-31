@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CryptoKit
+import Network
 import HerdrKit
 
 enum ConnectionPhase: Equatable {
@@ -101,13 +102,16 @@ final class AppStore {
     @ObservationIgnored private var client: HerdrClient?
     @ObservationIgnored private var subscription: EventSubscription?
     /// Bumped per connection attempt; callbacks from older ones are dropped.
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: Task<Void, Never>?
-    @ObservationIgnored private var attempt = 0
-    /// The person wants to be connected (false after an explicit disconnect).
-    @ObservationIgnored private var wantConnected = false
+    @ObservationIgnored private var recovery = Reconnection()
+    @ObservationIgnored private var deadlineTask: Task<Void, Never>?
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var lastFailure = "Lost the core"
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private var receivedPath = false
     @ObservationIgnored private var sceneActive = true
     /// Skip alerts until the first snapshot after a connect has been absorbed.
     @ObservationIgnored private var alertsArmed = false
@@ -129,6 +133,15 @@ final class AppStore {
             toast("Some saved machines could not be read", level: "warning")
         }
         loadMachineState()
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.receivedPath else { self.receivedPath = true; return }
+                guard self.sceneActive, path.status == .satisfied else { return }
+                self.perform(self.recovery.resume(foreground: false, now: .now))
+            }
+        }
+        monitor.start(queue: .main)
         #if DEBUG
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_AUTOCONNECT"] == "1", let m = currentMachine() {
             connect(to: m)
@@ -141,32 +154,25 @@ final class AppStore {
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            markSeenVisible()
+            guard !sceneActive else { return }
             sceneActive = true
             backgroundTask?.cancel(); backgroundTask = nil
-            markSeenVisible()
-            guard wantConnected, let m = currentMachine() else { return }
-            if client == nil || self.phase != .connected {
-                attempt = 0
-                startConnect(m, reconnecting: hello != nil)
-            } else {
-                // The socket may have died while suspended: probe it now rather than waiting for liveness.
-                let gen = generation
-                Task { [weak self] in
-                    do { _ = try await self?.client?.call("server.status", timeout: 4) } catch {
-                        guard let self, gen == self.generation, self.wantConnected else { return }
-                        self.connectionLost(HerdrError(code: -1, kind: "lost", message: "Lost the core", hint: "no answer after resuming"), gen: gen)
-                    }
-                }
-            }
+            perform(recovery.resume(foreground: true, now: .now))
         case .background:
             sceneActive = false
+            reconnectTask?.cancel()
+            deadlineTask?.cancel(); deadlineTask = nil
             saveAttentionNow()
             guard client != nil, backgroundTask == nil else { return }
             // iOS kills sockets in the background: close cleanly after a short grace.
             let bgID = UIApplication.shared.beginBackgroundTask(withName: "herdr.disconnect")
             backgroundTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(8))
-                if !Task.isCancelled, let self, !self.sceneActive { self.dropConnection(phase: .idle) }
+                if !Task.isCancelled, let self, !self.sceneActive, self.client != nil {
+                    self.dropConnection(phase: .idle)
+                    self.recovery.suspend()
+                }
                 UIApplication.shared.endBackgroundTask(bgID)
             }
         case .inactive:
@@ -186,21 +192,21 @@ final class AppStore {
             clearLiveState()
             loadMachineState()
         }
-        wantConnected = true
-        attempt = 0
+        recovery.begin()
+        deadlineTask?.cancel(); deadlineTask = nil
         startConnect(machine, reconnecting: false)
     }
 
     func reconnect() {
         guard let m = currentMachine() else { return }
-        wantConnected = true
-        attempt = 0
+        recovery.begin()
+        deadlineTask?.cancel(); deadlineTask = nil
         startConnect(m, reconnecting: hello != nil)
     }
 
     func disconnect() {
         pendingOpen = nil
-        wantConnected = false
+        recovery.disconnect()
         dropConnection(phase: .idle)
     }
 
@@ -213,17 +219,12 @@ final class AppStore {
         let moved = (old.host, old.port, old.user) != (m.host, m.port, m.user)
         // The same address on another box is another terminal.
         if moved { if m.id == activeMachineID { terminalViews = [] } else { defaults.removeObject(forKey: "view." + m.id.uuidString) } }
-        // Changed where/how we connect: reconnect with the new settings.
-        guard m.id == activeMachineID, old != m, wantConnected else { return }
-        if moved {
-            // Possibly another box: nothing from the old session (terminals, seen
-            // state, `hello`, which keeps failed connects retrying) applies to it.
+        if moved, m.id == activeMachineID {
             dropConnection(phase: .idle)
             saveAttentionTask?.cancel(); saveAttentionTask = nil
             defaults.removeObject(forKey: "attention." + m.id.uuidString)
             clearLiveState()
         }
-        connect(to: m)
     }
 
     private func makeClient(_ m: MachineConfig) throws -> HerdrClient {
@@ -377,6 +378,7 @@ final class AppStore {
 
     /// Attach for the terminal screen. Size policy: mirror the record's size by default.
     func attach(_ address: String, cols: Int?, rows: Int?, observe: Bool) async throws -> TerminalStream {
+        guard phase == .connected else { throw HerdrError.lost }
         let c = try connectedClient()
         let rec = terminals[address]
         var observe = observe
@@ -604,7 +606,13 @@ final class AppStore {
         guard step("\(verb) to \(m.host)", 0, gen) else { return }
         let c: HerdrClient
         do { c = try makeClient(m) } catch {
-            fail(error, gen: gen, retry: false); return
+            fail(error, gen: gen, localKeyFailure: true); return
+        }
+        c.onTimeout = { [weak self] in
+            Task { @MainActor in
+                guard let self, gen == self.generation else { return }
+                self.perform(self.recovery.check())
+            }
         }
         c.onDisconnect = { [weak self] err in self?.connectionLost(err, gen: gen) }
         client = c
@@ -624,6 +632,7 @@ final class AppStore {
             guard step("Reading the layout", 3, gen) else { return }
             let d = try await c.docGet(HerdrKit.Layout.docName)
             guard gen == generation else { return }
+            guard c.isConnected else { throw HerdrError.lost }
             applyDoc(d)
 
             if let i = machines.firstIndex(where: { $0.id == m.id }) {
@@ -634,60 +643,78 @@ final class AppStore {
             connectStep = -1
             hostKeyMismatch = false
             unknownHostKey = nil
-            attempt = 0
+            deadlineTask?.cancel(); deadlineTask = nil
+            perform(recovery.connected())
             Task { [weak self] in await self?.learnHome(gen: gen) }
         } catch {
             guard gen == generation else { return }
             diagnostics = c.stderrText
-            fail(error, gen: gen, retry: Self.isRetryable(error))
+            fail(error, gen: gen)
         }
     }
 
-    private static func isRetryable(_ error: Error) -> Bool {
-        if error is HostKeys.Mismatch || error is HostKeys.Unknown || error is KeyStore.KeyError { return false }
-        if let e = error as? HerdrError, ["auth", "needs_update", "not_installed"].contains(e.kind ?? "") { return false }
-        return true
-    }
-
-    private func fail(_ error: Error, gen: Int, retry: Bool) {
+    private func fail(_ error: Error, gen: Int, localKeyFailure: Bool = false) {
         guard gen == generation else { return }
-        teardownClient()
-        if !retry { reconnectTask?.cancel(); reconnectTask = nil }
         hostKeyMismatch = error is HostKeys.Mismatch
         unknownHostKey = error as? HostKeys.Unknown
-        connectStep = -1
-        phase = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
-        // Only keep trying on our own when there's a session to get back to.
-        if retry, wantConnected, hello != nil { scheduleReconnect() }
+        lastFailure = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        let blocked = localKeyFailure || hostKeyMismatch || unknownHostKey != nil || error is KeyStore.KeyError
+        let kind = blocked ? "auth" : (error as? HerdrError)?.kind
+        perform(recovery.failed(known: currentMachine()?.coreID != nil, kind: kind, now: .now))
     }
 
     private func connectionLost(_ error: HerdrError, gen: Int) {
-        // Only a live session is "lost": while connecting, runConnect's catch owns the error
-        // (otherwise a non-retryable failure would be replaced by an endless "Reconnecting").
         guard gen == generation, phase == .connected else { return }
-        teardownClient()
-        alertsArmed = false
-        guard wantConnected else { phase = .idle; return }
-        connectStep = 0
-        phase = .connecting("Reconnecting")
-        if sceneActive { scheduleReconnect(immediate: attempt == 0) }
+        fail(error, gen: gen)
     }
 
-    private func scheduleReconnect(immediate: Bool = false) {
-        guard wantConnected, sceneActive, let m = currentMachine() else { return }
-        reconnectTask?.cancel()
-        let delay = immediate ? 0.3 : min(15, pow(2, Double(min(attempt, 4))))   // 1, 2, 4, 8, 15 s
-        attempt += 1
-        reconnectTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self, self.wantConnected, self.sceneActive else { return }
-            self.startConnect(m, reconnecting: true)
+    func checkConnection() async {
+        perform(recovery.check())
+        await probeTask?.value
+    }
+
+    private func perform(_ action: Reconnection.Action) {
+        switch action {
+        case .none: break
+        case .fail:
+            dropConnection(phase: .failed(lastFailure))
+        case .probe:
+            guard let client else { return }
+            let gen = generation
+            probeTask = Task { [weak self] in
+                let alive = await client.probe()
+                guard let self, gen == self.generation else { return }
+                self.probeTask = nil
+                if !alive { self.lastFailure = "Lost the core" }
+                self.perform(self.recovery.checked(alive: alive, now: .now))
+            }
+        case .connect:
+            guard let m = currentMachine() else { return }
+            startConnect(m, reconnecting: true)
+        case .wait(let delay):
+            dropConnection(phase: .connecting("Reconnecting"))
+            connectStep = 0
+            guard sceneActive else { return }
+            reconnectTask = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.sceneActive else { return }
+                self.perform(self.recovery.retry(now: .now))
+            }
+        }
+        if sceneActive, let deadline = recovery.deadline {
+            deadlineTask?.cancel()
+            deadlineTask = Task { [weak self] in
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                guard !Task.isCancelled, let self else { return }
+                self.perform(self.recovery.expire())
+            }
         }
     }
 
     /// Closes the connection quietly (no reconnect from its callbacks).
     private func dropConnection(phase newPhase: ConnectionPhase) {
         generation += 1
+        deadlineTask?.cancel(); deadlineTask = nil
         connectTask?.cancel(); connectTask = nil
         reconnectTask?.cancel(); reconnectTask = nil
         teardownClient()
@@ -697,6 +724,7 @@ final class AppStore {
     }
 
     private func teardownClient() {
+        probeTask?.cancel(); probeTask = nil
         spaceGitTask?.cancel()
         spaceGitTask = nil
         gitPlaces = nil

@@ -149,6 +149,12 @@ Notifications require an APNs key (`.p8`) created with a paid Apple Developer ac
 
 Selecting `AuthKey_ABCDE12345.p8` or a copy named `AuthKey_ABCDE12345 2.p8` fills **Key ID** with `ABCDE12345`. If you change the ID, it stays when you choose another file. Clear the field before selecting a file to use its ID again. If the notifier status reads **Check failed**, tap **Retry notifier check**.
 
+### Automatic reconnection
+
+If a connection drops, the app keeps the last screen visible and retries for up to 180 seconds in the foreground. It also retries if it cannot reach a previously connected machine at launch. A network change restarts the 180-second timer. The app retries for at most 360 seconds in total, excluding time after a timeout while it waits for a network change. Tap **Retry** or return to the foreground to start a new round.
+
+The app waits for you if the machine has never connected, SSH authentication fails, the host key is unknown or has changed, or you disconnect manually.
+
 ## Security
 
 > [!WARNING]
