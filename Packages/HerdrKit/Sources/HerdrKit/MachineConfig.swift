@@ -2,10 +2,11 @@ import Foundation
 
 public struct MachineConfig: Codable, Hashable, Identifiable {
     public var id: UUID
+    public var coreID: String?
     public var label: String
-    public var host: String
-    public var port: Int
-    public var user: String
+    public var host: String { didSet { if host != oldValue { coreID = nil } } }
+    public var port: Int { didSet { if port != oldValue { coreID = nil } } }
+    public var user: String { didSet { if user != oldValue { coreID = nil } } }
     public var usePassword: Bool
 
     public init(id: UUID = UUID(), label: String = "", host: String = "", port: Int = 22,

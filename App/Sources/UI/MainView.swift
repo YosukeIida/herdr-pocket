@@ -96,9 +96,18 @@ struct MainView: View {
         }
         .sheet(isPresented: $nav.showSettings) { SettingsView() }
         .sheet(item: $nav.modSheet) { mod in ModFullSheet(mod: mod) }
-        .onChange(of: store.pendingOpen, initial: true) { _, a in
-            guard let a else { return }
+        .onChange(of: nav.path) { store.pendingOpen = nil }
+        .onChange(of: nav.openedTerminal.map(nav.terminal(shownBy:))) { store.pendingOpen = nil }
+        .onChange(of: nav.selected) { store.pendingOpen = nil }
+        .onChange(of: nav.showSettings || nav.showNewAgent || nav.modSheet != nil) { store.pendingOpen = nil }
+        .onChange(of: store.phase == .connected ? store.pendingOpen : nil, initial: true) { _, target in
+            guard let target, target == store.pendingOpen else { return }
             store.pendingOpen = nil
+            guard store.destination(target) == .open else {
+                store.receive(target)
+                return
+            }
+            let a = target.address
             nav.showNewAgent = false; nav.showSettings = false; nav.modSheet = nil
             if let opened = nav.openedTerminal,
                let space = store.tree.places[nav.terminal(shownBy: opened)]?.space,

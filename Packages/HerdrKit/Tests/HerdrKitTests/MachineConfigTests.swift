@@ -28,6 +28,25 @@ final class MachineConfigTests {
         #expect(defaults.object(forKey: "machines.unreadable") == nil)
     }
 
+    @Test func coreTracksEndpoint() throws {
+        defaults.set(Data("[\(first)]".utf8), forKey: "machines")
+        var machine = try #require(MachineConfig.load(from: defaults).machines.first)
+        #expect(machine.coreID == nil)
+        machine.coreID = "one"
+        MachineConfig.save([machine], to: defaults)
+        #expect(MachineConfig.load(from: defaults).machines.first?.coreID == "one")
+        machine.label = "Renamed"
+        #expect(machine.coreID == "one")
+        var edited = machine
+        edited.port = 22
+        #expect(edited.coreID == nil)
+        edited = machine
+        edited.user = "other"
+        #expect(edited.coreID == nil)
+        machine.host = "other"
+        #expect(machine.coreID == nil)
+    }
+
     @Test func keepsBothSidesOfBadEntry() throws {
         let second = MachineConfig(label: "Two")
         let json = String(decoding: try JSONEncoder().encode(second), as: UTF8.self)

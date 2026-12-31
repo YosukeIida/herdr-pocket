@@ -43,19 +43,52 @@ final class AppStore {
     /// Terminals whose page opens in the terminal view; every other agent opens in Chat.
     var terminalViews: Set<String> = [] { didSet { persistView() } }
     /// Terminal screen currently on screen (marks it seen).
-    var visibleTerminal: String? { didSet { if let v = visibleTerminal { markSeen(v) } } }
+    private var visibleTarget: PushTarget?
+    var visibleTerminal: String? {
+        get { visibleTarget?.coreID == hello?.coreID ? visibleTarget?.address : nil }
+        set {
+            visibleTarget = newValue.map { PushTarget(address: $0, coreID: hello?.coreID) }
+            if let newValue { markSeen(newValue) }
+        }
+    }
 
     /// Toasts (in-app notifications; mods' notify() lands here too).
     struct Toast: Identifiable, Equatable {
         var id = UUID(); var title: String; var body: String?; var level: String = "info"
         /// Terminal the toast is about: tapping it opens that terminal.
-        var address: String? = nil
-            /// Seconds on screen; nil = the level's default.
+        var target: PushTarget?
+        /// Seconds on screen; nil = the level's default.
         var duration: Double? = nil
     }
     var toasts: [Toast] = []
     /// A terminal the UI should open (tapped alert); the navigator clears it.
-    var pendingOpen: String?
+    var pendingOpen: PushTarget?
+
+    func destination(_ target: PushTarget) -> PushTarget.Decision {
+        let connected = phase == .connected ? activeMachineID.map { ($0, hello?.coreID ?? "") } : nil
+        return target.decide(machines: machines, connected: connected, live: terminals[target.address]?.isLive == true)
+    }
+
+    func receive(_ target: PushTarget) {
+        pendingOpen = nil
+        switch destination(target) {
+        case .connect(let machine):
+            if case .connecting = phase, activeMachineID == machine.id {
+                pendingOpen = target
+                return
+            }
+            connect(to: machine)
+            pendingOpen = target
+        case .open:
+            pendingOpen = target
+        case .unknownMachine:
+            toast("Unknown machine", level: "warning")
+        case .terminalGone:
+            toast("Terminal no longer available", level: "warning")
+        case .updateNotifier:
+            toast("Update the sender’s notifier", level: "warning")
+        }
+    }
 
     /// Attention words and seen state, persisted per machine.
     private(set) var attentionState = AttentionTracker()
@@ -140,6 +173,7 @@ final class AppStore {
     }
 
     func connect(to machine: MachineConfig) {
+        pendingOpen = nil
         if !machines.contains(where: { $0.id == machine.id }) { machines.append(machine) }
         if activeMachineID != machine.id {
             dropConnection(phase: .idle)
@@ -161,6 +195,7 @@ final class AppStore {
     }
 
     func disconnect() {
+        pendingOpen = nil
         wantConnected = false
         dropConnection(phase: .idle)
     }
@@ -187,8 +222,42 @@ final class AppStore {
         connect(to: m)
     }
 
-    func removeMachine(_ id: UUID) {
-        guard let m = machines.first(where: { $0.id == id }) else { return }
+    private func makeClient(_ m: MachineConfig) throws -> HerdrClient {
+        let auth: CitadelTransport.Auth
+        if m.usePassword, let password = KeyStore.password(for: m.id) {
+            auth = .password(password)
+        } else {
+            auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey())
+        }
+        return HerdrClient(transport: CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth))
+    }
+
+    private(set) var removing: Set<UUID> = []
+
+    private func unregister(_ m: MachineConfig) async throws {
+        await Push.shared.uploads[m.id]?.value
+        let c: HerdrClient
+        let reuse = activeMachineID == m.id && phase == .connected
+        if reuse { c = try connectedClient() } else { c = try makeClient(m) }
+        defer { if !reuse { c.close() } }
+        let core = reuse ? hello?.coreID : try await c.connect().coreID
+        if let core, !core.isEmpty, machines.contains(where: { $0.id != m.id && $0.coreID == core }) { return }
+        guard m.coreID == nil || core == m.coreID, machines.contains(m) else { throw HerdrError.lost }
+        let result = try await c.exec(argv: ["sh", "-c", #"rm -f "$HOME/.config/herdr-ios/devices/$1.json""#, "sh", Push.shared.deviceID], timeout: 8)
+        guard result.code == 0 else { throw HerdrError(message: "Could not remove registration") }
+    }
+
+    func removeMachine(_ id: UUID) async {
+        guard let m = machines.first(where: { $0.id == id }), removing.insert(id).inserted else { return }
+        defer { removing.remove(id) }
+        let shared = m.coreID != nil && machines.contains { $0.id != id && $0.coreID == m.coreID }
+        if !shared && !Self.isDemoMode {
+            do { try await unregister(m) } catch {
+                toast("Notifications may continue", body: "Could not unregister this phone on \(m.label).", level: "warning")
+            }
+        }
+        guard let current = machines.first(where: { $0.id == id }),
+              (current.host, current.port, current.user) == (m.host, m.port, m.user) else { return }
         if id == activeMachineID {
             disconnect()
             saveAttentionTask?.cancel(); saveAttentionTask = nil
@@ -470,7 +539,7 @@ final class AppStore {
         toast(title, body: body, level: level, address: nil, duration: nil)
     }
     func toast(_ title: String, body: String?, level: String, address: String?, duration: Double?) {
-        toasts.append(Toast(title: title, body: body, level: level, address: address, duration: duration))
+        toasts.append(Toast(title: title, body: body, level: level, target: address.map { PushTarget(address: $0, coreID: hello?.coreID) }, duration: duration))
         if toasts.count > 8 { toasts.removeFirst(toasts.count - 8) }
     }
 
@@ -511,7 +580,7 @@ final class AppStore {
         machines.first { $0.id == activeMachineID } ?? machines.first
     }
 
-    private func connectedClient() throws -> HerdrClient {
+    func connectedClient() throws -> HerdrClient {
         guard let client, phase == .connected || client.isConnected else {
             throw HerdrError(code: -1, kind: "lost", message: "Not connected", hint: "reconnecting to the machine")
         }
@@ -540,14 +609,10 @@ final class AppStore {
     private func runConnect(_ m: MachineConfig, gen: Int, reconnecting: Bool) async {
         let verb = reconnecting ? "Reconnecting" : "Opening SSH"
         guard step("\(verb) to \(m.host)", 0, gen) else { return }
-        let auth: CitadelTransport.Auth
-        do {
-            if m.usePassword, let pw = KeyStore.password(for: m.id) { auth = .password(pw) } else { auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey()) }
-        } catch {
+        let c: HerdrClient
+        do { c = try makeClient(m) } catch {
             fail(error, gen: gen, retry: false); return
         }
-        let transport = CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth)
-        let c = HerdrClient(transport: transport)
         c.onDisconnect = { [weak self] err in self?.connectionLost(err, gen: gen) }
         client = c
         do {
@@ -568,6 +633,9 @@ final class AppStore {
             guard gen == generation else { return }
             applyDoc(d)
 
+            if let i = machines.firstIndex(where: { $0.id == m.id }) {
+                machines[i].coreID = info.coreID.isEmpty ? nil : info.coreID
+            }
             phase = .connected
             refreshSpaceGit()
             connectStep = -1
@@ -647,6 +715,7 @@ final class AppStore {
     }
 
     private func clearLiveState() {
+        visibleTarget = nil
         terminals = [:]; doc = LayoutDoc(value: .null, version: 0); tree = SpaceTree([]); hello = nil
         attentionState = AttentionTracker()
     }

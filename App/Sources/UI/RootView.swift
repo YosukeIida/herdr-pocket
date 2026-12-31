@@ -30,7 +30,7 @@ struct RootView: View {
             case .onboarding: OnboardingView()
             case .connecting: ConnectingView()
             case .failed: FailureView()
-            case .main: MainView()
+            case .main: MainView().id(store.hello?.coreID)
             }
         }
         .animation(.smooth(duration: 0.3), value: stage)
@@ -42,8 +42,9 @@ struct RootView: View {
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .task {
             #if DEBUG
-            if AppStore.isDemo { store.loadDemo(); return }
+            if AppStore.isDemo { store.loadDemo() }
             #endif
+            HerdrAppDelegate.attach(store)
             if store.phase == .idle, let m = store.activeMachine { store.connect(to: m) }
         }
     }
@@ -68,10 +69,10 @@ struct ToastOverlay: View {
                         .onTapGesture {
                             withAnimation(.smooth) { store.toasts.removeAll { $0.id == toast.id } }
                             // An agent alert opens that agent.
-                            if let a = toast.address { store.pendingOpen = a }
+                            if let target = toast.target { store.receive(target) }
                         }
-                        .accessibilityAddTraits(toast.address != nil ? .isButton : [])
-                        .accessibilityHint(toast.address != nil ? "Opens the agent" : "")
+                        .accessibilityAddTraits(toast.target != nil ? .isButton : [])
+                        .accessibilityHint(toast.target != nil ? "Opens the agent" : "")
                 }
             }
         }
