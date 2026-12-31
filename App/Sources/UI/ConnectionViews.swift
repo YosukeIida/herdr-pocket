@@ -55,19 +55,14 @@ struct MachineForm: View {
             if machine.host.isEmpty { PairingCard() }
             SectionLabel(title: "Machine")
             SheetCard {
-                field("Name", text: $machine.label, prompt: "my-box")
+                field(Text("Name"), text: $machine.label, prompt: "my-box")
                 SheetDivider()
-                field("Host", text: $machine.host, prompt: "100.x.y.z or my-box.local", keyboard: .URL)
+                field(Text("Host"), text: $machine.host, prompt: "100.x.y.z or my-box.local", keyboard: .URL)
                 SheetDivider()
-                field("Port", text: $portText, prompt: "22", keyboard: .numberPad)
-                if invalidPort {
-                    Text("Enter a whole number from 1 to 65535, or leave blank for 22.")
-                        .font(HF.ui(14)).foregroundStyle(HC.blocked)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.bottom, 12)
-                }
+                field(invalidPort ? Text("Port: 1–65535").foregroundColor(HC.blocked) : Text("Port"),
+                      text: $portText, prompt: "22", keyboard: .numberPad)
                 SheetDivider()
-                field("User", text: $machine.user, prompt: "username")
+                field(Text("User"), text: $machine.user, prompt: "username")
                 SheetDivider()
                 Toggle(isOn: $machine.usePassword.animation(.smooth)) {
                     Text("Use a password").font(HF.ui(17, .medium)).foregroundStyle(HC.fg)
@@ -75,7 +70,7 @@ struct MachineForm: View {
                 .sheetRow()
                 if machine.usePassword {
                     SheetDivider()
-                    fieldRow("Password") {
+                    fieldRow(Text("Password")) {
                         SecureField("Stored in the Keychain", text: $password, prompt: HC.placeholder("Stored in the Keychain"))
                             .textContentType(.password)
                     }
@@ -165,16 +160,16 @@ struct MachineForm: View {
         store.connect(to: m)
     }
 
-    private func fieldRow(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+    private func fieldRow(_ label: Text, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(HF.ui(17, .medium))
+            label.font(HF.ui(17, .medium))
             content().font(HF.ui(17))
         }
         .foregroundStyle(HC.fg)
         .sheetRow(hasSubtitle: true)
     }
 
-    private func field(_ label: String, text: Binding<String>, prompt: String, keyboard: UIKeyboardType = .default) -> some View {
+    private func field(_ label: Text, text: Binding<String>, prompt: String, keyboard: UIKeyboardType = .default) -> some View {
         fieldRow(label) {
             TextField(prompt, text: text, prompt: HC.placeholder(prompt))
                 .keyboardType(keyboard)

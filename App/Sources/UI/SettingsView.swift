@@ -90,13 +90,13 @@ struct SettingsView: View {
                 ModSettingsView()
 
                 SheetSection(title: "About") {
-                    LabeledContent("Herdr Pocket", value: appVersion)
+                    LabeledContent("Herdr Pocket") { Text(appVersion).foregroundStyle(HC.muted) }
                     if let h = store.hello {
-                        LabeledContent("Core", value: h.coreName)
-                        LabeledContent("herdr-core", value: h.version)
-                        LabeledContent("Core id", value: String(h.coreID.prefix(12)))
+                        LabeledContent("Core") { Text(h.coreName).foregroundStyle(HC.muted) }
+                        LabeledContent("herdr-core") { Text(h.version).foregroundStyle(HC.muted) }
+                        LabeledContent("Core id") { Text(String(h.coreID.prefix(12))).foregroundStyle(HC.muted) }
                     } else {
-                        LabeledContent("Core", value: "Not connected")
+                        LabeledContent("Core") { Text("Not connected").foregroundStyle(HC.muted) }
                     }
                     NavigationLink("Licenses") { LicensesView() }
                 }

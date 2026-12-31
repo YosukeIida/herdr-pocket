@@ -23,6 +23,13 @@ private func ratio(_ a: [Double], _ b: [Double]) -> Double {
 @Test(arguments: [true, false])
 func normalTextContrast(dark: Bool) {
     let palette = HerdrTheme.tokens(dark: dark).mapValues(channels)
+    let dim = palette["dim"]!, muted = palette["muted"]!, foreground = palette["foreground"]!
+    #expect(ratio(dim, muted) >= 1.3)
+    #expect(ratio(muted, foreground) >= 1.3)
+    let base = palette["background"]!
+    #expect(ratio(dim, base) < ratio(muted, base))
+    #expect(ratio(muted, base) < ratio(foreground, base))
+
     func check(_ text: [String], on base: String, tint: String? = nil, opacity: Double? = nil) {
         var background = palette[base]!
         if let tint {
@@ -41,14 +48,14 @@ func normalTextContrast(dark: Bool) {
         check(body, on: base)
     }
     for base in ["canvas", "background", "popover"] {
-        check(["accent", "blocked", "working", "ansi2"], on: base)
+        check(["accent", "blocked", "working", "connected"], on: base)
     }
     for tint in ["selected", "hover"] {
         check(body, on: "popover", tint: tint)
     }
     check(["done"], on: "popover")
     check(["blocked"], on: "popover", tint: "blocked", opacity: 0.15)
-    for color in ["blocked", "ansi2"] {
+    for color in ["blocked", "connected"] {
         check([color], on: "canvas", tint: color, opacity: 0.12)
     }
     check(["foreground", "accent"], on: "canvas", tint: "accent", opacity: 0.16)
@@ -61,5 +68,11 @@ func normalTextContrast(dark: Bool) {
     check(["accent_foreground"], on: "accent")
     check(["accent_foreground"], on: "blocked")
     check(["terminal_foreground"], on: "selection")
-    check(["terminal_foreground"] + (0..<16).map { "ansi\($0)" }, on: "background")
+    check(["terminal_foreground"], on: "background")
+}
+
+@Test func terminalColors() {
+    #expect(HerdrTheme.graphite["ansi0"] == "#45484f")
+    #expect(HerdrTheme.paper["ansi2"] == "#1a7f37")
+    #expect(HerdrTheme.paper["ansi8"] == "#7b7e87")
 }

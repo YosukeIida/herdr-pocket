@@ -64,7 +64,7 @@ enum HC {
     static let idle = Color(uiColor: .herdr("idle"))
     static let solid = Color(uiColor: .herdr("solid"))
     static let solidFg = Color(uiColor: .herdr("solid_foreground"))
-    static let connected = Color(uiColor: .herdr("ansi2"))
+    static let connected = Color(uiColor: .herdr("connected"))
 
     static func status(_ a: Attention) -> Color {
         switch a {

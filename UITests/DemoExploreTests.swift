@@ -57,6 +57,25 @@ final class DemoExploreTests: XCTestCase {
         shot("10-settings-scrolled")
     }
 
+    func testPortErrorAboveKeyboard() {
+        launch(args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.buttons["Settings"].firstMatch.tap()
+        app.buttons["Add machine"].tap()
+        let port = app.textFields["22"]
+        port.tap()
+        port.typeText("99999")
+        let error = app.staticTexts["Port: 1–65535"]
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        sleep(1)
+        shot("port-error")
+        XCTAssertTrue(app.frame.contains(error.frame))
+        XCTAssertLessThanOrEqual(error.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(port.frame.maxY, keyboard.frame.minY)
+        XCTAssertTrue(port.isHittable)
+    }
+
     func testNotificationSetupStaysOpen() {
         launch()
         app.buttons["Settings"].firstMatch.tap()
