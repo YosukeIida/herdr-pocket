@@ -82,12 +82,12 @@ final class AppStore {
         case .open:
             pendingOpen = target
         case .unknownMachine:
-            toast("Couldn’t open the agent", body: "The Mac that sent this notification isn’t saved on this iPhone.", level: "warning")
+            toast("Couldn’t open the agent", body: "The machine that sent this notification isn’t saved on this iPhone.", level: "warning")
         case .terminalGone:
             toast("Couldn’t open the agent", body: "The terminal in this notification has already closed.", level: "warning")
         case .updateNotifier:
             toast("Couldn’t open the agent",
-                  body: "We can’t tell which Mac sent this. Connect to each Mac and tap Settings → Notifications → Update notifier on [Mac].",
+                  body: "We can’t tell which machine sent this. Connect to each machine and tap Settings → Notifications → Update notifier on [machine].",
                   level: "warning", address: nil, duration: 8)
         }
     }
