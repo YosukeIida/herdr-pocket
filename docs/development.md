@@ -86,6 +86,6 @@ install -m 755 App/Resources/Notify/herdr-notify.py "$HOME/.config/herdr-ios/her
   sh App/Resources/Notify/install-service.sh
 ```
 
-The notifier compares each new snapshot with `~/.config/herdr-ios/notify-state.json`. If the file is missing or unreadable, or the core ID changes, the first snapshot sets the baseline. Agents already waiting stay silent. After a temporary failure, only the affected phones get retries after 3, 15, 60 and 240 seconds. Answering the question cancels pending retries.
+The notifier compares each new snapshot with `~/.config/herdr-ios/notify-state.json`. If the file is missing or unreadable, or the core ID changes, the first snapshot sets the baseline. Agents already waiting stay silent. After a temporary failure, only the affected phones get retries after 3, 15, 60 and 240 seconds. Answering a question cancels retries for that question. A queued completion notification survives the change from `done` to `idle`. It expires when the agent starts working or waits for an answer again.
 
 A snapshot cannot recover a question that appeared and disappeared during an outage. If Apple accepts a push but the notifier loses the response or stops before saving it, a retry can duplicate the push.

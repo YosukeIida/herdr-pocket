@@ -148,6 +148,44 @@ class NotifyTests(unittest.TestCase):
             self.assertIn("--config", cmd)
         self.assertEqual(len(self.calls), 2)
 
+    def test_queued_completion_survives_idle(self):
+        self.connect(terminal("working"))
+        with self.w.condition:
+            self.feed({"type": "status", "terminal": "t7", "data": {"status": {"state": "done"}}}, wait=False)
+            self.status("idle")
+        self.assertEqual([c[1]["aps"]["alert"]["title"] for c in self.calls], ["t7 finished"])
+
+    def test_completion_retry_survives_idle_until_next_work_or_question(self):
+        for state in ("idle", "working", "blocked"):
+            with self.subTest(state=state):
+                self.calls.clear()
+                self.responses["one"] = ["503"]
+                self.connect(terminal("working"), on=["done"])
+                self.status("done")
+                self.status("idle")
+                self.status(state)
+                self.now += 3
+                self.connect(terminal(state, 1), on=["done"])
+                self.assertEqual(len(self.calls), 2 if state == "idle" else 1)
+
+    def test_completion_after_startup_during_disconnect(self):
+        self.connect(terminal(None, records=prompt))
+        self.connect(terminal("idle"))
+        self.assertFalse(self.calls)
+        self.connect(terminal(None, records=prompt), core="new")
+        self.connect(terminal("done", 1), core="new")
+        self.assertEqual([c[1]["aps"]["alert"]["title"] for c in self.calls], ["t7 finished"])
+
+    def test_failed_replace_leaves_only_previous_state(self):
+        self.connect(terminal("idle"))
+        previous = self.state.read_bytes()
+        files = set(self.directory.iterdir())
+        with patch("os.replace", side_effect=PermissionError):
+            self.status("working")
+            self.status("idle")
+        self.assertEqual(self.state.read_bytes(), previous)
+        self.assertEqual(set(self.directory.iterdir()), files)
+
     def test_retry_only_failed_phone_across_restart(self):
         for token in ("two", "gone", "bad"):
             self.register(token)

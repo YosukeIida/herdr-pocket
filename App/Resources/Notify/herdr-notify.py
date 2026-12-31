@@ -199,9 +199,14 @@ class Watcher:
     def save(self):
         self.condition.notify_all()
         try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=DIR, delete=False) as f:
-                json.dump({"core": self.core, "agents": self.agents}, f)
-            os.replace(f.name, STATE)
+            f = tempfile.NamedTemporaryFile(mode="w", dir=DIR, delete=False)
+            try:
+                with f:
+                    json.dump({"core": self.core, "agents": self.agents}, f)
+                os.replace(f.name, STATE)
+            except Exception:
+                os.unlink(f.name)
+                raise
         except OSError as e:
             log("saving notification state failed:", e)
 
@@ -219,13 +224,12 @@ class Watcher:
         if now in WAITING:
             notify = before not in WAITING or again
         else:
-            notify = now not in (None, "working") and before != "startup" and (
-                before in ("working", "blocked") or again)
+            notify = now not in (None, "working") and (before in ("working", "blocked") or again)
         pending = {}
         if not first and kind in on:
             if notify:
                 pending = {phone: [0, 0] for phone in self.apns.devices()}
-            elif before == now or (before in WAITING and now in WAITING):
+            elif now != "working" and (before in WAITING) == (now in WAITING):
                 pending = old.get("pending", {})
         self.agents[addr] = {"word": now, "turn": turn, "pending": pending}
 
