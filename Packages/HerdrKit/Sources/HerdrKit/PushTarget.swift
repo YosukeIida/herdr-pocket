@@ -22,7 +22,7 @@ public struct PushTarget: Equatable, Sendable {
     }
 
     public enum Decision: Equatable {
-        case open, connect(MachineConfig), unknownMachine, terminalGone, updateNotifier
+        case open, connect(MachineConfig), unknownMachine, terminalGone, updateNotifier, identifyMachines
     }
 
     public func decide(machines: [MachineConfig], connected: (id: UUID, coreID: String)?, live: Bool) -> Decision {
@@ -30,10 +30,13 @@ public struct PushTarget: Equatable, Sendable {
         if let coreID {
             guard !coreID.isEmpty else { return .unknownMachine }
             if connected?.coreID != coreID {
-                guard let machine = machines.first(where: { $0.coreID == coreID && $0.id != connected?.id }) else {
-                    return .unknownMachine
+                if let machine = machines.first(where: { $0.coreID == coreID && $0.id != connected?.id }) {
+                    return .connect(machine)
                 }
-                return .connect(machine)
+                let unknown = machines.filter { $0.coreID == nil }
+                guard let only = unknown.first else { return .unknownMachine }
+                guard unknown.count == 1 else { return .identifyMachines }
+                return only.id == connected?.id ? .unknownMachine : .connect(only)
             }
         } else {
             guard let only = machines.first else { return .unknownMachine }

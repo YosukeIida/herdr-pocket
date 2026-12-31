@@ -15,7 +15,6 @@ import HerdrKit
     #expect(target.decide(machines: [b], connected: (b.id, "b"), live: true) == .unknownMachine)
     #expect(target.decide(machines: [], connected: nil, live: false) == .unknownMachine)
     #expect(target.decide(machines: [MachineConfig()], connected: (a.id, "a"), live: true) == .open)
-    #expect(target.decide(machines: [MachineConfig()], connected: nil, live: true) == .unknownMachine)
     let remote = PushTarget(address: "other/t1", coreID: "a")
     #expect(remote.decide(machines: [a], connected: (a.id, "a"), live: true) == .unknownMachine)
     let old = try #require(PushTarget(userInfo: ["herdr": ["t": "t1"]]))
@@ -39,4 +38,19 @@ import HerdrKit
     #expect(PushTarget.shouldShowBanner(senderCoreID: "a", connectedCoreID: nil, savedMachineCount: 1))
     #expect(PushTarget.shouldShowBanner(senderCoreID: nil, connectedCoreID: nil, savedMachineCount: 1))
     #expect(PushTarget.shouldShowBanner(senderCoreID: "a", connectedCoreID: "", savedMachineCount: 1))
+}
+
+@Test func notificationWaitsForTheOnlyUnidentifiedMachine() {
+    let target = PushTarget(address: "t1", coreID: "sender")
+    var current = MachineConfig()
+    current.coreID = "other"
+    var sender = MachineConfig()
+    sender.coreID = "sender"
+    let candidate = MachineConfig()
+    #expect(target.decide(machines: [candidate, sender], connected: nil, live: true) == .connect(sender))
+    #expect(target.decide(machines: [candidate], connected: nil, live: true) == .connect(candidate))
+    #expect(target.decide(machines: [current, candidate], connected: (current.id, "other"), live: true) == .connect(candidate))
+    #expect(target.decide(machines: [candidate], connected: (candidate.id, "sender"), live: true) == .open)
+    #expect(target.decide(machines: [candidate], connected: (candidate.id, "other"), live: true) == .unknownMachine)
+    #expect(target.decide(machines: [candidate, MachineConfig()], connected: nil, live: true) == .identifyMachines)
 }

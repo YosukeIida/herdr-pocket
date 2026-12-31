@@ -85,6 +85,8 @@ final class AppStore {
             toast("Couldn’t open the agent", body: "The machine that sent this notification isn’t saved on this iPhone.", level: "warning")
         case .terminalGone:
             toast("Couldn’t open the agent", body: "The terminal in this notification has already closed.", level: "warning")
+        case .identifyMachines:
+            toast("Couldn’t open the agent", body: "Connect to each machine once so we can identify the sender.", level: "warning")
         case .updateNotifier:
             toast("Couldn’t open the agent",
                   body: "We can’t tell which machine sent this. Connect to each machine and tap Settings → Notifications → Update notifier on [machine].",
@@ -231,35 +233,24 @@ final class AppStore {
         } else {
             auth = .key(try KeyStore.machineKey(for: m.id) ?? KeyStore.signingKey())
         }
-        return HerdrClient(transport: CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth))
+        return HerdrClient(transport: try CitadelTransport(host: m.host, port: m.port, user: m.user, auth: auth))
     }
 
-    private(set) var removing: Set<UUID> = []
-
-    private func unregister(_ m: MachineConfig) async throws {
-        await Push.shared.uploads[m.id]?.value
-        let c: HerdrClient
-        let reuse = activeMachineID == m.id && phase == .connected
-        if reuse { c = try connectedClient() } else { c = try makeClient(m) }
-        defer { if !reuse { c.close() } }
-        let core = reuse ? hello?.coreID : try await c.connect().coreID
-        if let core, !core.isEmpty, machines.contains(where: { $0.id != m.id && $0.coreID == core }) { return }
-        guard m.coreID == nil || core == m.coreID, machines.contains(m) else { throw HerdrError.lost }
-        let result = try await c.exec(argv: ["sh", "-c", #"rm -f "$HOME/.config/herdr-ios/devices/$1.json""#, "sh", Push.shared.deviceID], timeout: 8)
-        guard result.code == 0 else { throw HerdrError(message: "Could not remove registration") }
-    }
-
-    func removeMachine(_ id: UUID) async {
-        guard let m = machines.first(where: { $0.id == id }), removing.insert(id).inserted else { return }
-        defer { removing.remove(id) }
+    func removeMachine(_ id: UUID) {
+        guard let m = machines.first(where: { $0.id == id }) else { return }
         let shared = m.coreID != nil && machines.contains { $0.id != id && $0.coreID == m.coreID }
         if !shared && !Self.isDemoMode {
-            do { try await unregister(m) } catch {
-                toast("Notifications may continue", body: "Could not unregister this phone on \(m.label).", level: "warning")
+            let client = Result { try makeClient(m) }
+            Task {
+                do {
+                    let c = try client.get()
+                    defer { c.close() }
+                    try await Push.shared.unregister(m, from: self, using: c)
+                } catch {
+                    toast("Notifications may continue", body: "Could not unregister this phone on \(m.label).", level: "warning")
+                }
             }
         }
-        guard let current = machines.first(where: { $0.id == id }),
-              (current.host, current.port, current.user) == (m.host, m.port, m.user) else { return }
         if id == activeMachineID {
             disconnect()
             saveAttentionTask?.cancel(); saveAttentionTask = nil

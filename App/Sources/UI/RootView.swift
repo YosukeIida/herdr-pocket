@@ -60,7 +60,7 @@ struct ToastOverlay: View {
             VStack(spacing: 8) {
                 ForEach(store.toasts.suffix(3)) { toast in
                     ToastCapsule(toast: toast)
-                        .contentShape(.capsule)
+                        .contentShape(.rect(cornerRadius: 22))
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task {
                             try? await Task.sleep(for: .seconds(toast.duration ?? (toast.level == "error" ? 6 : 3.5)))
@@ -89,9 +89,9 @@ private struct ToastCapsule: View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(tint).font(.system(size: 15, weight: .semibold))
             VStack(alignment: .leading, spacing: 1) {
-                Text(toast.title).font(HF.ui(14.5, .semibold)).foregroundStyle(HC.fg).lineLimit(1)
+                Text(toast.title).font(HF.ui(14.5, .semibold)).foregroundStyle(HC.fg).lineLimit(toast.level == "warning" ? nil : 1)
                 if let body = toast.body, !body.isEmpty {
-                    Text(body).font(HF.ui(12.5)).foregroundStyle(HC.muted).lineLimit(toast.level == "warning" ? 4 : 2)
+                    Text(body).font(HF.ui(12.5)).foregroundStyle(HC.muted).lineLimit(toast.level == "warning" ? nil : 2)
                 }
             }
             Spacer(minLength: 0)
@@ -99,7 +99,7 @@ private struct ToastCapsule: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .frame(maxWidth: 440)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }
 

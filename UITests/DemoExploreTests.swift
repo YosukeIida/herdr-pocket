@@ -57,6 +57,31 @@ final class DemoExploreTests: XCTestCase {
         shot("10-settings-scrolled")
     }
 
+    func testRemoveOfflineMachine() {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1"])
+        app.staticTexts["Offline"].swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.buttons["Add machine"].isHittable)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["Offline"].exists)
+        XCTAssertTrue(app.buttons["Add machine"].isHittable)
+    }
+
+    func testNotificationWarningAboveMachineEditor() throws {
+        launch(["HERDR_DEBUG_OPEN": "settings", "HERDR_DEBUG_SECOND_MACHINE": "1", "HERDR_DEBUG_ALERT": ""],
+               args: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.staticTexts["dev@my-box.local:22"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3))
+        let warnings = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Couldn’t open the agent'"))
+        XCTAssertTrue(warnings.firstMatch.waitForExistence(timeout: 16))
+        shot("notification-warning")
+        let warning = try XCTUnwrap(warnings.allElementsBoundByIndex.first(where: \.isHittable))
+        XCTAssertTrue(app.frame.contains(warning.frame))
+        XCTAssertGreaterThan(warning.frame.height, 300)
+    }
+
     func testNotificationSetupStaysOpen() {
         launch()
         app.buttons["Settings"].firstMatch.tap()

@@ -21,20 +21,18 @@ struct SettingsView: View {
                                 Text(verbatim: "\(m.user)@\(m.host):\(m.port)").font(HF.mono(14)).foregroundStyle(HC.muted)
                             }
                             Spacer()
-                            if store.removing.contains(m.id) { ProgressView() }
-                            else if m.id == store.activeMachine?.id { ConnectionDot(phase: store.phase) }
+                            if m.id == store.activeMachine?.id { ConnectionDot(phase: store.phase) }
                         }
                         .frame(minHeight: 48)
                         .contentShape(.rect)
                         .onTapGesture { editing = m }
                         .swipeActions {
-                            Button("Remove", role: .destructive) { Task { await store.removeMachine(m.id) } }
+                            Button("Remove", role: .destructive) { store.removeMachine(m.id) }
                                 .tint(.red)
                             if m.id != store.activeMachine?.id || store.phase != .connected {
                                 Button("Connect") { store.connect(to: m) }
                             }
                         }
-                        .disabled(store.removing.contains(m.id))
                     }
                     Button { editing = MachineConfig(label: "", host: "", user: "") } label: {
                         Label("Add machine", systemImage: "plus")
@@ -106,6 +104,7 @@ struct SettingsView: View {
                 SheetFrame(title: m.host.isEmpty ? "Add machine" : m.label, close: SheetClose(label: "Cancel")) {
                     ScrollView { MachineForm(machine: m).padding(16) }
                 }
+                .overlay(alignment: .top) { ToastOverlay() }
             }
         }
     }

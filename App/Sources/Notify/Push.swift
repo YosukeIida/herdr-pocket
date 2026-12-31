@@ -13,7 +13,7 @@ final class Push {
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private(set) var token: String?
-    @ObservationIgnored private(set) var uploads: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var registrations: [String: Task<Bool, Never>] = [:]
     private var registeredMachine: UUID?
     private var registeredToken: String?
 
@@ -78,10 +78,11 @@ final class Push {
     func upload(to store: AppStore) async {
         guard !AppStore.isDemoMode, let id = store.activeMachineID else { return }
         await refreshAuthorization()
-        while let pending = uploads[id] { await pending.value }
+        guard let core = store.hello?.coreID else { return }
+        while let pending = registrations[core] { _ = await pending.value }
         guard [.authorized, .provisional, .ephemeral].contains(authorization),
               let token, store.phase == .connected, let machine = store.activeMachine,
-              machine.id == id, !store.removing.contains(id),
+              machine.id == id, store.hello?.coreID == core,
               let client = try? store.connectedClient() else { return }
         let body = ["token": token, "env": environment, "name": UIDevice.current.name,
                     "bundle": Bundle.main.bundleIdentifier ?? ""]
@@ -92,20 +93,43 @@ final class Push {
         d="$HOME/.config/herdr-ios/devices"
         mkdir -p "$d"
         file="$d/$1.json"
-        tmp=$(mktemp "$d/.registration.XXXXXX")
+        tmp=
         trap 'rm -f "$tmp"' EXIT
-        cat > "$tmp"
+        trap 'exit 143' TERM
+        tmp=$(mktemp "$d/.registration.XXXXXX")
+        IFS= read -r registration || test -n "$registration"
+        printf '%s' "$registration" > "$tmp"
         cmp -s "$tmp" "$file" || mv -f "$tmp" "$file"
         """#
-        let task = Task {
-            defer { uploads[id] = nil }
-            let result = try? await client.exec(argv: ["sh", "-c", script, "sh", deviceID], timeout: 15, input: json)
-            guard store.activeMachine == machine else { return }
-            registeredMachine = result?.code == 0 ? id : nil
-            registeredToken = token
+        let result = await updateRegistration(core, client: client, script: script, input: json)
+        guard store.activeMachine == machine else { return }
+        registeredMachine = result ? id : nil
+        registeredToken = token
+    }
+
+    func unregister(_ machine: MachineConfig, from store: AppStore, using client: HerdrClient) async throws {
+        let core = try await client.connect().coreID
+        guard machine.coreID == nil || core == machine.coreID else { throw HerdrError.lost }
+        while let pending = registrations[core] { _ = await pending.value }
+        if store.machines.contains(where: {
+            (!core.isEmpty && $0.coreID == core) ||
+            ($0.host, $0.port, $0.user) == (machine.host, machine.port, machine.user)
+        }) { return }
+        let script = #"rm -f "$HOME/.config/herdr-ios/devices/$1.json""#
+        guard await updateRegistration(core, client: client, script: script, input: nil) else {
+            throw HerdrError(message: "Could not remove registration")
         }
-        uploads[id] = task
-        await task.value
+    }
+
+    private func updateRegistration(_ core: String, client: HerdrClient, script: String, input: Data?) async -> Bool {
+        let task = Task {
+            defer { registrations[core] = nil }
+            let result = try? await client.exec(argv: ["sh", "-c", script, "sh", deviceID],
+                                                timeout: input == nil ? 8 : 15, input: input)
+            return result?.code == 0
+        }
+        registrations[core] = task
+        return await task.value
     }
 
     func registered(on machine: MachineConfig?) -> Bool {

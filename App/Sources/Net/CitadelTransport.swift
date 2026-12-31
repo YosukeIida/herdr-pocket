@@ -15,6 +15,7 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
 
     let host: String, port: Int, user: String
     private let auth: Auth
+    private let validator: HostKeys.Validator
     private let lock = NSLock()
     private var client: SSHClient?
     private var writer: TTYStdinWriter?
@@ -22,7 +23,8 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
     private var closed = false
     private var onClose: (@Sendable (Error?) -> Void)?
 
-    init(host: String, port: Int, user: String, auth: Auth) {
+    init(host: String, port: Int, user: String, auth: Auth) throws {
+        validator = try HostKeys.Validator(host: host, port: port)
         self.host = host; self.port = port; self.user = user; self.auth = auth
     }
 
@@ -37,7 +39,7 @@ final class CitadelTransport: ByteTransport, @unchecked Sendable {
         do {
             client = try await SSHClient.connect(
                 host: host, port: port, authenticationMethod: method,
-                hostKeyValidator: .custom(HostKeys.Validator(host: host, port: port)),
+                hostKeyValidator: .custom(validator),
                 reconnect: .never, connectTimeout: .seconds(12))
         } catch {
             throw Self.friendly(error, host: host, user: user)

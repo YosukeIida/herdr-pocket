@@ -55,14 +55,16 @@ enum HostKeys {
     /// so the app can show the fingerprint and pin it on approval.
     final class Validator: NIOSSHClientServerAuthenticationDelegate, @unchecked Sendable {
         let host: String, port: Int
-        init(host: String, port: Int) { self.host = host; self.port = port }
+        private let known: String?
+
+        init(host: String, port: Int) throws {
+            self.host = host
+            self.port = port
+            known = try HostKeys.pinned(host: host, port: port)
+        }
 
         func validateHostKey(hostKey: NIOSSHPublicKey, validationCompletePromise: EventLoopPromise<Void>) {
             let line = String(openSSHPublicKey: hostKey)
-            let known: String?
-            do { known = try HostKeys.pinned(host: host, port: port) } catch {
-                validationCompletePromise.fail(error); return
-            }
             if let known {
                 if known == line {
                     validationCompletePromise.succeed(())

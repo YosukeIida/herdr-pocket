@@ -113,12 +113,20 @@ extension AppStore {
         hello = HelloInfo(coreID: "c0ffee42deadbeef", coreName: "my-box", version: "0.1.14", methods: [])
         home = "/home/dev"
         if machines.isEmpty { machines = [MachineConfig(label: "my-box", host: "my-box.local", user: "dev")] }
+        if ProcessInfo.processInfo.environment["HERDR_DEBUG_SECOND_MACHINE"] == "1",
+           !machines.contains(where: { $0.host == "192.0.2.1" }) {
+            machines.append(MachineConfig(label: "Offline", host: "192.0.2.1", user: "dev"))
+        }
         activeMachineID = machines.first?.id
         if ProcessInfo.processInfo.environment["HERDR_DEBUG_KEEP_VIEWS"] != "1" { terminalViews = []; selectedTabBySpace = [:]; lastPaneByTab = [:] }
         phase = .connected
         if let address = ProcessInfo.processInfo.environment["HERDR_DEBUG_ALERT"] {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(15))
+                if address.isEmpty {
+                    receive(PushTarget(address: "t1", coreID: nil))
+                    return
+                }
                 toast("Demo alert", body: nil, level: "blocked", address: address, duration: 120)
             }
         }
