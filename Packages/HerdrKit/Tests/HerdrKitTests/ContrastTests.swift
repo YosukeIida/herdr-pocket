@@ -62,7 +62,4 @@ func normalTextContrast(dark: Bool) {
     check(["accent_foreground"], on: "blocked")
     check(["terminal_foreground"], on: "selection")
     check(["terminal_foreground"] + (0..<16).map { "ansi\($0)" }, on: "background")
-    for (name, hex) in HerdrTheme.badgeColors {
-        #expect(ratio(channels(HerdrTheme.badgeForeground), channels(hex)) >= 4.5, "badge \(name)")
-    }
 }

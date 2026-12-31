@@ -92,7 +92,7 @@ struct SpaceBadge: View {
         let noColor = name == "~"
         Text(name.first.map { String($0).uppercased() } ?? "?")
             .font(.system(size: size * 0.55, weight: .bold, design: .rounded))
-            .foregroundStyle(noColor ? HC.fg : Color(hex: HerdrTheme.badgeForeground))
+            .foregroundStyle(noColor ? HC.fg : .white)
             .frame(width: size, height: size)
             .background(noColor ? HC.selected : HC.badge(colorKey), in: .rect(cornerRadius: size * 5 / 18))
     }
