@@ -91,7 +91,7 @@ with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=sub
 \#(OmpTranscriptScript.agents)
 import signal, tempfile
 
-agent = next(agents(), None)
+agent = next(iter(agents()), None)
 if agent is None: sys.exit(1)
 _, _, profile = agent
 if profile: os.environ['OMP_PROFILE'] = profile
