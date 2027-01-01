@@ -2,13 +2,18 @@ public enum OmpTranscriptScript {
     static let agents = #"""
 \#(TranscriptScript.processFiles)
 
+opened = list(dict.fromkeys((owner, os.path.realpath(path)) for owner, path in open_paths(tree(pid) if pid else [])))
+
+def foreground(owner):
+    return '+' in subprocess.run(['ps', '-p', str(owner), '-o', 'stat='], capture_output=True, text=True).stdout
+
 def agents():
     root = os.path.realpath(os.path.join(home, '.omp'))
-    for owner, db in open_paths(tree(pid) if pid else []):
-        if not db.endswith('/agent.db'): continue
-        db = os.path.realpath(db)
+    found = []
+    for owner, db in opened:
         match = re.fullmatch(re.escape(root) + r'/(?:profiles/([^/]+)/)?agent/agent\.db', db)
-        if match: yield owner, os.path.dirname(db), match.group(1)
+        if match: found.append((owner, os.path.dirname(db), match.group(1)))
+    return [agent for agent in found if foreground(agent[0])] or found
 """#
 
     public static let source = #"""
@@ -24,10 +29,12 @@ def session():
             if tty.startswith('?'): continue
             marker = os.path.join(agent, 'terminal-sessions', tty.replace('/', '-'))
             with open(marker) as f:
-                if os.fstat(f.fileno()).st_mtime < time.mktime(time.strptime(started.strip())): continue
+                written = os.fstat(f.fileno()).st_mtime
                 f.readline()
                 path = f.readline().strip()
             if not path.endswith('.jsonl'): continue
+            if (written < time.mktime(time.strptime(started.strip()))
+                    and (owner, os.path.realpath(path)) not in opened): continue
             with open(path, 'rb') as f:
                 for _ in range(2):
                     header = json.loads(f.readline())

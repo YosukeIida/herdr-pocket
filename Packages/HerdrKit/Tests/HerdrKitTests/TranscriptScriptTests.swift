@@ -207,12 +207,13 @@ import Testing
             ("ps", """
             case "$1" in
               -axo) echo "800002 800001" ;;
-              -p) test "$2" = 800002 && echo "\(tty) Mon Jan  1 12:00:00 2024" ;;
+              -p) if test "$4" = stat=; then cat "\(home.path)/stat-$2" 2>/dev/null || echo S+
+                  else echo "\(tty) Mon Jan  1 12:00:00 2024"; fi ;;
             esac
             """),
             ("lsof", """
             case "$*" in
-              *800002*) echo p800002; echo "n\(agent.path)/agent.db" ;;
+              *800002*) echo p800002; echo "n\(agent.path)/agent.db"; cat "\(home.path)/open" 2>/dev/null ;;
             esac
             """),
         ])
@@ -308,6 +309,45 @@ import Testing
         #expect(try box.read(session: "first", offset: 10).session == "second")
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: marker.path)
         #expect(try box.read().session == "")
+    }
+
+    private static func age(_ file: URL) throws {
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
+    }
+
+    @Test func ompShowsASessionResumedInTheSameTerminal() throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (box, marker) = try Self.ompBox(home: home, profile: "agent")
+        try box.write([#"{"type":"session","id":"first"}"#])
+        try Self.age(marker)
+        #expect(try box.read().session == "")
+        try Data("n\(box.transcript.path)\n".utf8).write(to: home.appendingPathComponent("open"))
+        #expect(try box.read().session == "first")
+    }
+
+    @Test(arguments: [false, true], ["T", "S"])
+    func ompFollowsTheProcessInTheForeground(resumed: Bool, other: String) throws {
+        let home = try Box.newHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (box, marker) = try Self.ompBox(home: home, profile: "profiles/one/agent")
+        try box.write([#"{"type":"session","id":"first"}"#])
+        let second = home.appendingPathComponent("second.jsonl")
+        try Data("{\"type\":\"session\",\"id\":\"second\"}\n".utf8).write(to: second)
+        let agent = home.appendingPathComponent(".omp/profiles/two/agent")
+        let secondMarker = agent.appendingPathComponent("terminal-sessions/ttys004")
+        try FileManager.default.createDirectory(at: secondMarker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("/work\n\(second.path)\n".utf8).write(to: secondMarker)
+        try Data("n\(box.transcript.path)\np800003\nn\(agent.path)/agent.db\nn\(second.path)\n".utf8)
+            .write(to: home.appendingPathComponent("open"))
+        if resumed { try Self.age(marker); try Self.age(secondMarker) }
+        for (front, back, session, profile) in [(800002, 800003, "first", "one\n"), (800003, 800002, "second", "two\n")] {
+            try Data("S+\n".utf8).write(to: home.appendingPathComponent("stat-\(front)"))
+            try Data("\(other)\n".utf8).write(to: home.appendingPathComponent("stat-\(back)"))
+            #expect(try box.read().session == session)
+            let output = try Box.run("/usr/bin/env", SlashCommand.ompArgv(pid: 800001), home: home)
+            #expect(String(decoding: output, as: UTF8.self) == profile)
+        }
     }
 
     @Test func opencodeFollowsTitleAndStreamsFinishedBlocks() throws {
