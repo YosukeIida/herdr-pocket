@@ -4,7 +4,7 @@ title: 最新のTestFlightのbuildを実機で確認する
 status: In Progress
 assignee: []
 created_date: '2026-12-23T19:29:01Z'
-updated_date: '2026-12-27T12:16:03Z'
+updated_date: '2027-01-01T02:21:26Z'
 labels:
   - check
 dependencies: []
@@ -36,3 +36,9 @@ ordinal: 4000
 - [ ] #13 spaceを開いてtabとpaneを移れる
 - [ ] #14 本物のmodが入ったtabを開ける
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2027-01-01: userが0.1.0 (265)を実機で確認した．#6〜#14のどれを見たかは未確認なので，チェックは付けていない
+<!-- SECTION:NOTES:END -->
