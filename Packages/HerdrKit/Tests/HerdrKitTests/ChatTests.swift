@@ -183,12 +183,73 @@ import Testing
     }
 }
 
+@Suite struct AgyDialogTests {
+    private static let rule = String(repeating: "─", count: 120)
+
+    private func screen(_ title: String, _ body: String, footer: String = "↑/↓ navigate") -> String {
+        "> Check the project\n\n● Explored 1 file (ctrl+o to expand)\n\n\(title)\n\(Self.rule)\n\n\(body)\n\n  \(footer)\nesc to cancel      accept-edits · Gemini Neon · low · ⚑ 1 needs you"
+    }
+
+    private let file = """
+    Read: /Users/dev/webapp/skills/style-
+    guide/phrasing.md
+    Reason: outside workspace
+
+    Allow access to this file?
+    > 1. Yes, allow access
+      2. Yes, and always allow non-workspace access
+      3. No, deny access
+    """
+
+    private func command(_ lines: String) -> String {
+        "Requesting permission for:\n\(lines)\n\nRun this command?\n> 1. Yes, run command\n  2. No, cancel"
+    }
+
+    @Test func fileAccessIsAnswerable() throws {
+        let dialog = try #require(AgentDialog.parse(screen("File access", file)))
+        #expect(dialog.question == "Allow access to this file?")
+        #expect(dialog.context == "Read: /Users/dev/webapp/skills/style-\nguide/phrasing.md\nReason: outside workspace")
+        #expect(dialog.choices.map(\.key) == ["1", "2", "3"])
+        #expect(dialog.selected == "1" && !dialog.incomplete)
+    }
+
+    @Test func aRuleInsideTheCommandDoesNotHideWhatIsAboveIt() throws {
+        let dialog = try #require(AgentDialog.parse(screen("Command", command("   rm -r build\n   ---\n   \(Self.rule)\n   make"), footer: "↑/↓ navigate · tab amend")))
+        #expect(dialog.context.contains("rm -r build\n   ---\n"))
+        #expect(!dialog.incomplete)
+    }
+
+    @Test func hiddenLinesAndACutTitleAreReported() {
+        #expect(AgentDialog.parse(screen("Command", command("   cat > a <<'EOF'\n   ⋯ (69 lines hidden)")))?.missing == .end)
+        let whole = screen("Command", command("   make"))
+        let cut = whole.components(separatedBy: "\n").drop { !$0.hasPrefix("Requesting") }.joined(separator: "\n")
+        #expect(AgentDialog.parse(cut)?.missing == .beginning)
+    }
+
+    @Test func questionsOfferTheirAnswersButNotFreeTextOrToggles() throws {
+        let one = try #require(AgentDialog.parse(screen("Question", "Question 1/1: Pick a colour:\n\n> 1. red\n  2. green\n  3. Write-in...", footer: "↑/↓ navigate · enter select · esc skip")))
+        #expect(one.question == "Question 1/1: Pick a colour:" && !one.incomplete)
+        #expect(one.choices.map(\.label) == ["red", "green"])
+        let many = AgentDialog.parse(screen("Question", "Question 2/2: Pick toppings:\n\n> 1. [ ] ham\n  2. [ ] corn", footer: "↑/↓ navigate · space toggle"))
+        #expect(many?.choices.isEmpty == true)
+    }
+
+    @Test func aQuotedListIsNotAQuestion() {
+        #expect(AgentDialog.parse("> 1. Build\n  2. Test\n\n● Done\n\(Self.rule)\n>\n\(Self.rule)\n? for shortcuts") == nil)
+    }
+}
+
 @Suite struct ModelOptionTests {
     private let options = ["claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001"].map { ModelOption(id: $0) }
 
     @Test func theNewestOfAFamilyIsSentByItsAlias() {
         #expect(options.map { $0.command(in: options) } == ["/model opus", "/model claude-opus-5-5", "/model haiku", "/model claude-haiku-4-5-20251001"])
         #expect(ModelOption.unversioned.map { $0.command(in: ModelOption.unversioned) } == ["/model opus", "/model fable", "/model sonnet", "/model haiku"])
+    }
+
+    @Test func aProviderPrefixIsNotPartOfTheName() {
+        #expect(SessionMeta(model: "anthropic/claude-opus-5-5").modelName == "Opus 5.5")
+        #expect(SessionMeta(model: "gemini-4-neon").modelName == "gemini-4-neon")
     }
 
     @Test func theRunningModelIsMarked() {
