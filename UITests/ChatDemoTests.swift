@@ -799,6 +799,8 @@ final class ChatDemoTests: XCTestCase {
 
     func testAntigravityChatSendsAndPicksCommandAndSkill() {
         let app = launchChat("t26", ["HERDR_DEBUG_AGY": "1"])
+        composer(app).tap()
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "modelChip").firstMatch.label, "Model gemini-4-neon, effort Xhigh")
         checkChat(app, "Antigravity", [("compact", "/compact"), ("style-guide", "/style-guide")])
     }
 

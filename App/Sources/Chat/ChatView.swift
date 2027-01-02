@@ -750,6 +750,8 @@ private struct ChatComposer: View {
                     if claude || codex {
                         ModelChip(meta: model.meta ?? SessionMeta()) { if claude { showModels = true } else { openPicker("/model") } }
                             .disabled(codex && (blocked || pending != nil))
+                    } else if let meta = model.meta, meta.modelName != nil {
+                        ModelChip(meta: meta)
                     }
                     Spacer(minLength: 0)
                     sendButton(empty: empty)
@@ -1384,23 +1386,28 @@ private struct PickerSheet: View {
 
 private struct ModelChip: View {
     let meta: SessionMeta
-    let open: () -> Void
+    var open: (() -> Void)?
 
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 6) {
-                Text(meta.modelName ?? "Model").font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
-                if let e = meta.effort { Text(effortName(e)).font(HF.ui(13.5)).foregroundStyle(HC.muted) }
+        Group {
+            if let open {
+                Button(action: open) { label.background(HC.fieldButton, in: .capsule).reach44() }.buttonStyle(.plain)
+            } else {
+                label.accessibilityElement(children: .ignore)
             }
-            .lineLimit(1)
-            .padding(.horizontal, 16)
-            .frame(height: 36)
-            .background(HC.fieldButton, in: .capsule)
-            .reach44()
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Model \(meta.modelName ?? "unknown")\(meta.effort.map { ", effort \(effortName($0))" } ?? "")")
         .accessibilityIdentifier("modelChip")
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            Text(meta.modelName ?? "Model").font(HF.ui(13.5, .medium)).foregroundStyle(HC.fg)
+            if let e = meta.effort { Text(effortName(e)).font(HF.ui(13.5)).foregroundStyle(HC.muted) }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 16)
+        .frame(height: 36)
     }
 }
 

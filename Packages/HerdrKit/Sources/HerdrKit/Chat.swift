@@ -60,7 +60,7 @@ public struct AgentDialog: Equatable, Sendable {
     public static func == (a: AgentDialog, b: AgentDialog) -> Bool { a.content == b.content && a.toggles == b.toggles && a.editing == b.editing }
 
     private func textField(_ label: String) -> Bool {
-        label.hasPrefix("Type something") || label.hasPrefix("Type here") || label.hasPrefix("Tell Claude")
+        ["Type something", "Type here", "Tell Claude", "Write-in"].contains { label.hasPrefix($0) }
     }
 
     public var takingText: Bool { editing || options.contains { $0.key == selected && textField($0.label) } }
@@ -124,6 +124,15 @@ public struct AgentDialog: Equatable, Sendable {
         return (top, fence(above[top]) ? .beginning : nil)
     }
 
+    /// Antigravity draws the title and its rule at the left edge and indents the command under them.
+    private static func agyStart(_ above: ArraySlice<String>) -> (top: Int, missing: Missing?) {
+        let title = above.indices.dropLast().last {
+            above[$0].first?.isWhitespace == false && !rule(above[$0]) && above[$0 + 1].hasPrefix("───")
+        }
+        guard let title else { return (above.startIndex, .beginning) }
+        return (title, above[title...].contains { $0.contains(#/^\s+⋯ \(\d+ lines? hidden\)/#) } ? .end : nil)
+    }
+
     private static func read(_ screen: String) -> AgentDialog? {
         let raw = screen.components(separatedBy: "\n")
         let lines = raw.map { l in
@@ -135,14 +144,18 @@ public struct AgentDialog: Equatable, Sendable {
         var firstOption = -1
         var selected: String?
         var lastOption = -1
+        var agy = false
+        let agyFooter = lines.lastIndex { $0.hasPrefix("↑/↓ navigate") } ?? -1
         for i in stride(from: lines.count - 1, through: 0, by: -1) {
             if let m = lines[i].wholeMatch(of: rx), let n = Int(m.1),
                options.isEmpty || n == Int(options[0].0)! - 1 {
                 if options.isEmpty { lastOption = i }
                 options.insert((String(m.1), String(m.2)), at: 0); firstOption = i
-                if lines[i].hasPrefix("❯") || lines[i].hasPrefix("›") {
+                let agyCursor = i < agyFooter && lines[i].hasPrefix(">")
+                if agyCursor || lines[i].hasPrefix("❯") || lines[i].hasPrefix("›") {
                     guard selected == nil else { return nil }
                     selected = String(m.1)
+                    agy = agyCursor
                 }
                 if n == 1 { break }
             } else if lines[i].contains(#/^(?:[❯›>]\s*)?\d+[.)]\s/#) || lines[i].hasPrefix("❯") || lines[i].hasPrefix("›") {
@@ -150,7 +163,7 @@ public struct AgentDialog: Equatable, Sendable {
             }
         }
         guard let selected, options.count >= 2, options.first?.0 == "1",
-              let (top, missing) = start(lines[..<firstOption]) else { return nil }
+              let (top, missing) = agy ? agyStart(raw[..<firstOption]) : start(lines[..<firstOption]) else { return nil }
         var bottom = lastOption
         let indent = raw[lastOption].prefix(while: \.isWhitespace).count
         for i in (lastOption + 1)..<lines.count {
@@ -182,12 +195,13 @@ public struct AgentDialog: Equatable, Sendable {
         let editing = selected == options.last?.0 && lines[top].hasPrefix("Ask ") &&
             footer.contains { $0.contains("enter to submit") && $0.contains("ctrl+g to edit") }
         var details = lines[top..<(i + 1)]
-        if missing != .end, let end = details.lastIndex(where: fence), !["Edit file", "Create file"].contains(lines[top]) {
+        if !agy, missing != .end, let end = details.lastIndex(where: fence), !["Edit file", "Create file"].contains(lines[top]) {
             let begin = details[..<end].lastIndex(where: fence).map { $0 + 1 } ?? top
             details = details[begin..<end]
         }
-        let context = details.filter { !rule($0) && !fence($0) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        let missingSubject = context.isEmpty && (options[0].1.hasPrefix("Yes") ||
+        let shown = agy ? raw[top..<(i + 1)].dropFirst(missing == .beginning ? 0 : 2) : details.filter { !rule($0) && !fence($0) }[...]
+        let context = shown.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let missingSubject = context.isEmpty && (options[0].1.hasPrefix("Yes") || !agy &&
             lines[..<top].last(where: { !$0.isEmpty }).map(rule) == true)
         return AgentDialog(question: question.joined(separator: " "), options: options, content: content, hasBack: hasBack, toggles: toggles, selected: selected,
                            context: context, missing: missing ?? (missingSubject ? .subject : nil), editing: editing)
@@ -323,7 +337,7 @@ public struct SessionMeta: Equatable, Sendable {
     }
 
     public var modelName: String? {
-        guard var id = model else { return nil }
+        guard var id = model?.split(separator: "/").last.map(String.init) else { return nil }
         if id.hasSuffix("[1m]") { id.removeLast(4) }
         guard id.hasPrefix("claude-") else { return id }
         var parts = id.dropFirst(7).split(separator: "-").map(String.init)

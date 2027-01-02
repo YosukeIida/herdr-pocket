@@ -34,8 +34,8 @@ names = {'read_file': 'Read', 'run_command': 'Bash', 'edit_file': 'Edit',
         if text: emit(k='user', t=cut(text, 8000), ts=ts)
     elif kind == 'PLANNER_RESPONSE':
         if d.get('model'):
-            model, _, effort = d['model'].rpartition('-')
-            keep(model=model or d['model'], effort=effort if model else None)
+            level = re.fullmatch(r'(.+)-(low|medium|high|xhigh|max)', d['model'])
+            keep(model=level[1] if level else d['model'], effort=level[2] if level else None)
         keep(used=sum(d.get(k) or 0 for k in ('input_tokens', 'cache_read_tokens', 'output_tokens')))
         marker = '<!-- GOAL_COMPLETE -->'
         if content.rstrip().endswith(marker): content = content.rstrip()[:-len(marker)].rstrip()

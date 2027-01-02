@@ -407,7 +407,8 @@ extension ChatModel {
         let known: SessionMeta? = switch untouched ? nil : store?.chatAgent(address) {
         case .codex: SessionMeta(model: "gpt-6.2-sol", effort: "medium", used: 104_922, window: 475_000)
         case .claude: SessionMeta(model: "claude-opus-5-5", effort: "medium", used: store?.attention(of: address) == .working ? 281_200 : 260_410)
-        case .omp, .opencode, .antigravity, nil: nil
+        case .antigravity: SessionMeta(model: "gemini-4-neon", effort: "xhigh")
+        case .omp, .opencode, nil: nil
         }
         if let seconds = ProcessInfo.processInfo.environment["HERDR_DEBUG_LATE_META"].flatMap(Double.init) {
             Task { try? await Task.sleep(for: .seconds(seconds)); meta = known }
